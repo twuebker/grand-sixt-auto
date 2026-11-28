@@ -2,7 +2,7 @@
 // Headless check of the map dev page (/map.html): for each tier, on a desktop viewport (1280×720) and a
 // phone viewport (375×812, 4× CPU throttle), it drives the test car through the boulevard, the bends and
 // the old town, records avg / max draw calls, triangles and fps, and saves screenshots (top view with the
-// road graph, fly view of the Sixt lot, chase cam, cockpit cam). Exits 1 if Low or Medium break the phone
+// road graph, fly view of the Sixt lot, chase cam). Exits 1 if Low or Medium break the phone
 // budget (> 100 draws or > 300k triangles). Starts its own Vite dev server. Chromium: see chrome.mjs.
 import { chromium } from 'playwright';
 import { chromePath } from './chrome.mjs';
@@ -79,9 +79,6 @@ for (const tier of tiers) for (const v of VIEWS) {
     res.push(r);
     if (v.name === 'desktop' || label === 'old-town') await shot(`chase-${label}`);
   }
-  // cockpit cam (C cycles Chase → Far chase → Cockpit)
-  await page.keyboard.press('KeyC'); await page.keyboard.press('KeyC'); await sleep(800);
-  await shot('cockpit');
   const agg = {
     fps: Math.min(...res.map((r) => r.fps)),
     avgD: res.reduce((s, r) => s + r.avgD, 0) / res.length, maxD: Math.max(...res.map((r) => r.maxD)),

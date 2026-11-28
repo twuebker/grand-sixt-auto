@@ -91,7 +91,7 @@ async function start() {
       ${[['slow', '≤ 30 km/h'], ['medium', '50 km/h'], ['fast', '80 km/h'], ['straight', 'junction: straight'], ['left', 'left'], ['right', 'right']]
         .map(([k, t]) => `<span><i style="background:#${GRAPH_COLORS[k as keyof typeof GRAPH_COLORS].toString(16).padStart(6, '0')}"></i>${t}</span>`).join('')}
     </div>
-    <div class="mp-help">${isTouch ? 'Drag to pan, pinch to zoom, two fingers to rotate.' : '<kbd>V</kbd> fly / drive · <kbd>G</kbd> graph · <kbd>F</kbd> fog · <kbd>C</kbd> camera · <kbd>R</kbd> reset car<br>Fly: drag to pan, right-drag to rotate, scroll to zoom.'}</div>`;
+    <div class="mp-help">${isTouch ? 'Drag to pan, pinch to zoom, two fingers to rotate.' : '<kbd>V</kbd> fly / drive · <kbd>G</kbd> graph · <kbd>F</kbd> fog · <kbd>R</kbd> reset car<br>Fly: drag to pan, right-drag to rotate, scroll to zoom.'}</div>`;
   const btn = (a: string) => panel.querySelector<HTMLButtonElement>(`[data-a="${a}"]`)!;
   const legend = panel.querySelector<HTMLElement>('.mp-legend')!;
 
@@ -135,7 +135,7 @@ async function start() {
     controls.enabled = !on;
     document.body.classList.toggle('fly', !on);
     input.setOnFoot(false);
-    hud.setMode(on, follow.modeName);
+    hud.setMode(on);
     btn('mode').textContent = on ? 'Fly' : 'Drive';
     if (on) {
       // drive from where you were looking, if that's far from the car
@@ -196,7 +196,6 @@ async function start() {
     const s = input.state;
     if (driving) {
       drive.throttle = s.throttle; drive.brake = s.brake; drive.steer = s.moveX; drive.handbrake = s.handbrake;
-      if (s.camera) { follow.cycleMode(); hud.setMode(true, follow.modeName); }
       if (s.reset) car.flipUpright();
     }
     const n = Math.max(1, Math.ceil(dt / PHYSICS_DT - 0.01));

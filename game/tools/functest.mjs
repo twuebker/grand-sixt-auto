@@ -192,11 +192,10 @@ if (ONLY !== 'touch') {
     const ok = !game.driving && d.length() > 1.3 && d.length() < 3.5 && p.y > -0.2 && p.y < 2.5;
     return { pass: ok, detail: `${d.length().toFixed(2)} m from car centre, ${lat > 0 ? 'left' : 'right'} side, player y ${p.y.toFixed(2)}` };
   });
-  await P('car', 'C camera cycle', 'Chase → Far chase → Cockpit → Hood → Chase', async () => {
+  await P('car', 'chase cam only', 'C no longer switches the driving view', async () => {
     await press('KeyE'); await sleep(300);
-    const seen = [game.cam.modeName]; for (let i = 0; i < 4; i++) { await press('KeyC'); seen.push(game.cam.modeName); }
-    const ok = seen.join(',') === 'Chase,Far chase,Cockpit,Hood,Chase';
-    return { pass: ok, detail: seen.join(' → ') };
+    const d0 = game.cam.camera.position.distanceTo(pos()); await press('KeyC'); await sleep(500); const d1 = game.cam.camera.position.distanceTo(pos());
+    return { pass: !!game.driving && d0 > 3 && d1 > 3, detail: `camera ${d0.toFixed(1)} m → ${d1.toFixed(1)} m behind the car after C` };
   });
   await P('car', 'W throttle', 'car accelerates', async () => {
     place(-125, -31, Math.PI / 2, 0); await sleep(800); await hold('KeyW', 2000);
@@ -227,11 +226,6 @@ if (ONLY !== 'touch') {
     const dt = (performance.now() - t0) / 1000; ku('KeyW');
     const w = Math.abs(acc / dt), expect = Math.abs(game.driving.telemetry.speed + v0) / 2 / game.driving.spec.dims.wheelRadius;
     return { pass: Math.abs(w - expect) / expect < 0.25, detail: `${w.toFixed(1)} rad/s vs v/r ${expect.toFixed(1)} rad/s` };
-  });
-  await P('car', 'steering wheel turns (cockpit)', 'steering node rotates with A', async () => {
-    const s = game.hero.steering; if (!s) return { pass: false, detail: 'no steering node' };
-    kd('KeyA'); await sleep(500); const ang = s.node.quaternion.angleTo(s.base); ku('KeyA');
-    return { pass: ang > 0.3, detail: `${(ang * 57.3).toFixed(0)}° at full lock` };
   });
   await P('physics', '0–100 km/h', '≈ 9–11 s (rental class)', async () => {
     place(-125, -31, Math.PI / 2, 0); await sleep(1200); const L = loopStraight(-125, -31, Math.PI / 2, 120);
@@ -431,9 +425,9 @@ if (ONLY !== 'touch') {
     window.visible = (sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
       return r.width > 20 && r.height > 20 && r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 && r.top >= 0 && s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0; };
   });
-  await P('touch', 'touch UI shown on foot', 'joystick, JUMP, E, CAM visible and inside 375×812', async () => {
-    const v = ['.joy', '.tbtn-jump', '.tbtn-enter', '.tbtn-cam'].map((s) => `${s}:${visible(s)}`);
-    return { pass: v.every((x) => x.endsWith('true')), detail: v.join(' ') };
+  await P('touch', 'touch UI shown on foot', 'joystick, JUMP, E visible and inside 375×812; no CAM button', async () => {
+    const v = ['.joy', '.tbtn-jump', '.tbtn-enter'].map((s) => `${s}:${visible(s)}`);
+    return { pass: v.every((x) => x.endsWith('true')) && !document.querySelector('.tbtn-cam'), detail: v.join(' ') };
   });
   await P('touch', 'joystick walks', 'drag moves the player', async () => {
     const joy = document.querySelector('.joy'); const r = joy.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
@@ -461,8 +455,8 @@ if (ONLY !== 'touch') {
     await tap('.tbtn-enter'); await sleep(300);
     return { pass: !!game.driving, detail: game.driving ? 'driving' : 'still on foot' };
   });
-  await P('touch', 'driving UI', 'GAS, BRAKE, DRIFT, E, CAM visible and not overlapping', async () => {
-    const sels = ['.tbtn-gas', '.tbtn-brake', '.tbtn-hand', '.tbtn-enter', '.tbtn-cam', '.joy'];
+  await P('touch', 'driving UI', 'GAS, BRAKE, DRIFT, E visible and not overlapping', async () => {
+    const sels = ['.tbtn-gas', '.tbtn-brake', '.tbtn-hand', '.tbtn-enter', '.joy'];
     const rs = sels.map((s) => document.querySelector(s).getBoundingClientRect());
     let overlap = []; for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i], b = rs[j]; if (sels[i] === '.joy' || sels[j] === '.joy') continue; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap.push(sels[i] + '/' + sels[j]); }
     const vis = sels.filter((s) => !visible(s));
@@ -489,10 +483,6 @@ if (ONLY !== 'touch') {
     place(-125, -31, Math.PI / 2, 15); await sleep(800); const a = kmh(); await tap('.tbtn-hand', 1000);
     return { pass: a - kmh() > 5, detail: `−${(a - kmh()).toFixed(1)} km/h in 1 s` };
   });
-  await P('touch', 'CAM', 'cycles the camera', async () => {
-    const a = game.cam.modeName; await tap('.tbtn-cam'); const b = game.cam.modeName;
-    return { pass: a !== b, detail: `${a} → ${b}` };
-  });
   await P('touch', 'steering curve', 'a small thumb movement steers much less than linear', async () => {
     place(-125, -31, Math.PI / 2, 0); await sleep(300);
     const joy = document.querySelector('.joy'); const r = joy.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
@@ -504,8 +494,8 @@ if (ONLY !== 'touch') {
     const small = await steerAt(15), full = await steerAt(60); const k = small / full;
     return { pass: full > 0.2 && k < 0.15, detail: `15 px of 55 → ${(k * 100).toFixed(0)} % of full lock (linear: 27 %); full ${(full * 57.3).toFixed(0)}°` };
   });
-  await P('touch', 'top bar', 'speed, CAM, E and the fps line do not overlap', async () => {
-    const sels = ['.hud-speed', '.tbtn-cam', '.tbtn-enter', '.hud-top-left', '.hud-fps', '.btl'];
+  await P('touch', 'top bar', 'speed, E and the fps line do not overlap', async () => {
+    const sels = ['.hud-speed', '.tbtn-enter', '.hud-top-left', '.hud-fps', '.btl'];
     const rs = sels.map((s) => { const el = document.querySelector(s); return el && getComputedStyle(el).display !== 'none' ? [s, el.getBoundingClientRect()] : null; }).filter(Boolean);
     const overlap = []; for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const [n, a] = rs[i], [m, b] = rs[j]; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap.push(n + '/' + m); }
     return { pass: !overlap.length, detail: `shown: ${rs.map((r) => r[0]).join(' ')}; overlaps: ${overlap.join(',') || 'none'}` };
@@ -548,7 +538,7 @@ if (ONLY !== 'touch') {
     joy.dispatchEvent(new PointerEvent('pointerup', o(cy - 60))); await sleep(300); return prompt();
   });
   note('walk to a car', 'joystick walks to the row, prompt "Tap E · <car>"', walked.startsWith('Tap E'), walked || 'no prompt');
-  note('lot controls', 'advisor button, CAM, E, JUMP, joystick do not overlap', ...(await overlaps(['.adv-launch', '.tbtn-cam', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
+  note('lot controls', 'advisor button, E, JUMP, joystick do not overlap', ...(await overlaps(['.adv-launch', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
   await page.tap('.tbtn-enter'); await sleep(900);
   const card = await rect('.cc-wrap.open .cc');
   await page.screenshot({ path: `${out}/phone-lot-card.png` });
@@ -564,10 +554,10 @@ if (ONLY !== 'touch') {
   note('Test drive', 'the card\'s button starts the test drive', page.url().includes('car='), page.url().replace(base, ''));
   await ready();
   await page.screenshot({ path: `${out}/phone-testdrive-foot.png` });
-  note('test drive controls', '"← Sixt lot", CAM, E, JUMP, prompt do not overlap', ...(await overlaps(['.btl', '.tbtn-cam', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
+  note('test drive controls', '"← Sixt lot", E, JUMP, prompt do not overlap', ...(await overlaps(['.btl', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
   await page.evaluate(async () => { await ensureDriving(); });
   await page.tap('.tbtn-gas').catch(() => {}); await sleep(400);
-  note('driving top bar', 'speed, "← Sixt lot", CAM, E do not overlap', ...(await overlaps(['.btl', '.hud-speed', '.tbtn-cam', '.tbtn-enter', '.hud-top-left', '.tbtn-hand', '.tbtn-gas', '.tbtn-brake'])));
+  note('driving top bar', 'speed, "← Sixt lot", E do not overlap', ...(await overlaps(['.btl', '.hud-speed', '.tbtn-enter', '.hud-top-left', '.tbtn-hand', '.tbtn-gas', '.tbtn-brake'])));
   await page.screenshot({ path: `${out}/phone-testdrive-driving.png` });
   await Promise.all([page.waitForURL(/scene=lot/, { timeout: 30000 }), page.tap('.btl')]).catch(() => {});
   note('← Sixt lot', 'tapping it goes back to the lot', page.url().includes('scene=lot') && !page.url().includes('car='), page.url().replace(base, ''));

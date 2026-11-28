@@ -18,7 +18,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2230; fon
 .hud-toast { top: 18%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 800; letter-spacing: .05em; opacity: 0; transition: opacity .3s; color: #ffd84a; }
 body.touch .hud-top-left .keys { display: none; }
 body.touch .hud-speed { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: 8px; font-size: 30px; white-space: nowrap; }
-/* phone top bar: mode on the left, speed in the middle, CAM on the right. The fps line only with ?debug, below the
+/* phone top bar: mode on the left, speed in the middle, E (exit) on the right. The fps line only with ?debug, below the
    bar and below the centred "← Sixt lot" / advisor buttons (top 52px), so nothing overlaps */
 body.touch .hud-fps { display: none; }
 body.touch.debug .hud-fps { display: block; top: 100px; right: auto; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; }
@@ -34,11 +34,10 @@ body.touch .touch-ui { display: block; }
 .tbtn-gas { right: 22px; bottom: 30px; width: 86px; height: 86px; background: rgba(60,200,90,.3); }
 .tbtn-brake { right: 136px; bottom: 22px; width: 70px; height: 70px; background: rgba(230,70,60,.3); }
 .tbtn-hand { right: 36px; bottom: 146px; width: 58px; height: 58px; font-size: 11px; }
-/* driving: E (exit) sits under CAM, away from the pedals, so a slipping thumb can't leave the car */
-.tbtn-enter { right: 16px; top: 104px; width: 52px; height: 52px; background: rgba(255,200,40,.35); font-size: 18px; }
+/* driving: E (exit) sits top right, away from the pedals, so a slipping thumb can't leave the car */
+.tbtn-enter { right: 16px; top: 46px; width: 52px; height: 52px; background: rgba(255,200,40,.35); font-size: 18px; }
 /* on foot, E is the main action: big, next to JUMP, within thumb reach */
 body.on-foot .tbtn-enter { top: auto; right: 112px; bottom: 40px; width: 64px; height: 64px; }
-.tbtn-cam { right: 16px; top: 46px; width: 46px; height: 46px; font-size: 11px; }
 .tbtn-jump { right: 24px; bottom: 34px; width: 72px; height: 72px; font-size: 11px; }
 /* moving car: E must be held; "HOLD" under it, and a ring fills while holding (TouchControls.EXIT_HOLD_MS) */
 body.exit-hold .tbtn-enter::after { content: 'HOLD'; position: absolute; top: 100%; margin-top: 3px; font-size: 10px; font-weight: 700; opacity: .85; }

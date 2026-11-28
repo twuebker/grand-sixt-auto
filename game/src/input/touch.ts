@@ -45,8 +45,7 @@ export class TouchControls {
       <div class="tbtn tbtn-brake" data-b="brake">BRAKE</div>
       <div class="tbtn tbtn-hand" data-b="hand">DRIFT</div>
       <div class="tbtn tbtn-jump" data-b="jump">JUMP</div>
-      <div class="tbtn tbtn-enter" data-b="enter">E</div>
-      <div class="tbtn tbtn-cam" data-b="cam">CAM</div>`;
+      <div class="tbtn tbtn-enter" data-b="enter">E</div>`;
     document.body.appendChild(root);
 
     // --- joystick (floating: centres where the thumb lands) ---
@@ -101,7 +100,6 @@ export class TouchControls {
             this.exitTimer = window.setTimeout(() => { btn.classList.remove('holding'); state.enter = true; }, TouchControls.EXIT_HOLD_MS);
           } else if (on) state.enter = true;
         }
-        if (on && name === 'cam') state.camera = true;
       };
       btn.addEventListener('pointerdown', (e) => { try { btn.setPointerCapture(e.pointerId); } catch { /* synthetic */ } set(true); e.preventDefault(); e.stopPropagation(); });
       btn.addEventListener('pointerup', () => set(false));
