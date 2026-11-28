@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "perf": "node tools/perf.mjs",
     "load-profile": "node tools/load-profile.mjs",
     "check:cars": "node tools/check-cars.mjs",
@@ -20,6 +20,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@gltf-transform/cli": "^4.5.1",
     "@types/three": "^0.187.0",
     "playwright": "^1.65.1",
