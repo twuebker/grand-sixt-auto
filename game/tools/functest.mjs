@@ -475,9 +475,13 @@ if (ONLY !== 'touch') {
     let d = yaw() - y0; d = Math.atan2(Math.sin(d), Math.cos(d));
     return { pass: d > 0.1, detail: `heading ${(d * 57.3).toFixed(0)}°` };
   });
-  await P('touch', 'BRAKE', 'hold BRAKE stops the car', async () => {
-    place(-125, -31, Math.PI / 2, 14); await sleep(200); await tap('.tbtn-brake', 1800);
-    return { pass: Math.abs(kmh()) < 5, detail: `${kmh().toFixed(0)} km/h after 1.8 s from 50` };
+  await P('touch', 'BRAKE', 'hold BRAKE stops the car (lowest |speed| during the hold ≈ 0)', async () => {
+    // holding BRAKE past a stop reverses the car, so check the lowest speed reached during the hold, not the final one
+    place(-125, -31, Math.PI / 2, 14); await sleep(200);
+    const held = tap('.tbtn-brake', 1800); let lo = Infinity; const t0 = performance.now();
+    while (performance.now() - t0 < 1800) { lo = Math.min(lo, Math.abs(kmh())); await sleep(30); }
+    await held;
+    return { pass: lo < 3, detail: `lowest ${lo.toFixed(1)} km/h within 1.8 s from 50; ${kmh().toFixed(0)} km/h at release` };
   });
   await P('touch', 'DRIFT (handbrake)', 'slows the car', async () => {
     place(-125, -31, Math.PI / 2, 15); await sleep(800); const a = kmh(); await tap('.tbtn-hand', 1000);
