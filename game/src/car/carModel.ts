@@ -206,6 +206,18 @@ function shapeOnly(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return out.index ? out.toNonIndexed() : out;
 }
 
+/** What the door logo is projected onto: the paint and the opaque panels around it (accent, trim). A logo taller than
+ *  the painted band runs on across them: the luxury car's lower doors are a trim panel that sits just outside the
+ *  paint and hid the logo's lower half. Cached per paint geometry, so parked cars of a model share it (and its
+ *  logo decal). */
+const logoTargets = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function logoTarget(paint: THREE.BufferGeometry, accent: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  if (!accent.length) return paint;
+  let t = logoTargets.get(paint);
+  if (!t) logoTargets.set(paint, t = mergeGeometries([shapeOnly(paint), ...accent.map(shapeOnly)])!);
+  return t;
+}
+
 /** Wheel nodes: FL, FR, RL, RR (L = +X), or the older names WheelFrontL … of the default sedan. */
 const isWheelNode = (o: THREE.Object3D) => /^(Wheel(Front|Rear)[LR]|[FR][LR])$/.test(o.name);
 const WHEEL_ORDER = ['FL', 'FR', 'RL', 'RR'];
@@ -236,11 +248,12 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation, spec:
   const smallTrim: THREE.BufferGeometry[] = [];
   const pk = paintKey(src), paintMat = pk ? remap(pk) : null;
   let paintGeo: THREE.BufferGeometry | undefined;
-  const own: THREE.BufferGeometry[] = [];
+  const own: THREE.BufferGeometry[] = [], accentGeos: THREE.BufferGeometry[] = [];
   for (const [mat, g0] of mergeByMaterial(src, keep, remap)) {
     // the decimated body has faceted normals that read as dents in reflections: smooth below 35° creases
     const geo = mat === paintMat ? (paintGeo = toCreasedNormals(g0, THREE.MathUtils.degToRad(35))) : g0;
     const verts = geo.getAttribute('position').count;
+    if ((slotOf(mat.name) === 'accent' || slotOf(mat.name) === 'keep') && !mat.transparent) accentGeos.push(geo);
     // Low/Medium: small untextured-looking bits (floormat, hardware, plate, trim slivers) share one dark draw
     if (lo && verts < 1200 && (slotOf(mat.name) === 'keep' || slotOf(mat.name) === 'interior') && mat.name !== '') { smallTrim.push(stripUV(geo)); continue; }
     const mesh = new THREE.Mesh(geo, mat);
@@ -254,7 +267,7 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation, spec:
   if (smallTrim.length) model.add(new THREE.Mesh(mergeGeometries(smallTrim)!, new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.7 })));
   // the logo goes on the paint; models with their own colours take it on the whole body
   const shell = paintGeo ?? (own.length ? mergeGeometries(own) ?? undefined : undefined);
-  const logo = buildLivery(shell, spec.livery);
+  const logo = buildLivery(paintGeo ? logoTarget(paintGeo, accentGeos) : shell, spec.livery);
   if (logo) model.add(logo);
   if (shell && spec.lamps) lights.add(buildLamps(shell, spec.lamps, lights.headGlow, lights.rearGlow), model);
 
@@ -434,8 +447,10 @@ export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation, spec: C
     group.add(mesh);
   }
   const ownParts = parts.body.filter((p) => p.slot === 'own').map((p) => shapeOnly(p.geometry));
-  const target = parts.body.find((p) => p.slot === 'paint')?.geometry ?? (ownParts.length ? mergeGeometries(ownParts) ?? undefined : undefined);
-  const logo = buildLivery(target, spec.livery, -D.rideHeight);
+  const paintPart = parts.body.find((p) => p.slot === 'paint')?.geometry;
+  const target = paintPart ?? (ownParts.length ? mergeGeometries(ownParts) ?? undefined : undefined);
+  const accent = parts.body.filter((p) => p.slot === 'accent' || p.slot === 'keep').map((p) => p.geometry);
+  const logo = buildLivery(paintPart ? logoTarget(paintPart, accent) : target, spec.livery, -D.rideHeight);
   if (logo) group.add(logo);
   if (target && spec.lamps) lights.add(buildLamps(target, spec.lamps, lights.headGlow, lights.rearGlow, -D.rideHeight), group);
   // Lo cars are only shown parked (the driven car gets the hero visual), so their wheels are baked into
