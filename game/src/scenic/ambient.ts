@@ -209,7 +209,9 @@ export class GraphTraffic {
       let target = L.speedLimit * car.cruise;
       if (rem < 25 && car.next.kind !== 'road' && car.next.kind !== 'straight') target = Math.min(target, 6 + rem * 0.4);
       const canStop = Math.sqrt(Math.max(0, 2 * 5 * (gap - 3)));
-      const want = Math.min(target, canStop);
+      // stop and go: a car standing in a queue waits until the gap ahead has opened up a little (as drivers do), so a
+      // jam stands still and moves in waves instead of all of it creeping up nose to tail
+      const want = car.speed < 0.3 && gap < 6 ? 0 : Math.min(target, canStop);
       car.speed += THREE.MathUtils.clamp(want - car.speed, -8 * h, 2.5 * h);
       car.speed = Math.max(0, car.speed);
       car.s += car.speed * h;
