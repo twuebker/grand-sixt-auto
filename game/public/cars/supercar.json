@@ -6,7 +6,15 @@
   "class": "sports",
   "model": {
     "hi": "fleet/supercar_red.glb",
-    "lo": "fleet/supercar_red_lo.glb"
+    "lo": "fleet/supercar_red_lo.glb",
+    "lamps": {
+      "front": [
+        { "x": 0.7, "y": 0.48, "w": 0.2, "h": 0.24, "round": true }
+      ],
+      "rear": [
+        { "x": 0.665, "y": 0.67, "w": 0.17, "h": 0.17, "round": true }
+      ]
+    }
   },
   "paints": [
     "#c8102e"

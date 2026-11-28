@@ -69,7 +69,7 @@ for (const file of files) {
     check(car, schema, 'car', errors);
     if (car.specs?.lengthMm && car.specs.widthMm && car.specs.tyreWidthMm) info = wheelInfo(car.specs, errors, warnings);
     if (car.id && `${car.id}.json` !== file) errors.push(`car.id "${car.id}" must match the file name`);
-    for (const m of Object.values(car.model ?? {})) {
+    for (const m of [car.model?.hi, car.model?.lo].filter(Boolean)) { // model files (model.lamps is data)
       if (!existsSync(join(dir, '..', 'assets', m))) errors.push(`model file public/assets/${m} does not exist`);
     }
   }

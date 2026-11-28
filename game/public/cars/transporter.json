@@ -7,7 +7,15 @@
   "acriss": "FKMR",
   "model": {
     "hi": "fleet/panel_van.glb",
-    "lo": "fleet/panel_van_lo.glb"
+    "lo": "fleet/panel_van_lo.glb",
+    "lamps": {
+      "front": [
+        { "x": 0.74, "y": 0.93, "w": 0.26, "h": 0.12 }
+      ],
+      "rear": [
+        { "x": 0.97, "y": 1.05, "w": 0.16, "h": 0.42 }
+      ]
+    }
   },
   "paints": [
     "#f2f2f2",

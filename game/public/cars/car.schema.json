@@ -36,7 +36,17 @@
       "additionalProperties": false,
       "properties": {
         "hi": { "description": "Detailed model for the car you drive.", "type": "string" },
-        "lo": { "description": "Simple model for traffic and parked cars.", "type": "string" }
+        "lo": { "description": "Simple model for traffic and parked cars.", "type": "string" },
+        "lamps": {
+          "description": "Where the head lamps (front) and the rear lamps (tail and brake lights) are, for a model without lamp materials of its own: the game lights them up as glow decals on the body. Model frame, metres: x from the centre line (the lamp is mirrored to the other side; 0 = one lamp across the middle, like a light bar), y above the ground, w × h the lit face.",
+          "type": "object",
+          "required": ["front", "rear"],
+          "additionalProperties": false,
+          "properties": {
+            "front": { "type": "array", "items": { "type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": false, "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1.3 }, "y": { "type": "number", "minimum": 0.1, "maximum": 3 }, "w": { "type": "number", "minimum": 0.02, "maximum": 2.4 }, "h": { "type": "number", "minimum": 0.02, "maximum": 1 }, "round": { "type": "boolean" } } } },
+            "rear": { "type": "array", "items": { "type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": false, "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1.3 }, "y": { "type": "number", "minimum": 0.1, "maximum": 3 }, "w": { "type": "number", "minimum": 0.02, "maximum": 2.4 }, "h": { "type": "number", "minimum": 0.02, "maximum": 1 }, "round": { "type": "boolean" } } } }
+          }
+        }
       }
     },
     "paints": {
