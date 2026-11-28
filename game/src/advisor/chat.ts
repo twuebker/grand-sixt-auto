@@ -1,5 +1,6 @@
 import { isTyping } from '../input/input';
 import { thisWeekend, type Advisor, type AdvisorReply, type Recommendation, type TestEnv } from './advisor';
+import { saveBooking } from '../product/booking';
 
 /**
  * The advisor chat on the Sixt lot: a launcher button ("Ask the Sixt advisor", or T), and a panel with the
@@ -69,7 +70,8 @@ export class AdvisorChat {
   private started = false;
   private busyUntil = 0;
 
-  constructor(private advisor: Advisor, private actions: ChatActions) {
+  /** `launcher: false`: no "Ask the Sixt advisor" button (opened from the menu, src/product/visit.ts) */
+  constructor(private advisor: Advisor, private actions: ChatActions, opts: { launcher?: boolean } = {}) {
     if (!document.getElementById('adv-css')) {
       const st = document.createElement('style');
       st.id = 'adv-css';
@@ -80,7 +82,7 @@ export class AdvisorChat {
     this.launch.className = 'adv-launch';
     this.launch.innerHTML = 'Ask the Sixt advisor <kbd>T</kbd>';
     this.launch.addEventListener('click', () => this.open());
-    document.body.appendChild(this.launch);
+    if (opts.launcher !== false) document.body.appendChild(this.launch);
 
     this.panel = document.createElement('div');
     this.panel.className = 'adv';
@@ -140,6 +142,8 @@ export class AdvisorChat {
   private reply(r: AdvisorReply): void {
     this.panel.querySelector('.adv-badge')!.textContent = this.advisor.label ?? 'Demo'; // "Demo" once the AI is offline
     this.bubble(r.text, 'bot');
+    // the trip's dates go into the booking: checkout starts from them
+    if (r.trip) saveBooking({ from: iso(new Date(r.trip.from)), to: iso(new Date(r.trip.to)) });
     for (const p of r.picks ?? []) this.pick(p);
     this.controls(r);
   }

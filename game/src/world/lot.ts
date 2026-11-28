@@ -17,6 +17,7 @@ import { AdvisorChat } from '../advisor/chat';
 import type { DisplayCar } from '../product/showroom';
 import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
+import { registerLotChat } from '../product/visit';
 
 /**
  * The Sixt lot (where the game opens; also `?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
@@ -117,6 +118,19 @@ function startAdvisor(game: SiteControls): void {
     },
     testDrive: (carId, env) => testDriveIn(carId, env),
   });
+  registerLotChat(() => chat?.open());
+  controls = game;
+  openPicked();
+}
+
+/** `?pick=<car>` ("Show me" in the advisor chat during a test drive): that car's card, once the cars are there */
+let controls: SiteControls | null = null;
+function openPicked(): void {
+  const id = new URLSearchParams(location.search).get('pick');
+  const i = showroom?.cars.findIndex((c) => c.file.id === id) ?? -1;
+  if (!id || i < 0 || !controls) return;
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]pick=[^&]*/, '').replace(/^&/, '?'));
+  showCar(i, controls);
 }
 
 /** Where to stand to look at a display car: three-quarters from the front, on its logo side (the side facing the
@@ -158,7 +172,7 @@ export const LOT_SITE: Site = {
   player: new THREE.Vector3(0, 0.1, 4),
   cameraYaw: Math.PI, // looking toward the display row and the sign
   streetLife: false,
-  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); },
+  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); openPicked(); },
   nearby: (p) => {
     const car = showroom?.nearest(p);
     if (!car) return null;

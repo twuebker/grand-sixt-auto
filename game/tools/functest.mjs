@@ -542,7 +542,7 @@ if (ONLY !== 'touch') {
     joy.dispatchEvent(new PointerEvent('pointerup', o(cy - 60))); await sleep(300); return prompt();
   });
   note('walk to a car', 'joystick walks to the row, prompt "Tap E · <car>"', walked.startsWith('Tap E'), walked || 'no prompt');
-  note('lot controls', 'advisor button, E, JUMP, joystick do not overlap', ...(await overlaps(['.adv-launch', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
+  note('lot controls', 'menu, advisor button, E, JUMP, joystick do not overlap', ...(await overlaps(['.mn-btn', '.adv-launch', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
   await page.tap('.tbtn-enter'); await sleep(900);
   const card = await rect('.cc-wrap.open .cc');
   await page.screenshot({ path: `${out}/phone-lot-card.png` });
@@ -558,16 +558,17 @@ if (ONLY !== 'touch') {
   note('Test drive', 'the card\'s button starts the test drive', page.url().includes('car='), page.url().replace(base, ''));
   await ready();
   await page.screenshot({ path: `${out}/phone-testdrive-foot.png` });
-  note('test drive controls', '"← Sixt lot", E, JUMP, prompt do not overlap', ...(await overlaps(['.btl', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
+  note('test drive controls', 'menu, E, JUMP, prompt do not overlap', ...(await overlaps(['.mn-btn', '.tbtn-enter', '.tbtn-jump', '.hud-top-left', '.hud-prompt'])));
   await page.evaluate(async () => { await ensureDriving(); });
   await page.tap('.tbtn-gas').catch(() => {}); await sleep(400);
-  note('driving top bar', 'speed, "← Sixt lot", E do not overlap', ...(await overlaps(['.btl', '.hud-speed', '.tbtn-enter', '.hud-top-left', '.tbtn-hand', '.tbtn-gas', '.tbtn-brake'])));
+  note('driving top bar', 'speed, menu, E do not overlap', ...(await overlaps(['.mn-btn', '.hud-speed', '.tbtn-enter', '.hud-top-left', '.tbtn-hand', '.tbtn-gas', '.tbtn-brake'])));
   await page.screenshot({ path: `${out}/phone-testdrive-driving.png` });
   // the lot is where the game opens: the way back drops the test-drive flags (?car=, …)
-  await Promise.all([page.waitForURL((u) => !u.search.includes('car='), { timeout: 30000 }), page.tap('.btl')]).catch(() => {});
+  await page.tap('.mn-btn'); await sleep(300);
+  await Promise.all([page.waitForURL((u) => !u.search.includes('car='), { timeout: 30000 }), page.tap('.mn [data-id="lot"]')]).catch(() => {});
   await ready();
   const site = await page.evaluate(() => window.game?.site);
-  note('← Sixt lot', 'tapping it goes back to the lot', site === 'lot' && !page.url().includes('car='), `${page.url().replace(base, '/')} (${site})`);
+  note('Menu › Pick another car', 'goes back to the lot', site === 'lot' && !page.url().includes('car='), `${page.url().replace(base, '/')} (${site})`);
   await ctx.close();
 }
 
