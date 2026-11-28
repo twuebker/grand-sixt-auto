@@ -37,11 +37,29 @@ function check(value, s, path, errors) {
   }
 }
 
+// Wheel geometry, as the game derives it (src/car/carCatalog.ts geometry()): missing optional fields
+// fall back to a rule of thumb, which is a warning, not an error.
+function wheelInfo(specs, errors, warnings) {
+  const missing = ['wheelbaseMm', 'trackMm', 'tyreSize'].filter((k) => specs[k] === undefined);
+  if (missing.length) warnings.push(`no ${missing.join(', ')}: the game uses a rule of thumb (wheelbase 0.6 × length, track 0.86 × width, tyre width/55 on a typical rim)`);
+  let width = specs.tyreWidthMm, profile = 55, rim = width < 195 ? 15 : width < 225 ? 16 : width < 245 ? 17 : 18;
+  const m = /^(\d{3})\/(\d{2}) R(\d{2})C?$/.exec(specs.tyreSize ?? '');
+  if (m) {
+    [width, profile, rim] = [+m[1], +m[2], +m[3]];
+    if (width !== specs.tyreWidthMm) errors.push(`car.specs.tyreSize: width ${width} does not match tyreWidthMm ${specs.tyreWidthMm}`);
+  }
+  const wheelbase = specs.wheelbaseMm ?? 0.6 * specs.lengthMm, track = specs.trackMm ?? 0.86 * specs.widthMm;
+  if (wheelbase >= specs.lengthMm * 0.75) errors.push(`car.specs.wheelbaseMm: ${wheelbase} is too long for a ${specs.lengthMm} mm car`);
+  if (track >= specs.widthMm) errors.push(`car.specs.trackMm: ${track} is wider than the body (${specs.widthMm})`);
+  const radius = (rim * 25.4) / 2 + (width * profile) / 100;
+  return `wheelbase ${Math.round(wheelbase)}, track ${Math.round(track)}, tyre ${specs.tyreSize ?? `${width}/${profile} R${rim} (assumed)`}, radius ${radius.toFixed(1)} mm`;
+}
+
 const files = readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'car.schema.json');
 let failed = 0;
 for (const file of files) {
-  const errors = [];
-  let car;
+  const errors = [], warnings = [];
+  let car, info = '';
   try {
     car = JSON.parse(readFileSync(join(dir, file), 'utf8'));
   } catch (e) {
@@ -49,6 +67,7 @@ for (const file of files) {
   }
   if (car) {
     check(car, schema, 'car', errors);
+    if (car.specs?.lengthMm && car.specs.widthMm && car.specs.tyreWidthMm) info = wheelInfo(car.specs, errors, warnings);
     if (car.id && `${car.id}.json` !== file) errors.push(`car.id "${car.id}" must match the file name`);
     for (const m of Object.values(car.model ?? {})) {
       if (!existsSync(join(dir, '..', 'assets', m))) errors.push(`model file public/assets/${m} does not exist`);
@@ -59,8 +78,9 @@ for (const file of files) {
     console.log(`FAIL ${file}`);
     for (const e of errors) console.log(`  - ${e}`);
   } else {
-    console.log(`ok   ${file}`);
+    console.log(`ok   ${file.padEnd(17)} ${info}`);
   }
+  for (const w of warnings) console.log(`  warning: ${w}`);
 }
 console.log(`\n${files.length - failed}/${files.length} car files valid`);
 process.exit(failed ? 1 : 0);

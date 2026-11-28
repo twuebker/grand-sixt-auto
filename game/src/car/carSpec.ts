@@ -63,8 +63,56 @@ export interface CarSpec {
     downforce: number;
     maxSpeed: number;       // m/s limiter
   };
-  /** tyre friction slip (Rapier ray-cast vehicle) */
+  /** set when the spec was derived from a catalog file (public/cars/<id>.json): the spec-sheet targets
+   *  the physics should reproduce (tools/handling.mjs compares against them) */
+  catalog?: { id: string; zeroTo100s: number; topSpeedKmh: number; modelFromSedan: boolean };
+  /** body colour override for this preset (hex); the base scene picks the colour otherwise */
+  paint?: number;
+  /** tyre friction slip (Rapier ray-cast vehicle). Only used by the legacy tyre path (?tyre=legacy). */
   tyreGrip: { front: number; rear: number; rearDrift: number };
+  /**
+   * Class parameters for the tyre model (car/tyres.ts). Real-world-style values; the model derives
+   * everything (load transfer, grip, under/oversteer) from these, there is no per-car fudge.
+   */
+  handling: {
+    drivetrain: { layout: 'FWD' | 'RWD' | 'AWD'; frontShare: number; diff: 'open' | 'lsd'; lsdBias: number };
+    /** engine torque curve, [rpm, Nm], linear in between */
+    torqueCurve: [number, number][];
+    chassis: {
+      weightFront: number;    // static front axle share of the weight
+      cgHeight: number;       // m above the ground, for load transfer
+      rollDistFront: number;  // share of the roll stiffness (anti-roll bars) on the front axle
+      rollCentre: number;     // m: tyre forces act at this height above the contact patch
+      dragArea: number;       // Cd·A, m²
+      /** elastokinematic toe-out of the front wheels under cornering force (bushings, roll steer):
+       *  deg of road-wheel angle lost per 1 g of front-axle lateral force. Designed into every road car
+       *  for stability; larger on comfort-tuned cars */
+      complianceSteerDeg: number;
+      /** real body size (m) for the moments of inertia; omitted = the collider box of the model (today's sedan) */
+      size?: { length: number; width: number; height: number };
+    };
+    tyres: {
+      front: TyreSpec; rear: TyreSpec;
+      loadSensitivity: number;   // grip coefficient lost per 100 % extra load
+      /** cornering stiffness ∝ load^(1−x): a tyre's peak slip angle grows with load^x. Real tyres: ~0.3–0.6.
+       *  This is why a nose-heavy car understeers with the same tyres front and rear */
+      stiffnessLoadExp: number;
+    };
+    steering: {
+      ratio: number;          // steering wheel : road wheel
+      lockDeg: number;        // road-wheel lock at standstill
+      /** digital input aid: at speed, a full key press asks for the angle that just reaches this lateral g (see tyres.ts) */
+      limitG: number;
+      rampTime: number;       // s, keyboard press → full angle (at speed)
+      handSpeedDeg: number;   // steering-wheel deg/s (caps the rate at low speed)
+    };
+    /** rear brake force with the handbrake lever pulled hard, N (enough to lock the rears) */
+    handbrakeForce: number;
+    /** ESC/ASR default mode for this car: 'normal' intervenes early, 'sport' allows a small slip angle */
+    escMode: EscMode;
+    /** neutral-steer reference for the ESC yaw model: characteristic speed (m/s) */
+    escCharSpeed: number;
+  };
   /** driver aids. Data only for now; the logic comes later (car/assists.ts). */
   aids: { abs: boolean; asr: boolean; esc: boolean };
   /** headlight beam. Data only for now; today the lights are emissive materials, no light source. */
@@ -130,6 +178,22 @@ export const DEFAULT_CAR: CarSpec = {
     maxSpeed: 61,
   },
   tyreGrip: { front: 1.75, rear: 1.7, rearDrift: 0.85 },
+  // economy rental sedan: 1.5 l turbo 110 kW / 250 Nm, FWD, 61:39, 205/55 R16 touring tyres
+  handling: {
+    drivetrain: { layout: 'FWD', frontShare: 1, diff: 'open', lsdBias: 1 },
+    torqueCurve: [[800, 130], [1500, 250], [4000, 250], [5500, 191], [6200, 165], [6800, 140]], // 110 kW at 5500
+    chassis: { weightFront: 0.61, cgHeight: 0.55, rollDistFront: 0.62, rollCentre: 0.08, dragArea: 0.64, complianceSteerDeg: 1.6 },
+    tyres: {
+      front: { widthMm: 205, mu: 0.9, muLong: 1.15, peakSlipDeg: 7.5 },
+      rear: { widthMm: 205, mu: 0.9, muLong: 1.15, peakSlipDeg: 7.5 },
+      loadSensitivity: 0.14,
+      stiffnessLoadExp: 0.5,
+    },
+    steering: { ratio: 15.5, lockDeg: 33, limitG: 0.95, rampTime: 0.26, handSpeedDeg: 720 },
+    handbrakeForce: 8000,
+    escMode: 'normal',
+    escCharSpeed: 19,
+  },
   aids: { abs: true, asr: true, esc: true },
   headlights: { range: 60, coneDeg: 40, colorTempK: 5500 },
   camera: {
@@ -140,8 +204,76 @@ export const DEFAULT_CAR: CarSpec = {
   },
 };
 
+export type EscMode = 'normal' | 'sport' | 'off';
+export interface TyreSpec {
+  widthMm: number;      // documentation / sanity, grip comes from the fields below
+  mu: number;           // peak lateral friction coefficient (dry road, nominal load)
+  muLong: number;       // peak longitudinal coefficient (braking / traction)
+  peakSlipDeg: number;  // slip angle at peak lateral force (sport tyres peak earlier)
+}
+
+/** Interpolated torque (Nm) from a [rpm, Nm] table. */
+export function curveTorque(curve: [number, number][], rpm: number): number {
+  if (rpm <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [r1, t1] = curve[i];
+    if (rpm <= r1) { const [r0, t0] = curve[i - 1]; return t0 + (t1 - t0) * (rpm - r0) / (r1 - r0); }
+  }
+  return curve[curve.length - 1][1];
+}
+
 /** Engine torque (Nm) at `rpm`: a bell around the peak, floored at `torqueFloor`. */
 export function torqueAt(t: CarSpec['tuning'], rpm: number): number {
   const x = (rpm - t.torquePeakRpm) / t.torqueWidth;
   return t.peakTorque * Math.max(t.torqueFloor, 1 - t.torqueFalloff * x * x);
 }
+
+/**
+ * Premium sport sedan (generic, no brand): 3.0 l turbo 250 kW / 500 Nm, RWD with a limited-slip
+ * diff, 50:50, staggered 245/40 R18 + 275/35 R18 performance tyres, quicker steering, stiffer
+ * anti-roll bars. Offline fallback for `?car=premium` and the sporty end of the catalog interpolation (carCatalog.ts). Same body and model as the economy car for now (darker paint).
+ */
+export const PREMIUM_CAR: CarSpec = {
+  ...DEFAULT_CAR,
+  id: 'premium',
+  name: 'Premium sport sedan',
+  paint: 0x1b1e23, // graphite metallic
+  tuning: {
+    ...DEFAULT_CAR.tuning,
+    mass: 1640,
+    peakTorque: 500, torquePeakRpm: 3200, // legacy path only
+    gears: [5.0, 3.2, 2.14, 1.72, 1.31, 1.0, 0.82, 0.64],
+    finalDrive: 2.93,
+    drivetrainEff: 0.88,
+    redline: 7000,
+    shiftUpRpm: 6600,
+    shiftDownRpm: 2200,
+    shiftTime: 0.15,
+    brakeForce: 18800,       // 4-piston front calipers: ~1.17 g, ABS-limited by the tyres
+    brakeBiasFront: 0.6,
+    engineBrake: 1200,
+    steerLock: 0.63,
+    suspStiffness: 32,
+    suspCompression: 3.2,
+    suspRelaxation: 4.0,
+    rollStiffness: 7.5,
+    rollDamping: 2.2,
+    maxSpeed: 69.4,          // 250 km/h limiter
+  },
+  handling: {
+    drivetrain: { layout: 'RWD', frontShare: 0, diff: 'lsd', lsdBias: 2.2 },
+    torqueCurve: [[800, 280], [1600, 500], [4800, 500], [5500, 434], [6500, 350], [7000, 300]], // 250 kW at 5500
+    chassis: { weightFront: 0.5, cgHeight: 0.5, rollDistFront: 0.58, rollCentre: 0.07, dragArea: 0.59, complianceSteerDeg: 0.3 },
+    tyres: {
+      front: { widthMm: 245, mu: 1.1, muLong: 1.25, peakSlipDeg: 5.5 },
+      rear: { widthMm: 275, mu: 1.13, muLong: 1.28, peakSlipDeg: 6 },
+      loadSensitivity: 0.11,
+      stiffnessLoadExp: 0.45,
+    },
+    steering: { ratio: 13, lockDeg: 36, limitG: 1.0, rampTime: 0.18, handSpeedDeg: 760 },
+    handbrakeForce: 9000,
+    escMode: 'normal', // rental customers drive with ESC on; ?esc=sport allows a small slip angle
+    escCharSpeed: 24,
+  },
+};
+

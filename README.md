@@ -39,6 +39,9 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | Flag | Effect |
 |---|---|
 | `?quality=low\|medium\|high` | Locks the graphics tier. Without it, desktops get High and phones Medium or Low. |
+| `?car=<id>` | Drives the car described by `game/public/cars/<id>.json` (e.g. `premium`, `sports`, `transporter`); its physics is derived from the spec sheet. Without it, or with `sedan`, you get today's test sedan. Cars without their own model still show the sedan. |
+| `?esc=normal\|sport\|off` | Stability control mode. Default `normal`; `sport` allows more slide; `off` leaves only ABS. |
+| `?tyre=legacy` | Uses the old Rapier tyre friction instead of the slip-based tyre model, for comparison. |
 
 New features are always off by default and switched on by their own flag.
 

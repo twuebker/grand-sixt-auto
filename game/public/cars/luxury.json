@@ -23,6 +23,9 @@
     "lengthMm": 5200,
     "widthMm": 1950,
     "heightMm": 1490,
+    "wheelbaseMm": 3100,
+    "trackMm": 1650,
+    "tyreSize": "255/45 R19",
     "aids": {
       "abs": true,
       "traction": true,

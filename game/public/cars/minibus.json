@@ -22,6 +22,9 @@
     "lengthMm": 5300,
     "widthMm": 1990,
     "heightMm": 1970,
+    "wheelbaseMm": 3250,
+    "trackMm": 1700,
+    "tyreSize": "215/65 R16C",
     "aids": {
       "abs": true,
       "traction": true,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { quality, isTouch, settingsFor, qualityLocked, type Tier } from './core/config';
-import { createPhysicsWorld, castStatic } from './core/physics';
+import { createPhysicsWorld, castStatic, RAPIER } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
@@ -9,6 +9,7 @@ import { InstanceCuller } from './world/instanceCuller';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
 import { DEFAULT_CAR } from './car/carSpec';
+import { readHandlingFlags } from './car/handlingFlags';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './world/layout';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
@@ -45,8 +46,9 @@ async function main() {
   // physics wasm and assets download in parallel
   setProgress(0.02, `Loading (${quality.tier} quality)…`);
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
-  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer)]);
-  performance.mark('critical-assets-loaded'); // tools/loadprofile.mjs splits the waterfall here
+  // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts); a catalog car's JSON is fetched alongside
+  const [world, assets, handling] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer), readHandlingFlags()]);
+  performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
 
@@ -64,16 +66,18 @@ async function main() {
   const playerSpawn = new THREE.Vector3(carSpawn.x - 1.5, 0.15, roadCoord(2) + ROAD_W / 2 + 1.2);
 
   // one hero (full detail) visual follows whichever car the player drives; others use the LOD model
-  const colors = [0x2a4466, 0xa7acb2, 0x7a1418]; // hero: dark blue metallic; parked: silver, deep red
+  // only the test-drive car takes the selected spec
+  const vopts = { esc: handling.esc, legacyTyres: handling.legacy };
+  const colors = [handling.spec.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418]; // hero: dark blue metallic; parked: silver, deep red
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
   const loVisuals: CarVisual[] = colors.map((c) => buildLoCar(assets.carLo, c));
   const heroColors = new Map<CarVisual, number>();
   const vehicles: Vehicle[] = [
-    new Vehicle(scene, world, carSpawn, Math.PI / 2, loVisuals[0]),
-    new Vehicle(scene, world, new THREE.Vector3(roadCoord(1) - LANE_OFFSET, 0, roadCoord(2) + 20), Math.PI, loVisuals[1]),
-    new Vehicle(scene, world, new THREE.Vector3(roadCoord(3) + 16, 0, roadCoord(3) - LANE_OFFSET), -Math.PI / 2, loVisuals[2]),
+    new Vehicle(scene, world, carSpawn, Math.PI / 2, loVisuals[0], handling.spec, vopts),
+    new Vehicle(scene, world, new THREE.Vector3(roadCoord(1) - LANE_OFFSET, 0, roadCoord(2) + 20), Math.PI, loVisuals[1], undefined, vopts),
+    new Vehicle(scene, world, new THREE.Vector3(roadCoord(3) + 16, 0, roadCoord(3) - LANE_OFFSET), -Math.PI / 2, loVisuals[2], undefined, vopts),
   ];
   vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i]));
   const vehicleLo = new Map<Vehicle, CarVisual>(vehicles.map((v) => [v, v.visual]));
@@ -293,7 +297,7 @@ async function main() {
 
   Object.assign(window, {
     game: {
-      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE,
+      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
