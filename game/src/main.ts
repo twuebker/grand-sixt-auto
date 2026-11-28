@@ -4,11 +4,11 @@ import { createPhysicsWorld, castStatic, RAPIER } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
-import { activeSite } from './world/site';
+import { activeSite, type SiteControls } from './world/site';
 import { InstanceCuller } from './world/instanceCuller';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
-import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar } from './car/carSpec';
+import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
 import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
@@ -53,13 +53,16 @@ async function main() {
   const carId = new URLSearchParams(location.search).get('car');
   const carFile = carId && carId !== DEFAULT_CAR.id ? await fetchCarFile(carId).catch((e) => { console.warn(e); return null; }) : null;
   const ownModel = carFile?.model && carFile.model.hi !== DEFAULT_CAR.models.hi ? carFile : null;
+  // a car with its own model gets its spec from carFile.ts below: the catalog only reads the other flags (?esc, ?tyre)
+  const flagSearch = new URLSearchParams(location.search);
+  if (ownModel) flagSearch.delete('car');
   const [world, assets, handling] = await Promise.all([
-    createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(),
+    createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(`?${flagSearch}`),
   ]);
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
-  // a test drive of a car from the Sixt lot: a way back to pick another one
-  if (ownModel && activeSite().id === 'city') addBackToLot();
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
+  // a test drive of a car from the Sixt lot: a way back to pick another one
+  if (ownModel && activeSite().id !== 'lot') addBackToLot();
   performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -68,6 +71,8 @@ async function main() {
   const env = new Environment(scene, renderer, assets);
   // where we drive: the city by default, the Sixt lot with ?scene=lot (see world/site.ts)
   const site = activeSite();
+  // the road surface of the site (e.g. snow) changes the driven car's grip
+  if (site.grip) setActiveCar(withGrip(ACTIVE_CAR, site.grip));
   // no road network off the city: no traffic, pedestrians, traffic lights or road props
   if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
   const { culler, addFurniture } = site.build(scene, world, assets);
@@ -227,8 +232,26 @@ async function main() {
   document.getElementById('loading')?.classList.add('done');
   setTimeout(() => document.getElementById('loading')?.remove(), 450);
 
-  const siteControls = {
-    movePlayer: (p: THREE.Vector3, yaw: number, lookOffset = 0) => { player.setActive(true, p, yaw); cam.setYaw(yaw + lookOffset); },
+  // a site can move the player and the camera, as a cut or as an eased glide (the lot's car browsing)
+  let glide: { t: number; dur: number; from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; cam0: number; cam1: number } | null = null;
+  const turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+  const siteControls: SiteControls = {
+    movePlayer: (p, yaw, lookOffset = 0, seconds = 0) => {
+      if (seconds <= 0) { glide = null; player.setActive(true, p, yaw); cam.setYaw(yaw + lookOffset); return; }
+      const from = player.position(new THREE.Vector3()).setY(p.y);
+      glide = { t: 0, dur: seconds, from, to: p.clone(), yaw0: player.facingYaw, yaw1: yaw, cam0: cam.viewYaw, cam1: yaw + lookOffset };
+    },
+    setPlayerHidden: (hidden) => player.setHidden(hidden),
+  };
+  site.start?.(siteControls);
+  const glideStep = (dt: number) => {
+    cam.snap = !!glide;
+    if (!glide) return;
+    glide.t += dt;
+    const x = Math.min(glide.t / glide.dur, 1), k = x * x * x * (x * (x * 6 - 15) + 10); // smootherstep: soft start and stop
+    player.setActive(true, tmp2.lerpVectors(glide.from, glide.to, k), turn(glide.yaw0, glide.yaw1, k));
+    cam.setYaw(turn(glide.cam0, glide.cam1, k));
+    if (x >= 1) glide = null;
   };
   // while a menu of the site is open (the car card on the lot) the player stands still
   const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lookX: 0, lookY: 0 };
@@ -238,6 +261,7 @@ async function main() {
     input.update();
     const busy = site.busy?.() ?? false;
     const s = busy ? idle : input.state;
+    glideStep(dt);
 
     if (s.enter) {
       if (driving) exitVehicle(driving);
@@ -303,6 +327,7 @@ async function main() {
       hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : busy ? null : site.nearby?.(focus)?.label ?? null);
     }
     cam.update(dt, s, target);
+    site.update?.(dt, cam.camera);
     env.follow(focus);
     audio.update(driving ? (driving as Vehicle).telemetry : null);
 

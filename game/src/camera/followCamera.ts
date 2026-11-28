@@ -54,6 +54,9 @@ export class FollowCamera {
   get modeName(): string { return CAR_MODES[this.carMode].name; }
 
   setYaw(yaw: number): void { this.yaw = yaw; }
+  /** on foot: follow the player exactly instead of easing after it. For scripted, already eased moves (a glide on the
+   *  lot), where easing again lags the position behind the heading and swings the view. */
+  snap = false;
 
   cycleMode(): void { this.carMode = (this.carMode + 1) % CAR_MODES.length; }
 
@@ -159,7 +162,7 @@ export class FollowCamera {
       pivot.z - Math.cos(this.yaw) * cp * dist,
     );
     this.applyCollision(pivot, _desired);
-    this.camera.position.lerp(_desired, damp(18, dt));
+    this.camera.position.lerp(_desired, this.snap ? 1 : damp(18, dt));
     if (this.camera.position.y < 0.3) this.camera.position.y = 0.3;
     this.lookTarget.copy(pivot);
     this.camera.lookAt(this.lookTarget);

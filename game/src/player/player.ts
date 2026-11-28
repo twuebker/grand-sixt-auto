@@ -125,10 +125,19 @@ export class Player {
     return out.set(t.x, t.y - HALF_H - RADIUS, t.z);
   }
 
+  /** Hide the figure while it keeps its place and collider (e.g. while a menu shows a car). Stays hidden across
+   *  setActive (a scripted move re-places the player every frame) until setHidden(false). */
+  private hidden = false;
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    this.figure.root.visible = this.active && !hidden && !this.model;
+    if (this.model) this.model.root.visible = this.active && !hidden;
+  }
+
   setActive(on: boolean, at?: THREE.Vector3, yaw?: number): void {
     this.active = on;
-    this.figure.root.visible = on && !this.model;
-    if (this.model) this.model.root.visible = on;
+    this.figure.root.visible = on && !this.hidden && !this.model;
+    if (this.model) this.model.root.visible = on && !this.hidden;
     this.collider.setEnabled(on);
     if (on && at) {
       this.body.setTranslation({ x: at.x, y: at.y + HALF_H + RADIUS + 0.05, z: at.z }, true);
