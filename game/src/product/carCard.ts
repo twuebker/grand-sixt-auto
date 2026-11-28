@@ -1,6 +1,7 @@
 import type { TestEnv } from '../advisor/advisor';
 import type { CarFile } from '../car/carFile';
 import { isTyping } from '../input/input';
+import { saveBooking } from './booking';
 
 /**
  * The car card of the Sixt lot: walk up to a car, press E (or tap E), and its data sheet slides in: name and class,
@@ -107,6 +108,7 @@ export class CarCard {
 
   open(file: CarFile, onDrive: (file: CarFile) => void, nav: CardNav = {}): void {
     this.file = file;
+    if (!riding(file)) saveBooking({ car: file.id }); // the car last looked at: checkout's default
     this.onDrive = onDrive;
     this.nav = nav;
     // the game holds the mouse (pointer lock) for looking around: give it back for the card

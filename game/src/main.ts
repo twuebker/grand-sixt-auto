@@ -56,7 +56,7 @@ async function main() {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   // physics wasm and assets download in parallel
-  setProgress(0.02, `Loading (${quality.tier} quality)…`);
+  setProgress(0.02, 'Loading…');
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
   // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts): the car's physics from its car file (car/carCatalog.ts). A car file
   // with its own 3D model (the Sixt fleet) also brings its geometry, measured from that model (car/carFile.ts).
@@ -230,7 +230,6 @@ async function main() {
     culler.shadowRadius = quality.shadowRange;
     post.build();
     resize();
-    hud.toast(`Quality → ${tier.toUpperCase()}`);
   };
   const governor = (dt: number) => {
     if (qualityLocked || quality.tier === 'low') return;
