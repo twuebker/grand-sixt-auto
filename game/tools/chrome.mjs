@@ -1,5 +1,5 @@
 // Finds a Chromium for the headless checks: $PERF_CHROME, Playwright's own build,
-// or the newest Chromium in ~/.cache/ms-playwright.
+// the newest Chromium in ~/.cache/ms-playwright, or (macOS) the installed Google Chrome.
 import { chromium } from 'playwright';
 import fs from 'fs';
 import os from 'os';
@@ -17,5 +17,7 @@ export function chromePath() {
     const p = path.join(cache, d, 'chrome-linux64/chrome');
     if (fs.existsSync(p)) return p;
   }
+  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  if (process.platform === 'darwin' && fs.existsSync(mac)) return mac;
   throw new Error('no Chromium found: run `npx playwright install chromium` or set PERF_CHROME');
 }

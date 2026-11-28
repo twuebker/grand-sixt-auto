@@ -22,6 +22,8 @@ interface Entry {
   centers: Float32Array;   // xyz per instance
   radii: Float32Array;
   maxDist: number;
+  /** hidden closer than this (a more detailed version takes over), 0 = never */
+  minDist: number;
 }
 
 const _frustum = new THREE.Frustum();
@@ -66,8 +68,9 @@ export class InstanceCuller {
   /** extra radius when testing against the frustum, so instances don't pop in at the screen edge */
   margin = 6;
 
-  /** Register a static InstancedMesh that is already in the scene. */
-  register(mesh: THREE.InstancedMesh, maxDist: number): void {
+  /** Register a static InstancedMesh that is already in the scene. With `minDist`, instances closer than that are
+   *  hidden too (and cast no shadow): a level of detail, with a more detailed mesh registered up to `minDist`. */
+  register(mesh: THREE.InstancedMesh, maxDist: number, minDist = 0): void {
     const n = mesh.count;
     const geo = mesh.geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -93,7 +96,7 @@ export class InstanceCuller {
       mesh.parent.add(proxy);
       shadow = packedOf(proxy);
     }
-    this.entries.push({ view: packedOf(mesh), shadow, centers, radii, maxDist });
+    this.entries.push({ view: packedOf(mesh), shadow, centers, radii, maxDist, minDist });
   }
 
   /** Let the sun's shadow camera see the shadow-only proxies (it keeps rendering layer 0 too). */
@@ -112,10 +115,10 @@ export class InstanceCuller {
       _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const cp = camera.position;
       for (const e of this.entries) {
-        const md2 = e.maxDist * e.maxDist, c = e.centers;
+        const md2 = e.maxDist * e.maxDist, mn2 = e.minDist * e.minDist, c = e.centers;
         repack(e.view, (i) => {
-          const dx = c[i * 3] - cp.x, dz = c[i * 3 + 2] - cp.z;
-          if (dx * dx + dz * dz > md2) return false;
+          const dx = c[i * 3] - cp.x, dz = c[i * 3 + 2] - cp.z, d2 = dx * dx + dz * dz;
+          if (d2 > md2 || d2 < mn2) return false;
           _sphere.center.set(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]);
           _sphere.radius = e.radii[i] + this.margin;
           return _frustum.intersectsSphere(_sphere);
@@ -126,11 +129,11 @@ export class InstanceCuller {
       this.lastFocus.copy(focus);
       for (const e of this.entries) {
         if (!e.shadow) continue;
-        const c = e.centers;
+        const c = e.centers, mn2 = e.minDist * e.minDist, mx2 = e.maxDist * e.maxDist;
         repack(e.shadow, (i) => {
-          const dx = c[i * 3] - focus.x, dz = c[i * 3 + 2] - focus.z;
+          const dx = c[i * 3] - focus.x, dz = c[i * 3 + 2] - focus.z, d2 = dx * dx + dz * dz;
           const r = this.shadowRadius + e.radii[i];
-          return dx * dx + dz * dz <= r * r;
+          return d2 <= r * r && d2 >= mn2 && d2 <= mx2;
         }, e.radii.length);
       }
     }

@@ -1,0 +1,186 @@
+{
+ "slots": [
+  "brick",
+  "brickPale",
+  "trim",
+  "trimDark",
+  "trimGreen",
+  "metal",
+  "concrete",
+  "asphalt",
+  "slate",
+  "ornaments",
+  "dirt",
+  "interior1",
+  "interior2",
+  "interiorDark",
+  "glass",
+  "interior"
+ ],
+ "layers": [
+  "brick",
+  "trim",
+  "metal",
+  "concrete",
+  "asphalt",
+  "slate",
+  "ornaments",
+  "dirt",
+  "interior1",
+  "interior2",
+  "interiorDark"
+ ],
+ "flatLayers": [
+  "Brick_BottomTrim",
+  "DoorFrame_Trim",
+  "Trim_FirstFloor_Window_001",
+  "Brick_Plain_3",
+  "Brick_Window_Trim",
+  "Brick_Window_Trim_Single",
+  "Cornice_Brick_Center",
+  "Brick_Window_Square_Single",
+  "Metal_FirstFloor_Wall",
+  "Metal_FirstFloor_Window",
+  "DoorFrame_Metal_Single",
+  "Brick_Inset",
+  "Brick_Inset_Window_Curved",
+  "Brick_Inset_Window",
+  "Roof_SlateCornice_Center",
+  "Roof_SlateCornice_Window_1",
+  "Brick_Inset_Window_Curved_Small",
+  "Metal_Plain_3",
+  "Metal_FullWindow",
+  "Cornice_Metal_Center",
+  "Trim_FirstFloor_Wall",
+  "Trim_Plain_3",
+  "Trim_Window",
+  "Metal_Window",
+  "Metal_Window_Half",
+  "DoorFrame_Wooden",
+  "Brick_RedWhite_DoubleWindow",
+  "Cornice_Trim_Center",
+  "Roof_2x2"
+ ],
+ "types": [
+  {
+   "id": "dt_redbrick_10",
+   "footprint": [
+    24,
+    24
+   ],
+   "height": 31,
+   "tris": 122160,
+   "trisFlat": 1058
+  },
+  {
+   "id": "dt_pale_8",
+   "footprint": [
+    24,
+    24
+   ],
+   "height": 27,
+   "tris": 69802,
+   "trisFlat": 506
+  },
+  {
+   "id": "dt_glass_13",
+   "footprint": [
+    24,
+    24
+   ],
+   "height": 40,
+   "tris": 89193,
+   "trisFlat": 1346
+  },
+  {
+   "id": "dt_stone_7",
+   "footprint": [
+    24,
+    24
+   ],
+   "height": 24,
+   "tris": 105756,
+   "trisFlat": 770
+  },
+  {
+   "id": "mid_redbrick_6",
+   "footprint": [
+    12,
+    24
+   ],
+   "height": 19,
+   "tris": 27660,
+   "trisFlat": 506
+  },
+  {
+   "id": "mid_industrial_5",
+   "footprint": [
+    12,
+    24
+   ],
+   "height": 16,
+   "tris": 26447,
+   "trisFlat": 418
+  },
+  {
+   "id": "mid_redwhite_6",
+   "footprint": [
+    12,
+    24
+   ],
+   "height": 19,
+   "tris": 24312,
+   "trisFlat": 486
+  },
+  {
+   "id": "mid_stone_5",
+   "footprint": [
+    12,
+    24
+   ],
+   "height": 18,
+   "tris": 48432,
+   "trisFlat": 434
+  },
+  {
+   "id": "mid_pale_4",
+   "footprint": [
+    12,
+    24
+   ],
+   "height": 13,
+   "tris": 23275,
+   "trisFlat": 224
+  },
+  {
+   "id": "low_redbrick_3",
+   "footprint": [
+    10,
+    12
+   ],
+   "height": 12,
+   "tris": 9244,
+   "trisFlat": 178
+  },
+  {
+   "id": "low_stone_2",
+   "footprint": [
+    12,
+    12
+   ],
+   "height": 9,
+   "tris": 12888,
+   "trisFlat": 146
+  },
+  {
+   "id": "low_shop_2",
+   "footprint": [
+    12,
+    12
+   ],
+   "height": 7,
+   "tris": 6793,
+   "trisFlat": 142
+  }
+ ]
+}

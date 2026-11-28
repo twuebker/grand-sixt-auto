@@ -13,18 +13,20 @@ import { RoadTiles } from './roads';
 import { buildRoadGraph } from './roadGraph';
 import { tileSidewalks, cellSlab, cellQuads, PaintBuilder, tileMarkings, merge } from './geometry';
 import type { Pose, WorldMap } from './types';
+import type { BuildingKit } from '../buildings/buildingKit';
+import { addBuildings, buildingBoxes } from '../buildings/buildingSet';
+import { placeCityBuildings, skylineRing, validatePlacement } from './cityBlocks';
 
 const H = TILE / 2;
 const SIXT_ORANGE = 0xff5f00;
 const SLAB_ZONES = new Set<Zone>(['downtown', 'residential', 'oldtown', 'showroom', 'park', 'plaza']);
 
-// muted, realistic tints multiplied into the facade atlas (same palette as the grid city)
-const CITY_TINTS = [0xffffff, 0xf2e6d4, 0xe8d2bc, 0xd9e0e6, 0xcfd6c8, 0xf0dccb, 0xe0cfc0, 0xc9ccd1, 0xffe9cf, 0xd6c3b0];
-// old-town plaster: warm pastels
-const OLD_TINTS = [0xf3d9a4, 0xf2c6b4, 0xf5eccd, 0xcfdcc2, 0xe8b98f, 0xffffff, 0xe2d3e6, 0xc4d7e2, 0xf0e0b0];
-const ROOF_TINTS = [0x9c4a32, 0x8a3f2c, 0xa85b3c, 0x6f3426, 0x4d4f55];
+/** the canal: water surface and how deep the banks go */
+const WATER_Y = -1.1, BANK_Y = -2.2;
 
 export interface TileMapOptions {
+  /** the MegaKit buildings (world/buildings/buildingKit.ts), loaded beforehand */
+  kit: BuildingKit;
   layout?: readonly string[];
   seed?: number;
 }
@@ -34,7 +36,7 @@ export interface TileMapOptions {
  * the road graph, all from one ASCII layout (layout.ts). Repeated things are instanced or merged, so the
  * whole map is ~20 draw calls before culling.
  */
-export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapOptions = {}): WorldMap {
+export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapOptions): WorldMap {
   const grid = new TileGrid(opts.layout ?? CITY_LAYOUT);
   const tiles = new RoadTiles(grid);
   const roadGraph = buildRoadGraph(tiles);
@@ -65,23 +67,40 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
   const addMesh = (m: THREE.Mesh, receive = true) => { m.receiveShadow = receive; root.add(m); return m; };
   const addCulled = (m: THREE.InstancedMesh, dist: number) => { root.add(m); culler.register(m, dist); };
 
-  // ---------- ground ----------
+  // ---------- ground: grass everywhere except the canal (water cells and the bridges over it) ----------
+  const isBridge = (i: number, j: number) => !!grid.road(i, j) && DIRS.some(([dx, dz]) => grid.zone(i + dx, j + dz) === 'water');
+  const isCanal = (i: number, j: number) => grid.zone(i, j) === 'water' || isBridge(i, j);
   const ext = Math.max(grid.halfX, grid.halfZ);
-  addMesh(new THREE.Mesh(new THREE.PlaneGeometry(ext * 2 + 1400, ext * 2 + 1400).rotateX(-Math.PI / 2), grassMat));
-  // 100 m collider tiles: one huge box makes the character controller's shape casts imprecise
+  {
+    const quads: { x: number; z: number; sx: number; sz: number }[] = [];
+    const E = ext + 700, hx = grid.halfX, hz = grid.halfZ;
+    quads.push({ x: 0, z: -(hz + E) / 2, sx: 2 * E, sz: E - hz }, { x: 0, z: (hz + E) / 2, sx: 2 * E, sz: E - hz });
+    quads.push({ x: -(hx + E) / 2, z: 0, sx: E - hx, sz: 2 * hz }, { x: (hx + E) / 2, z: 0, sx: E - hx, sz: 2 * hz });
+    grid.forEach((i, j) => { if (!isCanal(i, j)) quads.push({ x: grid.centerX(i), z: grid.centerZ(j), sx: TILE, sz: TILE }); });
+    addMesh(new THREE.Mesh(merge(quads.map((q) => new THREE.PlaneGeometry(q.sx, q.sz).rotateX(-Math.PI / 2).translate(q.x, 0, q.z).toNonIndexed())), grassMat));
+  }
+  // 100 m collider tiles: one huge box makes the character controller's shape casts imprecise. They run under the
+  // canal too: the railings along the banks keep everyone out of it.
   const gExt = Math.ceil((ext + 300) / 100) * 100;
   for (let x = -gExt; x <= gExt; x += 100) for (let z = -gExt; z <= gExt; z += 100) box(x, -1, z, 50, 1, 50);
 
   // ---------- road surfaces ----------
   const asphaltCells: { x: number; z: number }[] = [], pavedCells: { x: number; z: number }[] = [];
+  const asphaltDecks: THREE.BufferGeometry[] = [], pavedDecks: THREE.BufferGeometry[] = [];
   grid.forEach((i, j) => {
     const zone = grid.zone(i, j), spec = grid.road(i, j);
     const c = { x: grid.centerX(i), z: grid.centerZ(j) };
-    if (spec?.name === 'lane') pavedCells.push(c);
+    const t = tiles.at(i, j);
+    if (t?.bridge) {
+      // a bridge: surface only as wide as the deck
+      const d = RoadTiles.deckHalf(t);
+      const g = new THREE.PlaneGeometry(t.arms[0] ? TILE : 2 * d, t.arms[0] ? 2 * d : TILE).rotateX(-Math.PI / 2).translate(c.x, 0.02, c.z).toNonIndexed();
+      (spec?.name === 'lane' ? pavedDecks : asphaltDecks).push(g);
+    } else if (spec?.name === 'lane') pavedCells.push(c);
     else if (spec || zone === 'lot' || zone === 'driveway') asphaltCells.push(c);
   });
-  addMesh(new THREE.Mesh(cellQuads(asphaltCells, 0.02), asphaltMat));
-  if (pavedCells.length) addMesh(new THREE.Mesh(cellQuads(pavedCells, 0.02), pavedMat));
+  addMesh(new THREE.Mesh(merge([cellQuads(asphaltCells, 0.02), ...asphaltDecks]), asphaltMat));
+  if (pavedCells.length || pavedDecks.length) addMesh(new THREE.Mesh(merge([cellQuads(pavedCells, 0.02), ...pavedDecks]), pavedMat));
 
   // ---------- sidewalks, kerbs and slabs (one mesh, one triangle-mesh collider) ----------
   const walkGeos: THREE.BufferGeometry[] = [];
@@ -157,71 +176,40 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
   const paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   addMesh(new THREE.Mesh(paint.build(), paintMat));
 
-  // ---------- buildings ----------
-  const buildings: InstanceSpec[] = [], facadeIdx: number[] = [], ledges: InstanceSpec[] = [], roofs: InstanceSpec[] = [], accents: InstanceSpec[] = [];
-  const addBuilding = (x0: number, x1: number, z0: number, z1: number, h: number, kind: number, tint: number, opts2: { collide?: boolean; ledge?: boolean } = {}) => {
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
-    buildings.push({ matrix: trs(cx, 0, cz, w, h, d), color: tint }); facadeIdx.push(kind);
-    if (opts2.ledge !== false) ledges.push({ matrix: trs(cx, h, cz, w + 0.3, 0.45, d + 0.3), color: 0x8a8884 });
-    if (opts2.collide !== false) box(cx, h / 2, cz, w / 2, h / 2, d / 2);
-  };
+  // ---------- buildings (MegaKit, world/buildings/) ----------
   // a building cell grows into a neighbouring straight road cell, up to that road's sidewalk width
   const footprint = (i: number, j: number) => {
     const cx = grid.centerX(i), cz = grid.centerZ(j);
     const f = [cx + H, cz + H, cx - H, cz - H]; // per side: x1, z1, x0, z0
     for (let s = 0; s < 4; s++) {
       const n = tiles.at(i + DIRS[s][0], j + DIRS[s][1]);
-      if (!n || n.kind !== 'straight' || n.arms[s]) continue;
+      if (!n || n.kind !== 'straight' || n.arms[s] || isBridge(n.i, n.j)) continue;
       const grow = Math.max(0, H - n.half[(s + 1) % 4] - n.spec.sidewalk);
       f[s] += (s < 2 ? 1 : -1) * grow;
     }
+    // a bend diagonally next to the cell: its curved sidewalk would be cut, so don't grow toward it
+    for (let s = 0; s < 4; s++) {
+      const s2 = (s + 1) % 4, d = tiles.at(i + DIRS[s][0] + DIRS[s2][0], j + DIRS[s][1] + DIRS[s2][1]);
+      if (d?.kind === 'corner') { f[s] = [cx + H, cz + H, cx - H, cz - H][s]; f[s2] = [cx + H, cz + H, cx - H, cz - H][s2]; }
+    }
     return { x0: f[2], x1: f[0], z0: f[3], z1: f[1] };
   };
-  const mapR = Math.hypot(grid.halfX, grid.halfZ);
-  const showroomCells: [number, number][] = [];
-  grid.forEach((i, j) => {
-    const zone = grid.zone(i, j);
-    if (zone === 'showroom') { showroomCells.push([i, j]); return; }
-    if (zone !== 'downtown' && zone !== 'residential' && zone !== 'oldtown') return;
-    const { x0, x1, z0, z1 } = footprint(i, j);
-    if (zone === 'downtown') {
-      const centre = Math.max(0, 1 - Math.hypot(grid.centerX(i), grid.centerZ(j)) / mapR);
-      const h = 20 + rnd() * 18 + centre * rnd() * 45;
-      const kind = rnd() < 0.6 ? 0 : 1;
-      const tint = CITY_TINTS[Math.floor(rnd() * CITY_TINTS.length)];
-      addBuilding(x0 + 0.1, x1 - 0.1, z0 + 0.1, z1 - 0.1, h, kind, tint);
-      if (h > 34 && rnd() < 0.55) {
-        const w = x1 - x0, d = z1 - z0, h2 = h * (0.2 + rnd() * 0.35), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        buildings.push({ matrix: trs(cx, h, cz, w * 0.6, h2, d * 0.6), color: tint }); facadeIdx.push(kind);
-        ledges.push({ matrix: trs(cx, h + h2, cz, w * 0.6 + 0.3, 0.45, d * 0.6 + 0.3), color: 0x8a8884 });
-      }
-      if (rnd() < 0.6) ledges.push({ matrix: trs((x0 + x1) / 2 + (rnd() - 0.5) * 8, h + 0.45, (z0 + z1) / 2 + (rnd() - 0.5) * 8, 2 + rnd() * 2, 1.3, 2 + rnd() * 2), color: 0xa9abad });
-      return;
-    }
-    // residential and old town: split the cell into 2–3 houses along one axis
-    const alongX = rnd() < 0.5;
-    const n = zone === 'oldtown' ? 2 + Math.floor(rnd() * 2) : 2;
-    const a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1;
-    const cuts = [a0];
-    for (let k = 1; k < n; k++) cuts.push(a0 + ((a1 - a0) * k) / n + (rnd() - 0.5) * 3);
-    cuts.push(a1);
-    for (let k = 0; k < n; k++) {
-      const bx0 = alongX ? cuts[k] : x0, bx1 = alongX ? cuts[k + 1] : x1;
-      const bz0 = alongX ? z0 : cuts[k], bz1 = alongX ? z1 : cuts[k + 1];
-      if (zone === 'residential') {
-        const h = 12 + Math.floor(rnd() * 3) * 3.4;
-        addBuilding(bx0 + 0.1, bx1 - 0.1, bz0 + 0.1, bz1 - 0.1, h, rnd() < 0.5 ? 2 : 3, CITY_TINTS[Math.floor(rnd() * CITY_TINTS.length)]);
-      } else {
-        const h = 8.5 + Math.floor(rnd() * 3) * 2.8;
-        const tint = OLD_TINTS[Math.floor(rnd() * OLD_TINTS.length)];
-        addBuilding(bx0 + 0.05, bx1 - 0.05, bz0 + 0.05, bz1 - 0.05, h, rnd() < 0.8 ? 3 : 2, tint, { ledge: false });
-        // gable roof, ridge along the long side of the house
-        const w = bx1 - bx0, d = bz1 - bz0, ridgeZ = d >= w;
-        const rh = 2.6 + rnd() * 1.8;
-        roofs.push({ matrix: trs((bx0 + bx1) / 2, h, (bz0 + bz1) / 2, (ridgeZ ? w : d) + 0.6, rh, (ridgeZ ? d : w) + 0.6, ridgeZ ? 0 : Math.PI / 2), color: ROOF_TINTS[Math.floor(rnd() * ROOF_TINTS.length)] });
-      }
-    }
+  const city = placeCityBuildings(grid, tiles, footprint, opts.kit, rnd);
+  addBuildings(root, culler, opts.kit, [...city, ...skylineRing(grid, opts.kit, rnd)], {
+    hiDist: 40, farDist: quality.cameraFar, castShadow: true,
   });
+  const cityBoxes = buildingBoxes(opts.kit, city);
+  for (const b of cityBoxes) box(b.cx, b.h / 2, b.cz, b.hx, b.h / 2, b.hz);
+
+  // the old box buildings remain only for the Sixt showroom (replaced in the lot rework)
+  const buildings: InstanceSpec[] = [], facadeIdx: number[] = [], accents: InstanceSpec[] = [];
+  const addBuilding = (x0: number, x1: number, z0: number, z1: number, h: number, kind: number, tint: number) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    buildings.push({ matrix: trs(cx, 0, cz, w, h, d), color: tint }); facadeIdx.push(kind);
+    box(cx, h / 2, cz, w / 2, h / 2, d / 2);
+  };
+  const showroomCells: [number, number][] = [];
+  grid.forEach((i, j) => { if (grid.zone(i, j) === 'showroom') showroomCells.push([i, j]); });
 
   // Sixt showroom: one glass pavilion over all X cells, orange fascia, sign facing the lot
   const signs: THREE.BufferGeometry[] = [];
@@ -230,7 +218,7 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
     const x0 = Math.min(...fps.map((f) => f.x0)) + 0.3, x1 = Math.max(...fps.map((f) => f.x1)) - 0.3;
     const z0 = Math.min(...fps.map((f) => f.z0)) + 0.3, z1 = Math.max(...fps.map((f) => f.z1)) - 0.3;
     const h = 9;
-    addBuilding(x0, x1, z0, z1, h, 1, 0xe8eef2, { ledge: false });
+    addBuilding(x0, x1, z0, z1, h, 1, 0xe8eef2);
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     accents.push({ matrix: trs(cx, h - 1.6, cz, x1 - x0 + 0.4, 1.8, z1 - z0 + 0.4), color: SIXT_ORANGE });
     accents.push({ matrix: trs(cx, h + 0.2, cz, x1 - x0 + 0.4, 0.4, z1 - z0 + 0.4), color: 0x111111 });
@@ -248,19 +236,12 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
     }
   }
 
-  // skyline ring beyond the map edge (no colliders; mostly hidden in the fog)
-  for (let k = 0; k < 60; k++) {
-    const a = (k / 60) * Math.PI * 2 + rnd() * 0.05;
-    const x = Math.cos(a) * (grid.halfX + 70 + rnd() * 90), z = Math.sin(a) * (grid.halfZ + 70 + rnd() * 90), s = 14 + rnd() * 18;
-    addBuilding(x - s / 2, x + s / 2, z - s / 2, z + s / 2, 15 + rnd() * 50, Math.floor(rnd() * 4), CITY_TINTS[Math.floor(rnd() * CITY_TINTS.length)], { collide: false });
+  if (buildings.length) {
+    const bMesh = makeInstanced(unitBox, facadeMaterial(assets), buildings, { castShadow: true });
+    bMesh.geometry = unitBox.clone();
+    bMesh.geometry.setAttribute('aFacade', new THREE.InstancedBufferAttribute(new Float32Array(facadeIdx), 1));
+    addCulled(bMesh, quality.cameraFar);
   }
-
-  const bMesh = makeInstanced(unitBox, facadeMaterial(assets), buildings, { castShadow: true });
-  bMesh.geometry = unitBox.clone();
-  bMesh.geometry.setAttribute('aFacade', new THREE.InstancedBufferAttribute(new Float32Array(facadeIdx), 1));
-  addCulled(bMesh, quality.cameraFar);
-  if (ledges.length) addCulled(makeInstanced(unitBox, worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 4, { color: 0x9a9894 }), ledges, { castShadow: true }), quality.cameraFar);
-  if (roofs.length) addCulled(makeInstanced(gableRoof(), new THREE.MeshStandardMaterial({ roughness: 0.8 }), roofs, { castShadow: true }), quality.cameraFar);
   if (accents.length) root.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1 }), accents, { castShadow: true }));
   if (signs.length) {
     const tex = sixtSignTexture();
@@ -270,13 +251,16 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
   // ---------- street lights and trees ----------
   const poles: InstanceSpec[] = [], heads: InstanceSpec[] = [], lamps: InstanceSpec[] = [];
   const trunks: InstanceSpec[] = [], crowns: InstanceSpec[] = [];
+  const posts: { x: number; z: number; r: number }[] = []; // for the placement check
   const addLight = (x: number, z: number, dirX: number, dirZ: number) => {
     const ry = Math.atan2(dirX, dirZ);
+    posts.push({ x, z, r: 0.13 });
     for (const list of [poles, heads, lamps]) list.push({ matrix: trs(x, KERB_H, z, 1, 1, 1, ry) });
     cyl(x, KERB_H + 3.5, z, 3.5, 0.13);
   };
   const addTree = (x: number, y: number, z: number, scale = 1) => {
     trunks.push({ matrix: trs(x, y, z, scale, scale, scale, rnd() * 6) });
+    posts.push({ x, z, r: 0.2 * scale });
     const g = 0.8 + rnd() * 0.35;
     crowns.push({ matrix: trs(x, y + 2.3 * scale, z, scale * (0.9 + rnd() * 0.25), scale * (0.9 + rnd() * 0.3), scale * (0.9 + rnd() * 0.25), rnd() * 6), color: new THREE.Color(0.75 * g, 0.85 * g, 0.65 * g) });
     cyl(x, y + 1.2, z, 1.2, 0.2 * scale);
@@ -322,6 +306,62 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
   addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x4e3d2e, roughness: 1 }), trunks, { castShadow: true }), far);
   addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: true }), far);
 
+  // ---------- canal: water, quay walls, railings along the banks, bridges ----------
+  {
+    const water: { x: number; z: number }[] = [];
+    const walls: InstanceSpec[] = [], rails: InstanceSpec[] = [];
+    const isWater = (i: number, j: number) => grid.zone(i, j) === 'water';
+    /** a railing from (x0, z0) to (x1, z1) (axis-aligned) standing at height y: posts every 2 m, two rails, a collider */
+    const railing = (x0: number, z0: number, x1: number, z1: number, y: number) => {
+      const len = Math.hypot(x1 - x0, z1 - z0), alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      if (len < 0.3) return;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, n = Math.max(1, Math.round(len / 2));
+      for (let k = 0; k <= n; k++) rails.push({ matrix: trs(x0 + ((x1 - x0) * k) / n, y, z0 + ((z1 - z0) * k) / n, 0.07, 1.05, 0.07) });
+      for (const h of [1.0, 0.55]) rails.push({ matrix: trs(cx, y + h, cz, alongX ? len : 0.06, 0.06, alongX ? 0.06 : len) });
+      box(cx, y + 0.6, cz, alongX ? len / 2 : 0.12, 0.6, alongX ? 0.12 : len / 2);
+    };
+    grid.forEach((i, j) => {
+      if (!isCanal(i, j)) return;
+      const cx = grid.centerX(i), cz = grid.centerZ(j);
+      water.push({ x: cx, z: cz });
+      const t = tiles.at(i, j);
+      if (t?.bridge) {
+        // deck and a railing on each edge; where the road meets the bank, railings close the bank beside it
+        const d = RoadTiles.deckHalf(t), ax = t.arms[0];
+        walls.push({ matrix: trs(cx, -0.9, cz, ax ? TILE : 2 * d, 0.9, ax ? 2 * d : TILE), color: 0xb9b3a8 });
+        for (const s of [-1, 1]) {
+          if (ax) railing(cx - H, cz + s * (d - 0.12), cx + H, cz + s * (d - 0.12), KERB_H);
+          else railing(cx + s * (d - 0.12), cz - H, cx + s * (d - 0.12), cz + H, KERB_H);
+        }
+        for (const e of [-1, 1]) for (const s of [-1, 1]) {
+          const at = e * (H - 0.15);
+          if (ax) railing(cx + at, cz + s * d, cx + at, cz + s * H, KERB_H);
+          else railing(cx + s * d, cz + at, cx + s * H, cz + at, KERB_H);
+        }
+      }
+      for (let s = 0; s < 4; s++) {
+        const [dx, dz] = DIRS[s], ni = i + dx, nj = j + dz;
+        if (isCanal(ni, nj)) continue; // the water runs on (under a bridge)
+        const along = dx === 0, T = 0.6;
+        const ex = cx + dx * (H - T / 2), ez = cz + dz * (H - T / 2);
+        const top = grid.road(ni, nj) || SLAB_ZONES.has(grid.zone(ni, nj)) ? KERB_H : 0;
+        walls.push({ matrix: trs(ex, BANK_Y, ez, along ? TILE : T, top - BANK_Y, along ? T : TILE), color: 0xb9b3a8 });
+        if (!isWater(i, j)) continue;
+        const rx = cx + dx * (H - 0.15), rz = cz + dz * (H - 0.15);
+        railing(rx - (along ? H : 0), rz - (along ? 0 : H), rx + (along ? H : 0), rz + (along ? 0 : H), top);
+      }
+    });
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x22383a, roughness: 0.35, metalness: 0, envMapIntensity: 0.3 });
+    addMesh(new THREE.Mesh(cellQuads(water, WATER_Y), waterMat));
+    addCulled(makeInstanced(unitBox, worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 3, { color: 0xb5afa4 }), walls, { castShadow: true }), far);
+    addCulled(makeInstanced(unitBox, metal, rails, { castShadow: high }), far * 0.7);
+  }
+
+  // ---------- placement check: nothing on roads, walkways, the lot or the canal ----------
+  const issues = validatePlacement(grid, tiles, cityBoxes, posts);
+  if (issues.length) console.warn(`tile map: ${issues.length} placement problems\n` + issues.slice(0, 20).join('\n'));
+  else console.info('tile map: placement check passed');
+
   // ---------- boundary wall ----------
   const wall: InstanceSpec[] = [];
   const bx = grid.halfX + 0.3, bz = grid.halfZ + 0.3;
@@ -347,16 +387,6 @@ export function buildTileMap(world: RAPIER.World, assets: Assets, opts: TileMapO
     groundAt,
     update: (camera, focus) => culler.update(camera, focus),
   };
-}
-
-/** Unit gable roof: footprint 1 × 1 centred on the origin, eaves at y = 0, ridge along Z at y = 1. */
-function gableRoof(): THREE.BufferGeometry {
-  const a = [-0.5, 0, -0.5], b = [0.5, 0, -0.5], c = [0.5, 0, 0.5], d = [-0.5, 0, 0.5], r0 = [0, 1, -0.5], r1 = [0, 1, 0.5];
-  const tris = [a, r1, r0, a, d, r1, b, r0, r1, b, r1, c, a, r0, b, d, c, r1, a, b, c, a, c, d];
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
-  g.computeVertexNormals();
-  return g;
 }
 
 /** "SIXT" lettering for the signs (the Sixt brand is allowed; no other logos). */

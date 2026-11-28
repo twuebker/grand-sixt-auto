@@ -17,6 +17,8 @@ export interface RoadTile {
   half: number[];
   /** per side: the neighbour is a lot driveway, so that sidewalk is left out */
   open: boolean[];
+  /** a straight road over the canal: only the carriageway and its sidewalks, water on both sides */
+  bridge: boolean;
 }
 
 const key = (i: number, j: number) => j * 4096 + i;
@@ -42,7 +44,8 @@ export class RoadTiles {
       if ((kind === 'straight' || kind === 'corner') && edge.some((e) => e && e !== spec)) {
         console.warn(`tile map: road class changes at (${i},${j}) outside a junction; expect a kerb step`);
       }
-      const t: RoadTile = { i, j, cx: grid.centerX(i), cz: grid.centerZ(j), spec, kind, arms, edge, half, open };
+      const bridge = kind === 'straight' && DIRS.some(([dx, dz]) => grid.zone(i + dx, j + dz) === 'water');
+      const t: RoadTile = { i, j, cx: grid.centerX(i), cz: grid.centerZ(j), spec, kind, arms, edge, half, open, bridge };
       this.map.set(key(i, j), t);
       this.list.push(t);
     });
@@ -58,6 +61,11 @@ export class RoadTiles {
     return { a, b, sx, sz };
   }
 
+  /** Half width of a bridge deck (carriageway + sidewalks). */
+  static deckHalf(t: RoadTile): number {
+    return (t.arms[0] ? t.half[0] : t.half[1]) + t.spec.sidewalk;
+  }
+
   /**
    * Is the local point (u, v) (relative to the tile centre) on the raised sidewalk?
    * Mirrors the sidewalk geometry in geometry.ts, so `groundAt` matches what you see.
@@ -70,6 +78,7 @@ export class RoadTiles {
       const h = t.half[RoadTiles.cornerOf(t).a];
       return d < H - h || d > H + h;
     }
+    if (t.bridge) return (t.arms[0] ? Math.abs(v) : Math.abs(u)) >= (t.arms[0] ? t.half[0] : t.half[1]);
     const sx = u >= 0 ? 1 : -1, sz = v >= 0 ? 1 : -1;
     const xSide = sx > 0 ? 0 : 2, zSide = sz > 0 ? 1 : 3;
     if (t.kind === 'straight' && (t.open[zSide] || t.open[xSide])) return false;

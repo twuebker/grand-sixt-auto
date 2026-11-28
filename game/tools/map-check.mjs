@@ -31,9 +31,10 @@ const VIEWS = [
 ];
 // drive segments: [label, x, z, yaw] — start poses on the road graph (snapped to the nearest lane)
 const ROUTES = [
-  ['boulevard', -100, 12, Math.PI / 2],
-  ['bends', 36, 60, Math.PI],
-  ['old-town', 60, -204, Math.PI / 2],
+  ['boulevard', -150, 3, Math.PI / 2],
+  ['bends', -180, -100, Math.PI],
+  ['small-town', 108, -110, 0],
+  ['bridge', 20, -72, Math.PI / 2],
 ];
 
 const rows = [];
@@ -77,7 +78,7 @@ for (const tier of tiers) for (const v of VIEWS) {
     const r = await sample(2500);
     await page.keyboard.up('KeyW');
     res.push(r);
-    if (v.name === 'desktop' || label === 'old-town') await shot(`chase-${label}`);
+    if (v.name === 'desktop' || label === 'small-town') await shot(`chase-${label}`);
   }
   // cockpit cam (C cycles Chase → Far chase → Cockpit)
   await page.keyboard.press('KeyC'); await page.keyboard.press('KeyC'); await sleep(800);

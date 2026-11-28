@@ -2,45 +2,35 @@ import * as THREE from 'three';
 
 /**
  * The tile map: one character per 24 m × 24 m cell. Row 0 is north (−Z), column 0 is west (−X).
- * Edit the grid below to change the city; roads, sidewalks, markings and the traffic road graph are all
+ * Edit the grid below to change the city; roads, sidewalks, markings, bridges and the traffic road graph are all
  * generated from it.
  *
  * Roads connect to every road cell next to them (not diagonally), so keep at least one non-road cell
  * between parallel roads. Change the road class (# = -) only at junctions; a straight or a bend that
- * joins two classes gets a kerb step (a warning is logged).
+ * joins two classes gets a kerb step (a warning is logged). A road cell next to the canal is a bridge.
  *
  *   #  street       12 m, 2 lanes, 50 km/h, markings, crosswalks at junctions
  *   =  boulevard    14 m, 2 lanes, 80 km/h, trees on the sidewalk (top-speed test)
- *   -  old-town lane 7 m, paved, 30 km/h, no markings (tight: car size test)
- *   B  downtown building (tall)       H  residential building       O  old-town houses (low, gabled roofs)
- *   X  Sixt showroom building         S  Sixt lot (flat, marked)    s  lot driveway (opens the sidewalk to the road)
+ *   -  lane          7 m, paved, 30 km/h, no markings (tight: car size test)
+ *   B  downtown (MegaKit corner towers and 12 m buildings)    H  residential (12 m buildings)
+ *   O  small town (low houses, up to four per cell)          ~  canal (railings along the banks)
+ *   X  Sixt branch office            S  Sixt lot (flat, marked)    s  lot driveway (opens the sidewalk to the road)
  *   P  park                           .  paved plaza                T  trees on grass        (space) open grass
  */
 export const CITY_LAYOUT: readonly string[] = [
-  '##############################',
-  '#BB#BB#BB#BBB#OO-OO-OOOOOOOOO#',
-  '#BB#BB#BB#BBB#OO-OO-OOOOOOOOO#',
-  '##############---------------#',
-  '#BB#BB#..#BBB#OO-OO-OO-OO-OOO#',
-  '#BB#BB#BB#BBB#OO-OO-OO-OO-OOO#',
-  '##############---------OO-OOO#',
-  '#BB#BB#BB#BBB#OO-OOO..-OO-OOO#',
-  '#BB#BB#BB#BBB#OO-OOO..-OO-OOO#',
-  '##############OO-------------#',
-  '#BBBBB#BBBBBB#OO-OOOOO-OOOOOO#',
-  '#BBBBB#BBBBBB#OO-OOOOO-OOOOOO#',
-  '==============================',
-  '#SSsSS#HHHHHH#PP#TTTTTTTTT#T #',
-  '#SSSSs#HHHHHH#PP##TTTTTT T#TT#',
-  '#XXXHH#HHHHHH#TTT##TTT  TT##T#',
-  '##############TTTT##TT  TTT#T#',
-  '#HHHHH#PPPPPP#TTTTT##TTTTT##T#',
-  '#HHHHH#PPPPPP#TTTTTT##TTTT#T #',
-  '##############TTTTTTT##TTT##T#',
-  '#HHHHH#HHHHHH#TTTT  TT##TTT#T#',
-  '#HHHHH#HHHHHH#TTTT   TT##TT#T#',
-  '#HHHHH#HHHHHH#TTTTTTTTTT#  #T#',
-  '##############################',
+  '################',
+  '#BBB#BBB#P~O-OO#',
+  '#BBB#BBB#P~O-OO#',
+  '#########------#',
+  '#BBB#BBB#P~O-OO#',
+  '#BBB#BBB#.~O-OO#',
+  '================',
+  '#HHH#HHH#P~OO-O#',
+  '#HHH#HHH#P~OO-O#',
+  '#########------#',
+  '#SSs#HHH#T~OO-O#',
+  '#XXS#HHH#T~OO-O#',
+  '################',
 ];
 
 /** Cell size in metres. A road of width w leaves (TILE − w) / 2 of sidewalk on each side. */
@@ -66,12 +56,12 @@ export const ROADS: Record<string, RoadSpec> = {
   '-': { char: '-', name: 'lane', width: 7, laneOffset: 1.75, speedLimit: 30 / 3.6, markings: false, sidewalk: 1.8 },
 };
 
-export type Zone = 'road' | 'downtown' | 'residential' | 'oldtown' | 'showroom' | 'lot' | 'driveway' | 'park' | 'plaza' | 'trees' | 'grass';
+export type Zone = 'road' | 'downtown' | 'residential' | 'oldtown' | 'showroom' | 'lot' | 'driveway' | 'park' | 'plaza' | 'trees' | 'grass' | 'water';
 
 const ZONES: Record<string, Zone> = {
   '#': 'road', '=': 'road', '-': 'road',
   B: 'downtown', H: 'residential', O: 'oldtown', X: 'showroom', S: 'lot', s: 'driveway',
-  P: 'park', '.': 'plaza', T: 'trees', ' ': 'grass',
+  P: 'park', '.': 'plaza', T: 'trees', ' ': 'grass', '~': 'water',
 };
 
 /** Directions on the grid: 0 = east (+X), 1 = south (+Z), 2 = west (−X), 3 = north (−Z). */

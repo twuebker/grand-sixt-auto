@@ -12,6 +12,7 @@ import { FollowCamera } from '../../camera/followCamera';
 import { Input } from '../../input/input';
 import { Hud } from '../../ui/hud';
 import { buildTileMap } from './buildTileMap';
+import { loadBuildingKit } from '../buildings/buildingKit';
 import { roadGraphOverlay, GRAPH_COLORS } from './debugOverlay';
 import type { RoadLane } from './types';
 
@@ -41,7 +42,10 @@ async function start() {
 
   setProgress(0.02, `Loading (${quality.tier} quality)…`);
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
-  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer)]);
+  const [world, assets, kit] = await Promise.all([
+    createPhysicsWorld(), loadAssets(manager, renderer),
+    loadBuildingKit({ hi: quality.tier === 'high', normals: quality.normalMaps }),
+  ]);
   setProgress(0.92, 'Building map…');
   await new Promise((r) => setTimeout(r, 0));
 
@@ -49,7 +53,7 @@ async function start() {
   const env = new Environment(scene, renderer, assets);
   InstanceCuller.attachShadowCamera(env.sun);
   const t0 = performance.now();
-  const map = buildTileMap(world, assets);
+  const map = buildTileMap(world, assets, { kit });
   const buildMs = performance.now() - t0;
   scene.add(map.root);
   const graph = roadGraphOverlay(map.roadGraph);

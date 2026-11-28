@@ -54,6 +54,17 @@ export function tileSidewalks(t: RoadTile, arcSegments: number): THREE.BufferGeo
     out.push(extrudeXZ(outer, t.cx, t.cz, arcSegments));
     return out;
   }
+  if (t.bridge) {
+    // only the deck: a sidewalk strip on each side of the carriageway
+    const h = t.arms[0] ? t.half[0] : t.half[1], d = RoadTiles.deckHalf(t);
+    for (const s of [-1, 1]) {
+      const a = s * h, b = s * d;
+      out.push(t.arms[0]
+        ? slab(t.cx - H, t.cx + H, t.cz + Math.min(a, b), t.cz + Math.max(a, b))
+        : slab(t.cx + Math.min(a, b), t.cx + Math.max(a, b), t.cz - H, t.cz + H));
+    }
+    return out;
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const xSide = sx > 0 ? 0 : 2, zSide = sz > 0 ? 1 : 3;
     if (t.kind === 'straight' && t.open[zSide]) continue;
