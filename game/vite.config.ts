@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { advisorProxy } from './server/advisorProxy';
 import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 
@@ -40,8 +41,10 @@ function rapierWasmFile(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [rapierWasmFile()],
+export default defineConfig(({ mode }) => ({
+  // the advisor's server side (server/advisorProxy.ts) reads SIXT_LLM_KEY from game/.env.local; the key has no VITE_
+  // prefix, so it never reaches the browser bundle
+  plugins: [rapierWasmFile(), advisorProxy(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '').SIXT_LLM_KEY, fileURLToPath(new URL('.', import.meta.url)))],
   server: { port: 5173 },
   optimizeDeps: { exclude: ['@dimforge/rapier3d-compat'] },
   build: {
@@ -50,4 +53,4 @@ export default defineConfig({
     // map.html is the map team's dev page (fly or drive around the tile map, road-graph overlay)
     rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), map: fileURLToPath(new URL('./map.html', import.meta.url)) } },
   },
-});
+}));

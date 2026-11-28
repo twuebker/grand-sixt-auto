@@ -12,6 +12,7 @@ import { CarCard, testDriveIn } from '../product/carCard';
 import { LINEUP } from '../product/fleet';
 import { fetchCarFile } from '../car/carFile';
 import { MockAdvisor, type TestEnv } from '../advisor/advisor';
+import { LlmAdvisor } from '../advisor/llmAdvisor';
 import { AdvisorChat } from '../advisor/chat';
 import type { DisplayCar } from '../product/showroom';
 import type { SiteControls } from './site';
@@ -104,7 +105,10 @@ let chat: AdvisorChat | null = null;
 /** The advisor chat (src/advisor/): recommends cars of the lineup; "Show me" walks to the car on the lot. */
 function startAdvisor(game: SiteControls): void {
   const cars = () => (showroom ? Promise.resolve(showroom.cars.map((c) => c.file)) : Promise.all(LINEUP.map((l) => fetchCarFile(l.car))));
-  chat = new AdvisorChat(new MockAdvisor(cars), {
+  // Claude through the game's server; the simulated advisor without AI (?advisor=mock, or when the AI is offline)
+  const mock = new MockAdvisor(cars);
+  const advisor = new URLSearchParams(location.search).get('advisor') === 'mock' ? mock : new LlmAdvisor(cars, mock);
+  chat = new AdvisorChat(advisor, {
     show: (carId, env) => {
       const i = showroom?.cars.findIndex((c) => c.file.id === carId) ?? -1;
       if (i < 0) return;

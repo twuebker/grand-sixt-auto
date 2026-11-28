@@ -85,7 +85,7 @@ export class AdvisorChat {
     this.panel = document.createElement('div');
     this.panel.className = 'adv';
     this.panel.innerHTML = `
-      <div class="adv-head"><img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="Sixt"><b>Advisor</b><small>Demo</small><button class="adv-x" aria-label="Close">×</button></div>
+      <div class="adv-head"><img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="Sixt"><b>Advisor</b><small class="adv-badge">${esc(advisor.label ?? 'Demo')}</small><button class="adv-x" aria-label="Close">×</button></div>
       <div class="adv-log"></div>
       <div class="adv-ctl"></div>`;
     document.body.appendChild(this.panel);
@@ -138,6 +138,7 @@ export class AdvisorChat {
   }
 
   private reply(r: AdvisorReply): void {
+    this.panel.querySelector('.adv-badge')!.textContent = this.advisor.label ?? 'Demo'; // "Demo" once the AI is offline
     this.bubble(r.text, 'bot');
     for (const p of r.picks ?? []) this.pick(p);
     this.controls(r);

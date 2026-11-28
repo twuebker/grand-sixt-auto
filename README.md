@@ -42,7 +42,8 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | `?car=<id>` | Drives the car described by `game/public/cars/<id>.json` (e.g. `premium`, `sports`, `transporter`); its physics is derived from the spec sheet. Without it, or with `sedan`, you get today's test sedan. Cars without their own model still show the sedan. |
 | `?esc=normal\|sport\|off` | Stability control mode. Default `normal`; `sport` allows more slide; `off` leaves only ABS. |
 | `?tyre=legacy` | Uses the old Rapier tyre friction instead of the slip-based tyre model, for comparison. |
-| `?scene=lot` | Opens the Sixt lot: the fleet on display. **E** in front of a car shows its card (**← →** browse, **Enter** test drive); **T** opens the advisor chat (simulated for now), which asks about the trip and recommends cars. |
+| `?scene=lot` | Opens the Sixt lot: the fleet on display. **E** in front of a car shows its card (**← →** browse, **Enter** test drive); **T** opens the advisor chat, which asks about the trip and recommends cars. The advisor is Claude (through the Sixt LLM gateway) when `game/.env.local` has `SIXT_LLM_KEY` (see `game/.env.example`; the key stays on the dev server), otherwise a simulated advisor. |
+| `?advisor=mock` | Uses the simulated advisor even when the AI is available. |
 | `?env=mountain` | Drives on a snowy mountain road instead of the city (packed-snow grip). Add `&weather=clear` for a dry summer day. The advisor sends Alps and lake trips here (snowy when the forecast has snow); Munich and moving house test-drive in the city. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
 | `?livery=none` | Hides the Sixt logos on the cars. |
