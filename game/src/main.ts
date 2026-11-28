@@ -82,7 +82,7 @@ async function main() {
   // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)
   startVisit(activeSite().id, ownModel?.id ?? null, [timeMenuItem()]);
   performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
-  setProgress(0.92, 'Building city…');
+  setProgress(0.92);
   await new Promise((r) => setTimeout(r, 0));
 
   const scene = new THREE.Scene();
@@ -326,9 +326,9 @@ async function main() {
   const stats = { calls: 0, triangles: 0 };
 
   // the loading screen goes when the streamed parts are in (or after 25 s, whatever is still missing)
-  setProgress(0.96, site.id === 'lot' ? 'Parking the cars…' : 'Almost there…');
+  setProgress(0.96);
   Promise.race([Promise.allSettled(streamed), new Promise((r) => setTimeout(r, 25000))]).then(() => {
-    setProgress(1, 'Ready');
+    setProgress(1);
     document.getElementById('loading')?.classList.add('done');
     setTimeout(() => document.getElementById('loading')?.remove(), 450);
   });
