@@ -48,7 +48,7 @@ async function main() {
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
   // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts); a catalog car's JSON is fetched alongside
   const [world, assets, handling] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer), readHandlingFlags()]);
-  performance.mark('critical-assets-loaded'); // tools/loadprofile.mjs splits the waterfall here
+  performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
 
