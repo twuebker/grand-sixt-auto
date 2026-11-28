@@ -7,6 +7,8 @@ import { DamageHud, ZONES, type Zone } from './damageHud';
 import { CrashFocus } from './crashFocus';
 import { TotalLoss, isTotalLoss } from './totalLoss';
 import { RAPIER } from '../core/physics';
+import { Bike } from '../car/bike';
+import { bendBike, unbend } from './bikeBend';
 export type { Zone };
 
 /**
@@ -61,10 +63,14 @@ export interface DamageHooks {
   offer?(crash: CrashInfo): Promise<void>;
   /** the game's audio output, to muffle it at a total loss */
   audio?(): { ctx: AudioContext; bus: AudioNode } | null;
+  /** a motorbike went down in a crash: its rider is thrown off (`velocity`: the bike's just before, world) */
+  eject?(bike: Bike, velocity: THREE.Vector3): void;
 }
 
 /** a crash this fast (km/h) gets the close-up */
 const CLOSE_UP_KMH = 10;
+/** a motorbike crashing this fast (km/h) goes down and throws its rider off */
+const FALL_KMH = 25;
 
 /** below this, a change of velocity in one frame is driving, not a crash (m/s, plus what 15 m/s² adds in the frame) */
 const MIN_HIT = 2;
@@ -200,10 +206,12 @@ export class DamageSystem {
   private apply(car: Vehicle, speed: number): void {
     const D = car.spec.dims, b = car.body;
     const vis = car.visual;
+    const bike = car instanceof Bike ? car : null;
+    const size = bike ? 0.6 : 1; // a motorbike's panels are small and thin
     const broken = dent(vis, {
       center: _c, dir: _j,
-      radius: THREE.MathUtils.clamp(0.35 + speed * 0.045, 0.35, 0.95),
-      depth: THREE.MathUtils.clamp((speed - 1.5) * 0.035, 0.03, 0.3),
+      radius: THREE.MathUtils.clamp(0.35 + speed * 0.045, 0.35, 0.95) * size,
+      depth: THREE.MathUtils.clamp((speed - 1.5) * 0.035, 0.03, 0.3) * size,
       breakLamps: speed > 3.5,
     });
     this.dented.add(vis);
@@ -212,6 +220,14 @@ export class DamageSystem {
     const nx = _c.x / D.halfWidth, nz = (_c.z - D.centerZ) / D.halfLength;
     const zone: Zone = Math.abs(nz) >= Math.abs(nx) ? (nz > 0 ? 'front' : 'rear') : nx > 0 ? 'left' : 'right';
     this.zones[zone] = Math.min(1, this.zones[zone] + speed / 22);
+    // a motorbike: bent fork, bar and frame; hard enough, it goes down (away from the hit) and the rider comes off
+    if (bike) {
+      bendBike(vis, bike.spec.bike!, D.rideHeight, zone, speed, -_j.x);
+      if (speed * 3.6 >= FALL_KMH && !bike.down) {
+        bike.fall(zone === 'left' ? -1 : zone === 'right' ? 1 : Math.random() < 0.5 ? -1 : 1);
+        this.hooks.eject?.(bike, this.prevVel.clone());
+      }
+    }
 
     const kmh = speed * 3.6;
     if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
@@ -303,7 +319,7 @@ export class DamageSystem {
   }
 
   private repairAll(): void {
-    for (const v of this.dented) repair(v);
+    for (const v of this.dented) { repair(v); unbend(v); }
     this.dented.clear();
     for (const z of ZONES) this.zones[z] = 0;
   }
