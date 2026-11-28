@@ -62,7 +62,8 @@ export function withLampMap<T extends THREE.MeshStandardMaterial>(lamp: T, src: 
   return lamp;
 }
 
-class LightSet {
+/** The light rig of a vehicle visual (also the motorbike's, car/bike.ts). */
+export class LightSet {
   // models with lamp materials (the sedan, the luxury car) glow through those; the low-poly fleet gets glow decals
   // where its car file puts the lamps (car/lamps.ts)
   readonly headGlow = lampMaterial(0xfff1d6);

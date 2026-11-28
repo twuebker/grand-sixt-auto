@@ -95,7 +95,15 @@ async function main() {
   if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
   const { culler, addFurniture, spots } = site.build(scene, world, assets);
   // the day and night cycle with neon city lights (sky/): on for test drives, picked in the menu, ?time= to test
-  const sky = createSky(scene, env, assets, culler, site.id, spots);
+  // its headlight beam lies on the ground under the driven car: a ray straight down, past the car's own body
+  const down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  const groundUnder = (car: { position(out: THREE.Vector3): THREE.Vector3 }) => {
+    const p = car.position(new THREE.Vector3()), body = (car as { body?: RAPIER.RigidBody }).body;
+    down.origin = { x: p.x, y: p.y + 1, z: p.z };
+    const hit = world.castRay(down, 8, true, undefined, undefined, undefined, body);
+    return hit ? p.y + 1 - hit.timeOfImpact : null;
+  };
+  const sky = createSky(scene, env, assets, culler, site.id, spots, groundUnder);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
   const props = site.streetLife ? new DynamicProps(scene, world) : null;
