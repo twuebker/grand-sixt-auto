@@ -71,7 +71,7 @@ for (const [name, ang, r, h] of shots) {
 }
 await page.evaluate(() => { window.game.cam.update = window.__camUpdate; });
 // driving views
-await page.evaluate(async () => { await press('KeyE'); });
+await page.evaluate(async () => { await press('KeyE'); for (let i = 0; i < 80 && !window.game.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */ });
 await sleep(800);
 await page.evaluate(() => kd('KeyA')); await sleep(700);
 await page.evaluate(() => {

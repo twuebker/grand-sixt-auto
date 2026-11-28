@@ -39,7 +39,7 @@ const HELPERS = () => {
   // walk up to the hero (vehicles[0]) and get in, wherever the player is
   window.ensureDriving = async () => {
     if (g.driving) return; const t = g.vehicles[0].body.translation(); placePlayer(t.x + 2.2, t.z); await sleep(300);
-    await press('KeyE'); await sleep(300);
+    await press('KeyE'); for (let i = 0; i < 80 && !g.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */
   };
   window.placePlayer = (x, z) => { g.player.body.setTranslation({ x, y: 1.2, z }, true); g.player.body.setNextKinematicTranslation({ x, y: 1.2, z }); };
   // endless straight: while running, teleport the car back along its heading, keep velocity; returns distance driven
@@ -123,7 +123,7 @@ async function test(page, area, name, expect, fn, arg) {
       const left = new T.Vector3(f.z, 0, -f.x).multiplyScalar(-1); // +x local
       const at = side === 0 ? new T.Vector3(t.x, 0, t.z).addScaledVector(f, 3.2) : new T.Vector3(t.x, 0, t.z).addScaledVector(left, 2.2 * side);
       placePlayer(at.x, at.z); await sleep(400);
-      await press('KeyE'); await sleep(200);
+      await press('KeyE'); for (let i = 0; i < 80 && !game.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */
       return { pass: game.driving === v, detail: game.driving === v ? 'entered' : 'did not enter' };
     }, side);
   }
@@ -152,7 +152,7 @@ async function test(page, area, name, expect, fn, arg) {
   });
   await P('enter/exit', 'F and Enter also enter/exit', 'F, Enter toggle like E', async () => {
     await press('KeyF'); await sleep(200); const out1 = !game.driving;
-    await press('Enter'); await sleep(200); const in1 = !!game.driving;
+    await press('Enter'); for (let i = 0; i < 80 && !game.driving; i++) await sleep(50); /* walks to the door first */ const in1 = !!game.driving;
     return { pass: out1 && in1, detail: `F exits: ${out1}, Enter enters: ${in1}` };
   });
   await P('enter/exit', 'exit at standstill', 'player beside the driver door, standing', async () => {
@@ -164,7 +164,7 @@ async function test(page, area, name, expect, fn, arg) {
     return { pass: ok, detail: `${d.length().toFixed(2)} m from car centre, ${lat > 0 ? 'left' : 'right'} side, player y ${p.y.toFixed(2)}` };
   });
   await P('car', 'C camera cycle', 'Chase → Far chase → Cockpit → Hood → Chase', async () => {
-    await press('KeyE'); await sleep(300);
+    await ensureDriving();
     const seen = [game.cam.modeName]; for (let i = 0; i < 4; i++) { await press('KeyC'); seen.push(game.cam.modeName); }
     const ok = seen.join(',') === 'Chase,Far chase,Cockpit,Hood,Chase';
     return { pass: ok, detail: seen.join(' → ') };
@@ -241,7 +241,7 @@ async function test(page, area, name, expect, fn, arg) {
   await P('car', 'headlights', 'on while occupied, off when parked', async () => {
     let mat = null; game.hero.group.traverse((m) => { const e = m.material?.emissive; if (e && e.r > 0.9 && e.g > 0.8 && e.b > 0.6 && m.material.emissiveIntensity > 0) mat = m.material; });
     if (!mat) return { pass: false, detail: 'no headlight material found' };
-    const on = mat.emissiveIntensity; await press('KeyE'); await sleep(300); const off = mat.emissiveIntensity; await press('KeyE'); await sleep(300);
+    const on = mat.emissiveIntensity; await press('KeyE'); await sleep(300); const off = mat.emissiveIntensity; await ensureDriving();
     return { pass: on > off * 3, detail: `emissive ${on.toFixed(1)} driving → ${off.toFixed(1)} parked` };
   });
   await P('car', 'reverse light', 'white reverse lamp in gear R', async () => ({ pass: null, detail: 'partial: in R the red tail lights glow brighter (+1); this model has no separate white reverse-lamp part. Comes with the rental-class car (D2).' }));
@@ -293,7 +293,7 @@ async function test(page, area, name, expect, fn, arg) {
     const c = pos(); await press('KeyE'); await sleep(500); const pp = ppos();
     const towardWall = (pp.x - c.x) * wx + (pp.z - c.z) * wz, gapWall = hit.toi - d;
     const ok = !game.driving && towardWall < 0.3;
-    await press('KeyE'); await sleep(300);
+    await ensureDriving();
     return { pass: ok, detail: `driver door ${(gapWall - dims.halfWidth).toFixed(2)} m from the facade; player ${towardWall.toFixed(2)} m toward it (< 0.3 = put on the open side)` };
   });
   await P('enter/exit', 'exit while moving', 'player exits; empty car brakes to a stop', async () => {
@@ -341,19 +341,26 @@ async function test(page, area, name, expect, fn, arg) {
     for (let s = 0; s < 200; s++) { await sleep(100); game.traffic.cars.forEach((c, i) => { travelled += c.pos.distanceTo(last[i]); last[i].copy(c.pos); }); }
     return { pass: st.redStops > 0 && st.redRuns === 0 && travelled > 200, detail: `${game.signals.heads} signal heads; over 20 s: ${st.redStops} stops at red, ${st.redRuns} red-light runs, traffic travelled ${travelled.toFixed(0)} m` };
   });
-  await P('peds', 'pedestrians react to the car', 'ped hit at speed is knocked over (no clipping through)', async () => {
-    await ensureDriving(); const tries = [];
-    for (const p of game.peds.peds.filter((q) => q.down <= 0).slice(0, 3)) {
-      // drive along the sidewalk at a ped standing still (a lamp or tree in the line can stop the car first: try up to 3)
-      p.pause = 6; const at = p.pos.clone(), y = p.yaw;
-      place(at.x - Math.sin(y) * 9, at.z - Math.cos(y) * 9, y, 9); kd('KeyW');
-      for (let i = 0; i < 40 && p.down <= 0; i++) await sleep(50);
-      ku('KeyW'); tries.push(p.down > 0 ? `hit at ${kmh().toFixed(0)} km/h → knocked down` : `missed (car ${kmh().toFixed(0)} km/h)`);
-      if (p.down > 0) return { pass: true, detail: tries.join('; ') };
-    }
-    return { pass: false, detail: tries.join('; ') };
+  await P('peds', 'pedestrians react to the car', 'bumped slowly: falls and gets up; fast car aimed at them: jumps aside', async () => {
+    await ensureDriving();
+    const live = () => game.peds.peds.filter((q) => q.live && q.mode === 'walk');
+    const aim = (p, dist, speed) => { const at = p.pos.clone(), y = p.yaw; place(at.x - Math.sin(y) * dist, at.z - Math.cos(y) * dist, y, speed); };
+    // slow: a pedestrian standing still gets bumped at walking pace
+    const a = live()[0]; a.mode = 'idle'; a.timer = 100;
+    aim(a, 6, 2.8); // rolls in at walking pace (no throttle: under the 3.5 m/s dodge threshold)
+    const seenA = new Set();
+    for (let i = 0; i < 60; i++) { seenA.add(a.mode); if (a.mode === 'getup') break; await sleep(50); }
+    place(-125, -31, Math.PI / 2, 0); await sleep(800);
+    // fast: 50 km/h at a walking pedestrian from 25 m
+    const b = live()[0];
+    aim(b, 25, 14); kd('KeyW');
+    const seenB = new Set();
+    for (let i = 0; i < 50; i++) { seenB.add(b.mode); await sleep(50); }
+    ku('KeyW');
+    const ok = seenA.has('down') && (seenB.has('dodge') || seenB.has('flee') || seenB.has('down'));
+    return { pass: ok, detail: `slow bump: ${[...seenA].join('→')}; fast car: ${[...seenB].join('→')}` };
   });
-  await P('peds', 'pedestrians make way on foot', 'peds slow down near the player', async () => ({ pass: null, detail: 'code path: speed ×0.2 within 1.1 m of the player (pedestrians.ts); not measured' }));
+  await P('peds', 'pedestrians make way on foot', 'peds slow down near the player', async () => ({ pass: null, detail: 'code path: speed ×0.15 within 1.4 m ahead of the player (pedestrians.ts); not measured' }));
   await ctx.close();
 }
 
@@ -397,7 +404,7 @@ async function test(page, area, name, expect, fn, arg) {
   });
   await P('touch', 'E button enters', 'tap E next to the car', async () => {
     const v = game.vehicles[0]; const t = v.body.translation(); placePlayer(t.x + 2.2, t.z); await sleep(400);
-    await tap('.tbtn-enter'); await sleep(300);
+    await tap('.tbtn-enter'); for (let i = 0; i < 80 && !game.driving; i++) await sleep(50); /* walks to the door first */
     return { pass: !!game.driving, detail: game.driving ? 'driving' : 'still on foot' };
   });
   await P('touch', 'driving UI', 'GAS, BRAKE, DRIFT, E, CAM visible and not overlapping', async () => {

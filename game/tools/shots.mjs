@@ -30,7 +30,7 @@ if (mode === 'shots') {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await setup(page);
   await page.screenshot({ path: `${outdir}/${prefix}-foot.jpg`, quality: 85 });
-  await page.evaluate(async () => { await press('KeyE'); });
+  await page.evaluate(async () => { await press('KeyE'); for (let i = 0; i < 80 && !window.game.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */ });
   await sleep(300);
   await page.evaluate(async () => { placeCar(-125, -31, Math.PI / 2, 12); kd('KeyW'); });
   await sleep(1300);
@@ -56,7 +56,7 @@ if (mode === 'shots') {
     results.gpu = await gpuInfo(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cfg.throttle });
     results[cfg.name + '-foot'] = await page.evaluate(() => measure(3000));
-    await page.evaluate(async () => { await press('KeyE'); });
+    await page.evaluate(async () => { await press('KeyE'); for (let i = 0; i < 80 && !window.game.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */ });
     await sleep(300);
     await page.evaluate(() => { placeCar(-125, -31, Math.PI / 2, 12); kd('KeyW'); });
     results[cfg.name] = await page.evaluate(() => measure(5000));

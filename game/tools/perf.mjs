@@ -68,7 +68,7 @@ for (const tier of tiers) {
     const drive = await page.evaluate(async () => {
       const g = window.game;
       await press('KeyE');
-      await new Promise((r) => setTimeout(r, 300));
+      for (let i = 0; i < 80 && !window.game.driving; i++) await new Promise((r) => setTimeout(r, 50)); /* walks to the door first */
       const b = g.driving.body, yaw = Math.PI / 2;
       b.setTranslation({ x: -125, y: 1, z: -31 }, true);
       b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
