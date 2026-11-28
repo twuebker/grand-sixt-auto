@@ -209,6 +209,17 @@ for (const v of FLEET) {
   } else body.push(...[...wheelCorners.values()].flat()); // not four clean corners: keep the wheels in the body
   // `wheelsFrom`: the source's wheels out, another model's in, at the same centres and of the same radius
   if (wheels && v.wheelsFrom) {
+    // whatever of the old wheels the test above missed goes too: any body part that fits in a wheel's space (a tyre
+    // modelled steered is too wide across the car to count as a wheel, and would show as a second tyre)
+    const inWheel = (p) => {
+      const pb = bounds([p]), c = pb.mn.map((x, k) => (x + pb.mx[k]) / 2), size = Math.max(...pb.mx.map((x, k) => x - pb.mn[k]));
+      return Object.values(wheels).some((w) => size < w.radius * 2.6 && Math.hypot(c[0] - w.center[0], c[1] - w.center[1], c[2] - w.center[2]) < w.radius * 0.75);
+    };
+    const leftover = body.filter(inWheel);
+    if (leftover.length) {
+      body = body.filter((p) => !inWheel(p));
+      console.log(`${v.id}: ${leftover.length} more parts of the old wheels removed (${[...new Set(leftover.map((p) => p.mat.getName()))].join(', ')})`);
+    }
     const donor = await io.read(path.resolve(out, '..', v.wheelsFrom.file));
     for (const [key, w] of Object.entries(wheels)) {
       const node = donor.getRoot().listNodes().find((n) => n.getName() === v.wheelsFrom.nodes[key]);
