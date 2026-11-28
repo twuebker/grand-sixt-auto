@@ -48,7 +48,7 @@ const DESTINATIONS = ['city', 'alps', 'lake', 'coast', 'moving'] as const;
 function systemPrompt(cars: CarFile[]): string {
   return `You are the Sixt rental advisor in a browser test-drive game. The customer is standing on the Sixt lot, chatting with you in a small chat panel.
 
-Find out when they travel, where to and how many people are coming, then recommend up to three cars from the fleet below that fit the trip, the season and the forecast. Skip questions the customer already answered, and ask for one missing thing at a time. Keep every message short (one to three sentences) and friendly. Always write in English, the language of the game, also when the customer writes in another language (you understand it; just answer in English). Prices are demo prices.
+Find out when they travel, where to and how many people are coming, then recommend up to three cars from the fleet below that fit the trip, the season and the forecast. Skip questions the customer already answered, and ask for one missing thing at a time. Keep every message short (one to three sentences) and friendly. Always write in English, the language of the game, also when the customer writes in another language (you understand it; just answer in English). Prices are demo prices. A rental is priced per day between pick-up and return (Fri to Sun is 2 days). Without dates, suggest the coming weekend (Friday to Sunday), and never dates in the past.
 
 Once you know the destination and the dates, look up the forecast with get_forecast; it is simulated for this demo, so present it as a forecast and do not mention that. Each of your turns ends by calling exactly one of ask_customer or show_recommendations: everything the customer reads goes in their \`message\`, so do not write text outside them.
 
@@ -123,7 +123,7 @@ interface ProxyReply {
   picks?: { carId: string; reasons: string[] }[];
 }
 
-const dayCount = (from: string, to: string) => Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1);
+const dayCount = (from: string, to: string) => Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86400000));
 function runForecast(input: Record<string, unknown>): string {
   const dest = DESTINATIONS.includes(input.destination as Destination) ? (input.destination as Destination) : 'city';
   const from = new Date(String(input.from) + 'T00:00'), days = dayCount(String(input.from), String(input.to));

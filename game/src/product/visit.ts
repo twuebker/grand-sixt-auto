@@ -1,3 +1,4 @@
+import { isTouch } from '../core/config';
 import { fetchCarFile } from '../car/carFile';
 import { AdvisorChat } from '../advisor/chat';
 import { MockAdvisor } from '../advisor/advisor';
@@ -41,7 +42,7 @@ export function startVisit(site: string, carId: string | null, extra: MenuItem[]
     driveChat.open();
   };
   const items: MenuItem[] = [
-    ...(onLot ? [] : [{ id: 'lot', icon: '🚗', label: 'Pick another car', hint: 'Back to the SIXT lot · B', run: () => backToLot() }]),
+    ...(onLot ? [] : [{ id: 'lot', icon: '🚗', label: 'Pick another car', hint: isTouch ? 'Back to the SIXT lot' : 'Back to the SIXT lot · B', run: () => backToLot() }]),
     // the routes: the car of this test drive (on the lot: the one picked last, else the premium sedan)
     { id: 'route', icon: '🗺️', label: 'Test-drive route', hint: ROUTES.find((r) => r.env === currentRoute())?.label ?? 'City, highway, mountain pass',
       items: ROUTES.map((r) => ({ id: `route-${r.env}`, icon: r.icon, label: r.label, hint: r.hint, on: r.env === currentRoute(),

@@ -1,4 +1,4 @@
-import type { MenuItem } from '../product/menu';
+import { openMenu, type MenuItem } from '../product/menu';
 import { TIME_MODES, saveMode, savedMode, type TimeMode } from './timeOfDay';
 
 /**
@@ -17,6 +17,7 @@ const CSS = `
 .tdp button i { font-style: normal; font-size: 20px; width: 28px; text-align: center; }
 .tdp button.on { background: rgba(255,95,0,.18); color: #ff7a26; }
 .tdp button.on::after { content: '✓'; margin-left: auto; }
+.tdp button.back { color: #aaa; font-size: 13px; }
 .tdp p { margin: 6px 12px 4px; font-size: 12px; color: #999; }
 body.touch .tdp { right: auto; left: 50%; bottom: auto; top: 98px; transform: translateX(-50%); }`;
 
@@ -46,9 +47,10 @@ function show(on: boolean): void {
   }
   if (on) {
     const now = current();
-    el.innerHTML = `<h4>Time of day</h4>${TIME_MODES.map((t) => `<button data-mode="${t.mode}" class="${t.mode === now ? 'on' : ''}"><i>${t.icon}</i>${t.label}</button>`).join('')}`
+    el.innerHTML = `<button data-back class="back"><i>‹</i><b>Back</b></button><h4>Time of day</h4>${TIME_MODES.map((t) => `<button data-mode="${t.mode}" class="${t.mode === now ? 'on' : ''}"><i>${t.icon}</i>${t.label}</button>`).join('')}`
       + (apply ? '' : '<p>The lot stays in daylight; your pick applies on the test drive.</p>');
-    for (const b of el.querySelectorAll<HTMLButtonElement>('button')) {
+    el.querySelector('[data-back]')!.addEventListener('click', () => { show(false); setTimeout(openMenu); });
+    for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-mode]')) {
       b.addEventListener('click', () => {
         const m = b.dataset.mode as TimeMode;
         saveMode(m);

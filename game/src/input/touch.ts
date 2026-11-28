@@ -36,6 +36,8 @@ export class TouchControls {
   private muted = false;
   private enterBtn!: HTMLElement;
   private muteBtn!: HTMLElement;
+  /** Show the other mute state on the icon (the icon, or M on a keyboard). */
+  flipMuteIcon(): void { this.muted = !this.muted; this.muteBtn?.classList.toggle('off', this.muted); }
   /** Called by the mute icon (wired to the car audio in main.ts; M does the same on a keyboard). */
   onMute: (() => void) | null = null;
 
@@ -136,7 +138,7 @@ export class TouchControls {
         if (name === 'jump') this.jump = on;
         if (on && name === 'reset') { state.reset = true; this.stuckSince = 0; document.body.classList.remove('car-stuck'); }
         if (on && name === 'lights') state.lights = true;
-        if (on && name === 'mute') { this.muted = !this.muted; this.muteBtn.classList.toggle('off', this.muted); this.onMute?.(); }
+        if (on && name === 'mute') { this.flipMuteIcon(); this.onMute?.(); }
         if (name === 'enter') {
           clearTimeout(this.exitTimer);
           btn.classList.remove('holding');

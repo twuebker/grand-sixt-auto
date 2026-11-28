@@ -19,6 +19,9 @@ export interface SiteControls {
   movePlayer(position: THREE.Vector3, yaw: number, lookOffset?: number, seconds?: number): void;
   /** hide the player's figure (it keeps its place), e.g. while a menu shows a car */
   setPlayerHidden(hidden: boolean): void;
+  /** phones: a card covers the lower part of the screen, so move the middle of the picture up to `top` (0..0.5 of
+   *  the screen height from the top; 0.5 or less than 0 = normal) */
+  frameAbove(top: number): void;
 }
 
 /** What a place to drive gives the game. main.ts only talks to the world through this. */

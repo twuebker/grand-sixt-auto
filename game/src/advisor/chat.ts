@@ -131,10 +131,14 @@ export class AdvisorChat {
 
   private async say(text: string, dates?: { from: Date; to: Date }): Promise<void> {
     this.bubble(text, 'me');
-    this.ctl.innerHTML = '';
-    const typing = this.bubble('…', 'bot', 'typing');
+    // while the AI thinks (it can take a while): the box stays, greyed out, and the bubble says what is going on
+    this.ctl.innerHTML = `<form class="adv-send"><input type="text" placeholder="SIXT AI is thinking…" disabled><button disabled>Send</button></form>`;
+    const typing = this.bubble('Thinking…', 'bot', 'typing');
+    const steps = ['Checking the fleet…', 'Looking at the forecast…', 'Picking the best cars…', 'Almost there…'];
+    let n = 0;
+    const tick = setInterval(() => { typing.textContent = steps[Math.min(n++, steps.length - 1)]; }, 3500);
     await new Promise((r) => setTimeout(r, 450)); // a short pause reads more naturally than an instant answer
-    const reply = /^start over$/i.test(text) ? this.advisor.start() : await this.advisor.send({ text: dates ? undefined : text, dates });
+    const reply = await (/^start over$/i.test(text) ? Promise.resolve(this.advisor.start()) : this.advisor.send({ text: dates ? undefined : text, dates })).finally(() => clearInterval(tick));
     typing.remove();
     this.reply(reply);
   }
@@ -169,11 +173,12 @@ export class AdvisorChat {
       const w = thisWeekend();
       const row = document.createElement('div');
       row.className = 'adv-dates';
-      row.innerHTML = `<input type="date" value="${iso(w.from)}" aria-label="From"> to <input type="date" value="${iso(w.to)}" aria-label="To"><button>OK</button>`;
+      const today = iso(new Date());
+      row.innerHTML = `<input type="date" value="${iso(w.from)}" min="${today}" aria-label="From"> to <input type="date" value="${iso(w.to)}" min="${today}" aria-label="To"><button>OK</button>`;
       const [a, b] = row.querySelectorAll('input');
       row.querySelector('button')!.addEventListener('click', () => {
         const from = new Date(a.value + 'T00:00'), to = new Date(b.value + 'T00:00');
-        if (isNaN(+from) || isNaN(+to)) return;
+        if (isNaN(+from) || isNaN(+to) || a.value < today || b.value < today) return;
         const [f, t] = from <= to ? [from, to] : [to, from];
         void this.say(`${a.value} to ${b.value}`, { from: f, to: t });
       });

@@ -13,7 +13,7 @@ const CSS = `
 .mn-btn { position: fixed; right: 20px; bottom: 86px; z-index: 45; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
   border: 0; border-radius: 12px; background: rgba(16,16,18,.82); color: #fff; font: 800 14px system-ui, sans-serif; cursor: pointer;
   box-shadow: 0 6px 20px rgba(0,0,0,.3); }
-.mn-btn:hover { background: #ff5f00; color: #111; }
+@media (hover: hover) { .mn-btn:hover { background: #ff5f00; color: #111; } }
 .mn-btn i { font-style: normal; font-size: 16px; line-height: 1; }
 .mn-btn kbd { font: 700 11px system-ui, sans-serif; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.15); }
 .mn { position: fixed; right: 20px; bottom: 136px; z-index: 46; width: 260px; padding: 8px; border-radius: 16px; background: rgba(16,16,18,.95);
@@ -41,6 +41,9 @@ let el: HTMLDivElement | null = null;
 
 /** the menu is open (the game takes no driving input) */
 export const menuOpen = () => open;
+let reopen: (() => void) | null = null;
+/** open the menu again (a panel it opened, e.g. the time of day, goes back to it) */
+export const openMenu = () => reopen?.();
 
 export function addMenu(items: MenuItem[]): void {
   const st = document.createElement('style');
@@ -70,6 +73,7 @@ export function addMenu(items: MenuItem[]): void {
     if (on) { document.exitPointerLock?.(); el!.querySelector<HTMLButtonElement>('button')?.focus(); }
   };
   render(items);
+  reopen = () => show(true);
   // a finger toggles on pointerup, not click: a phone can drop the click of the first tap after another card closed
   // (or after the fullscreen fallback, input/phoneScreen.ts, resizes the page on that tap). The click that follows is skipped.
   let tapAt = -1e9;

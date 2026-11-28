@@ -231,6 +231,16 @@ async function main() {
     cam.camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', resize);
+  // the picture's middle moved up (the lot's car card on a phone): a taller view, of which the screen shows the
+  // lower part, so the point the camera looks at lands `frameTop` from the top
+  let frameTop = 0.5;
+  const frame = () => {
+    const h = window.innerHeight, w = window.innerWidth;
+    if (frameTop >= 0.5 || frameTop <= 0) { cam.camera.clearViewOffset(); return; }
+    const k = 2 * (1 - frameTop); // the full view is k times the screen, both ways (no stretching)
+    cam.camera.setViewOffset(w * k, h * k, (w * k - w) / 2, h * (1 - 2 * frameTop), w, h);
+  };
+  window.addEventListener('resize', frame);
 
   // ---------- fps governor: step down a tier if the device can't keep up ----------
   let govTime = 0, govFrames = 0, govStrikes = 0;
@@ -343,6 +353,7 @@ async function main() {
       glide = { t: 0, dur: seconds, from, to: p.clone(), yaw0: player.facingYaw, yaw1: yaw, cam0: cam.viewYaw, cam1: yaw + lookOffset };
     },
     setPlayerHidden: (hidden) => player.setHidden(hidden),
+    frameAbove: (top) => { frameTop = top; frame(); },
   };
   site.start?.(siteControls);
   const glideStep = (dt: number) => {
@@ -442,7 +453,7 @@ async function main() {
     } else {
       player.position(focus);
       target = { kind: 'foot', position: focus.clone(), facingYaw: player.facingYaw, moving: Math.abs(s.moveX) + Math.abs(s.moveY) > 0.1 };
-      hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : busy ? null : site.nearby?.(focus)?.label ?? null);
+      hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap Enter to drive' : 'Press E to drive') : busy ? null : site.nearby?.(focus)?.label ?? null);
     }
     cam.update(dt, s, target);
     site.update?.(dt, cam.camera);

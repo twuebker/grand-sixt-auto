@@ -1,7 +1,7 @@
 /**
  * The clock of the day and night cycle.
  *
- * For players: on a test drive the day and night cycle runs by default (one day = 8 minutes, from 16:00). The menu's
+ * For players: on a test drive the day and night cycle runs by default (one day = 24 minutes, from 14:00). The menu's
  * "Time of day" (settings.ts) picks the cycle, day, sunset or night, and the choice is kept on this device. The Sixt lot
  * (the showroom) stays in daylight unless a time was picked.
  *
@@ -24,7 +24,7 @@ export const TIME_MODES: { mode: TimeMode; icon: string; label: string }[] = [
   { mode: 'night', icon: '🌃', label: 'Night' },
 ];
 const MODE_HOUR: Record<Exclude<TimeMode, 'cycle'>, number> = { day: 13, sunset: 19.1, night: 23 };
-const PLAY_DAY = 480;  // s per day for players
+const PLAY_DAY = 1440; // s per day for players: 24 min, so a test drive from 14:00 reaches sunset after about 5 min
 const TEST_DAY = 120;  // s per day with ?time=cycle
 
 const KEY = 'gsa.timeOfDay';
@@ -55,7 +55,7 @@ export function timeFlags(site: string, search = location.search): TimeFlags | n
   const mode = savedMode() ?? (site === 'lot' ? null : 'cycle');
   if (!mode) return null;
   const dayLength = Math.max(Number(q.get('daylen')) || PLAY_DAY, 5);
-  return mode === 'cycle' ? { hour: 16, running: true, dayLength, test: false, mode } : { hour: MODE_HOUR[mode], running: false, dayLength, test: false, mode };
+  return mode === 'cycle' ? { hour: 14, running: true, dayLength, test: false, mode } : { hour: MODE_HOUR[mode], running: false, dayLength, test: false, mode };
 }
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 10];

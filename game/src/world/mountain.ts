@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { radialTexture } from '../sky/glow';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAPIER } from '../core/physics';
 import { quality } from '../core/config';
@@ -77,7 +78,23 @@ function natural(x: number, z: number): number {
   const peak = 125 * Math.exp(-((x / 175) ** 2 + ((z + 40) / 150) ** 2));
   const rim = Math.max(0, Math.hypot(x, z * 1.15) - 420) * 0.55;
   const detail = 5 * Math.sin(x * 0.031) * Math.cos(z * 0.027) + 2.5 * Math.sin(x * 0.083 + z * 0.061);
-  return 2 + peak + rim + detail;
+  // crags and ridges where there is mountain (not on the valley floor), so the slopes are not smooth domes
+  const crags = (peak * 0.35 + rim * 0.8 + 2) * ridged(x / 70, z / 70, 4);
+  return 2 + peak + rim + detail + crags;
+}
+
+/** smooth value noise in [-1, 1] */
+function vnoise(x: number, z: number): number {
+  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi;
+  const h = (a: number, b: number) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return (n - Math.floor(n)) * 2 - 1; };
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(h(xi, zi), h(xi + 1, zi), u), THREE.MathUtils.lerp(h(xi, zi + 1), h(xi + 1, zi + 1), u), v);
+}
+/** ridged multi-octave noise in [0, ~1]: sharp crests, the look of eroded rock */
+function ridged(x: number, z: number, octaves: number): number {
+  let sum = 0, amp = 0.55, f = 1;
+  for (let o = 0; o < octaves; o++) { const r = 1 - Math.abs(vnoise(x * f + o * 17.3, z * f - o * 9.1)); sum += r * r * amp; amp *= 0.5; f *= 2.1; }
+  return sum;
 }
 
 function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
@@ -128,8 +145,10 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   const tn = terrain.getAttribute('normal') as THREE.BufferAttribute, colors = new Float32Array(tp.count * 3), c = new THREE.Color();
   const snow = new THREE.Color(SNOWY ? 0xf1f4f8 : 0x5f7a45), rock = new THREE.Color(0x6e6a66), slush = new THREE.Color(SNOWY ? 0xbcc0c4 : 0x8a8478);
   for (let i = 0; i < tp.count; i++) {
-    const steep = smooth(0.82, 0.62, tn.getY(i)), d = roads.nearest(tp.getX(i), tp.getZ(i)).d;
-    c.copy(snow).lerp(slush, smooth(half + 4, half + 0.5, d)).lerp(rock, steep * 0.85);
+    const steep = smooth(0.9, 0.68, tn.getY(i)), d = roads.nearest(tp.getX(i), tp.getZ(i)).d;
+    // bare rock on the crags and steep faces, away from the road
+    const x = tp.getX(i), z = tp.getZ(i), crag = smooth(0.42, 0.62, ridged(x / 70, z / 70, 4)) * smooth(half + 6, half + 20, d) * smooth(12, 30, tp.getY(i));
+    c.copy(snow).lerp(slush, smooth(half + 4, half + 0.5, d)).lerp(rock, Math.min(1, steep * 0.85 + crag * 0.7));
     colors.set([c.r, c.g, c.b], i * 3);
   }
   terrain.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -164,9 +183,40 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
     rails.push({ matrix: new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, len + 0.05)) });
     world.createCollider(RAPIER.ColliderDesc.cuboid(0.08, 0.45, len / 2).setTranslation(mid.x, mid.y - 0.1, mid.z).setRotation(q).setFriction(0.3), fixed);
   }
+  // ---------- shoulders: a strip of snow beside the road out past the rail, then an embankment down into the terrain.
+  // The terrain grid is too coarse to hold the road edge, so without this the rail would stand over a drop (one draw) ----------
+  {
+    const pos: number[] = [], col: number[] = [], idx: number[] = [], prof = [[half - 0.2, -0.04], [half + 2.2, -0.12], [half + 9, -9]];
+    const edge = new THREE.Color(SNOWY ? 0xdfe3e8 : 0x6f7a55), bank = new THREE.Color(SNOWY ? 0xf1f4f8 : 0x5f7a45);
+    const ring = prof.length;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], p = pts[i];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+      for (const sd of [1, -1]) for (let k = 0; k < ring; k++) {
+        const [o, dy] = prof[k];
+        pos.push(p.x + nx * o * sd, p.y + dy, p.z + nz * o * sd);
+        const cc = k === 0 ? edge : bank;
+        col.push(cc.r, cc.g, cc.b);
+      }
+    }
+    const per = ring * 2;
+    for (let i = 0; i + 1 < pts.length; i++) for (let sIdx = 0; sIdx < 2; sIdx++) for (let k = 0; k + 1 < ring; k++) {
+      const a0 = i * per + sIdx * ring + k, a1 = a0 + 1, b0 = a0 + per, b1 = b0 + 1;
+      if (sIdx === 0) idx.push(a0, b0, a1, a1, b0, b1); else idx.push(a0, a1, b0, a1, b1, b0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const shoulders = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+    shoulders.receiveShadow = true;
+    scene.add(shoulders);
+  }
   const far = quality.fogFar + 20;
   const addCulled = (m: THREE.InstancedMesh, dist: number) => { scene.add(m); culler.register(m, dist); };
-  addCulled(makeInstanced(new THREE.BoxGeometry(0.12, 0.75, 0.12).translate(0, 0.375, 0), metal, posts), far * 0.5);
+  // posts reach 3 m into the ground: the coarse terrain falls away past the shoulder, and a post must never float
+  addCulled(makeInstanced(new THREE.BoxGeometry(0.12, 3.75, 0.12).translate(0, 0.75 - 3.75 / 2, 0), metal, posts), far * 0.5);
   addCulled(makeInstanced(new THREE.BoxGeometry(0.05, 0.3, 1), metal, rails, { castShadow: quality.tier === 'high' }), far * 0.6);
 
   // ---------- firs: the city's trees, grown tall and narrow ----------
@@ -181,17 +231,58 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x4e3d2e, roughness: 1 }), trunks, { castShadow: quality.tier !== 'low' }), far);
   addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: quality.tier !== 'low' }), far);
 
-  // ---------- far peaks around the valley (one draw) ----------
-  const peaks: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + rnd() * 0.2, r = 640 + rnd() * 140, h = 170 + rnd() * 160;
-    peaks.push(new THREE.ConeGeometry(130 + rnd() * 90, h, 7, 1).translate(Math.cos(a) * r, h / 2 + 30, Math.sin(a) * r).toNonIndexed());
-  }
-  const peakGeo = mergeGeometries(peaks)!;
-  peakGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(peakGeo, new THREE.MeshStandardMaterial({ color: SNOWY ? 0xe4e9ee : 0x8c939b, roughness: 1, fog: true })));
+  // ---------- far peaks: a jagged ring of snow and rock round the whole valley, fixed in the world (one draw). Only
+  // part-fogged, so the ridges stay readable through the haze ----------
+  backdrop = makeBackdrop(scene);
 
   return { culler, addFurniture: () => { /* none on the mountain */ } };
+}
+
+let backdrop: THREE.Mesh | null = null;
+const BACKDROP_FAR = 1200;
+function makeBackdrop(scene: THREE.Scene): THREE.Mesh {
+  const N = quality.tier === 'low' ? 110 : 170, ROWS = 7, parts: THREE.BufferGeometry[] = [];
+  // two ranges: a nearer, lower one and a taller one behind it
+  for (const [R, H, seed] of [[600, 150, 3], [700, 260, 11]] as const) {
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a);
+      // ridge height around the circle (sampled on a circle, so it wraps seamlessly)
+      const top = H * (0.35 + 0.9 * ridged(cx * 3.2 + seed, sz * 3.2 - seed, 5));
+      for (let j = 0; j <= ROWS; j++) {
+        const t = j / ROWS, bump = 1 + 0.18 * vnoise(cx * 9 + j * 1.7 + seed, sz * 9 - j);
+        const y = -40 + (top + 40) * Math.pow(t, 1.35) * bump, r = R - 70 * (1 - t) * (0.7 + 0.3 * bump);
+        pos.push(cx * r, y, sz * r);
+      }
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < ROWS; j++) {
+      const a = i * (ROWS + 1) + j, b = a + ROWS + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1); // faces toward the centre (the viewer)
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    parts.push(g.toNonIndexed()); // faceted: crisp rock faces
+  }
+  const geo = mergeGeometries(parts)!;
+  geo.computeVertexNormals();
+  // snow on the gentle faces and up high, bare rock on the steep faces and low down (more rock on a clear day)
+  const p = geo.getAttribute('position'), n = geo.getAttribute('normal'), col = new Float32Array(p.count * 3), c = new THREE.Color();
+  const snow = new THREE.Color(0xeef2f6), rock = new THREE.Color(SNOWY ? 0x6d7178 : 0x5e6066), grass = new THREE.Color(0x5a6e48);
+  for (let i = 0; i < p.count; i++) {
+    const up = n.getY(i), y = p.getY(i);
+    const snowy = SNOWY ? smooth(0.12, 0.4, up) * smooth(-10, 30, y) : smooth(0.55, 0.75, up) * smooth(90, 150, y);
+    c.copy(SNOWY ? rock : y < 40 ? grass.clone().lerp(rock, smooth(0, 40, y)) : rock).lerp(snow, snowy);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  // aerial haze, but never a full white-out: the fog factor is capped
+  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('fogColor, fogFactor', 'fogColor, fogFactor * 0.35')); };
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return mesh;
 }
 
 // ---------- falling snow: points in a box that follows the camera (one draw) ----------
@@ -203,7 +294,8 @@ function makeSnowfall(scene: THREE.Scene): THREE.Points {
   for (let i = 0; i < n; i++) p.set([(rnd() - 0.5) * SNOW_BOX.x, rnd() * SNOW_BOX.y, (rnd() - 0.5) * SNOW_BOX.z], i * 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.85, depthWrite: false }));
+  // round, soft flakes (a bare point is a square)
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.1, alphaMap: radialTexture(0.7), transparent: true, opacity: 0.9, depthWrite: false }));
   pts.frustumCulled = false;
   scene.add(pts);
   return pts;
@@ -237,6 +329,8 @@ export const MOUNTAIN_SITE: Site = {
     return makeAmbient(scene, world, n.graph, n.junctionOf, trafficLo, variants, avoid, { trafficShare: 0.5, paths: [], walkers: 0 });
   },
   update: (dt, camera) => {
+    // the peaks stand still in the world, outside the loop: the view must reach the far side of the ring
+    if (backdrop && (camera as THREE.PerspectiveCamera).far < BACKDROP_FAR) { (camera as THREE.PerspectiveCamera).far = BACKDROP_FAR; (camera as THREE.PerspectiveCamera).updateProjectionMatrix(); }
     if (!snowfall) return;
     // flakes live in world space (so they stream past a moving car), fall at ~1.6 m/s with a little drift, and wrap
     // around inside a box centred on the camera
@@ -249,6 +343,9 @@ export const MOUNTAIN_SITE: Site = {
       a[i] = wrap(a[i], cx, SNOW_BOX.x);
       a[i + 1] = wrap(a[i + 1], cy + SNOW_BOX.y / 2, SNOW_BOX.y);
       a[i + 2] = wrap(a[i + 2], cz, SNOW_BOX.z);
+      // a flake right at the lens would fill the screen: it falls on past it
+      const dx = a[i] - camera.position.x, dy = a[i + 1] - camera.position.y, dz = a[i + 2] - camera.position.z;
+      if (dx * dx + dy * dy + dz * dz < 2.25) a[i + 1] -= 3;
     }
     p.needsUpdate = true;
   },
