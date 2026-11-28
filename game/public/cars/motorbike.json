@@ -1,0 +1,42 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "motorbike",
+  "name": "Sport motorbike",
+  "category": "motorbike",
+  "class": "sports",
+  "paints": [
+    "#8f1414"
+  ],
+  "specs": {
+    "massKg": 205,
+    "powerKw": 85,
+    "torqueNm": 95,
+    "drivetrain": "rwd",
+    "gearbox": "manual",
+    "gears": 6,
+    "topSpeedKmh": 230,
+    "zeroTo100s": 3.4,
+    "tyreWidthMm": 180,
+    "lengthMm": 2100,
+    "widthMm": 760,
+    "heightMm": 1110,
+    "wheelbaseMm": 1510,
+    "tyreSize": "180/55 R17",
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": false
+    }
+  },
+  "product": {
+    "seats": 2,
+    "doors": 0,
+    "luggageL": 0,
+    "fuel": "petrol",
+    "licence": "A",
+    "minAge": 24,
+    "pricePerDayEur": 119,
+    "blurb": "Light, quick and made for winding roads. Helmet and jacket on, and go."
+  },
+  "tuning": {}
+}
