@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b2230" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23ff5f00'/%3E%3C/svg%3E">
+    <title>Grand Sixt Auto: characters dev page</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      #ch-panel { position: fixed; top: 10px; left: 10px; z-index: 30; max-width: min(360px, calc(100vw - 20px)); background: rgba(12, 14, 18, .72);
+        border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+      #ch-panel .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; align-items: center; }
+      #ch-panel button, #ch-panel select { appearance: none; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font: inherit;
+        font-weight: 600; border-radius: 7px; padding: 6px 10px; min-height: 34px; cursor: pointer; touch-action: manipulation; }
+      #ch-panel select option { color: #000; }
+      #ch-panel button.on { background: #ff5f00; border-color: #ff5f00; }
+      #ch-stats { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="ch-panel"></div>
+    <div id="loading"><div class="loading-box"><div class="loading-title">Characters dev page</div><div class="loading-track"><div id="loading-bar"></div></div><div id="loading-text">Loading…</div></div></div>
+    <script type="module" src="/src/people/charactersPage.ts"></script>
+  </body>
+</html>

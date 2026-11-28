@@ -7,15 +7,6 @@ export type CameraTarget =
   | { kind: 'car'; vehicle: Vehicle }
   | { kind: 'foot'; position: THREE.Vector3; facingYaw: number; moving: boolean };
 
-/** Car camera presets cycled with C. The chase distances come from the driven car's CarSpec (a box truck needs the
- *  camera higher and further back than a coupé to see the road over its roof). */
-const CAR_MODES = [
-  { name: 'Chase', from: 'chase' },
-  { name: 'Far chase', from: 'farChase' },
-  { name: 'Cockpit', dist: 0, height: 0, lookUp: 0 },
-  { name: 'Hood', dist: -1, height: 0, lookUp: 0 },
-] as const;
-
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -39,11 +30,8 @@ export class FollowCamera {
   private orbitYaw = 0;      // user offset in car mode
   private orbitPitch = 0;
   private idle = 0;          // seconds since last look input
-  private carMode = 0;
   private lastKind: CameraTarget['kind'] | null = null;
   private lookTarget = new THREE.Vector3();
-  private prevVel = new THREE.Vector3();
-  private headSway = new THREE.Vector3();
 
   constructor(private world: RAPIER.World, aspect: number, far = 1200) {
     this.camera = new THREE.PerspectiveCamera(65, aspect, 0.1, far);
@@ -51,14 +39,11 @@ export class FollowCamera {
   }
 
   get viewYaw(): number { return this.yaw + this.orbitYaw; }
-  get modeName(): string { return CAR_MODES[this.carMode].name; }
 
   setYaw(yaw: number): void { this.yaw = yaw; }
   /** on foot: follow the player exactly instead of easing after it. For scripted, already eased moves (a glide on the
    *  lot), where easing again lags the position behind the heading and swings the view. */
   snap = false;
-
-  cycleMode(): void { this.carMode = (this.carMode + 1) % CAR_MODES.length; }
 
   update(dt: number, input: InputState, target: CameraTarget): void {
     const looking = Math.abs(input.lookX) + Math.abs(input.lookY) > 0.5;
@@ -82,8 +67,9 @@ export class FollowCamera {
   }
 
   private updateCar(dt: number, input: InputState, v: Vehicle): void {
-    const preset = CAR_MODES[this.carMode];
-    const mode = 'from' in preset ? v.spec.camera[preset.from] : preset;
+    // the only driving view: the chase cam. Its distances come from the driven car's CarSpec (a box truck needs the
+    // camera higher and further back than a coupé to see the road over its roof)
+    const mode = v.spec.camera.chase;
     const pos = v.position(_a);
     v.forward(_fwd);
     v.velocity(_vel);
@@ -98,26 +84,6 @@ export class FollowCamera {
       this.orbitPitch *= 1 - damp(3, dt);
     }
 
-    if (mode.dist <= 0) {
-      const q = v.group.quaternion;
-      const cockpit = mode.dist === 0;
-      // head sways a little with longitudinal / lateral acceleration (g-forces)
-      const acc = _b.copy(_vel).sub(this.prevVel).divideScalar(Math.max(dt, 1e-3));
-      this.prevVel.copy(_vel);
-      this.headSway.lerp(acc.multiplyScalar(-0.004).clampLength(0, 0.06), damp(6, dt));
-      const eye = _b.copy(cockpit ? v.spec.camera.cockpitEye : v.spec.camera.hoodEye);
-      this.camera.position.copy(eye.applyQuaternion(q).add(pos)).add(this.headSway);
-      _look.set(0, cockpit ? -0.05 : 0.1, 20).applyQuaternion(q).add(this.camera.position);
-      this.camera.up.set(0, 1, 0).applyQuaternion(q);
-      this.camera.lookAt(_look);
-      this.camera.rotateOnWorldAxis(this.camera.up, this.orbitYaw);
-      this.camera.up.set(0, 1, 0);
-      this.camera.near = 0.05;
-      this.yaw = heading;
-      this.setFov(dt, (cockpit ? 70 : 68) + speed * 0.15);
-      return;
-    }
-    this.camera.near = 0.1;
 
     // follow heading; swing faster when moving so drifts look dramatic but readable
     const followRate = 2.2 + Math.min(speed, 30) * 0.12;

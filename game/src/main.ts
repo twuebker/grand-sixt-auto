@@ -20,6 +20,7 @@ import { Traffic, type Obstacle } from './traffic/traffic';
 import { TrafficSignals } from './traffic/signals';
 import { Pedestrians, type Hitter } from './people/pedestrians';
 import { AnimatedPedPool } from './people/animatedPeds';
+import { RocketboxCrowd, loadRocketboxCrowd, loadRocketboxPlayer, rocketboxEnabled } from './people/rocketboxCrowd';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
 import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
@@ -143,7 +144,15 @@ async function main() {
 
   let pedPool: AnimatedPedPool | null = null;
   // animated characters are fetched after the game is already playable
-  loadPedestrianModels().then((models) => {
+  let crowd: RocketboxCrowd | null = null;
+  if (rocketboxEnabled) {
+    // player first (small), then the pedestrians
+    const aniso = renderer.capabilities.getMaxAnisotropy();
+    loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
+      player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_sprint.speed);
+      return loadRocketboxCrowd(scene, aniso);
+    }).then((c) => { crowd = c; }).catch((e) => console.warn('Rocketbox characters failed to load', e));
+  } else loadPedestrianModels().then((models) => {
     player.setModel(models[0]);
     pedPool = new AnimatedPedPool(scene, models, quality.animatedPeds);
   }).catch((e) => console.warn('pedestrian models failed to load', e));
@@ -152,7 +161,7 @@ async function main() {
   const setDriving = (v: Vehicle | null) => {
     driving = v;
     input.setOnFoot(!v);
-    hud.setMode(!!v, cam.modeName);
+    hud.setMode(!!v);
   };
   setDriving(null);
 
@@ -254,10 +263,11 @@ async function main() {
     if (x >= 1) glide = null;
   };
   // while a menu of the site is open (the car card on the lot) the player stands still
-  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lights: false, lookX: 0, lookY: 0 };
+  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, reset: false, lights: false, lookX: 0, lookY: 0 };
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
+    input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
     const busy = site.busy?.() ?? false;
     const s = busy ? idle : input.state;
@@ -275,7 +285,6 @@ async function main() {
         } else site.nearby?.(player.position(tmp))?.run(siteControls);
       }
     }
-    if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
     if (s.reset && driving) driving.flipUpright();
     if (s.lights && driving) {
       const v = driving.visual;
@@ -316,6 +325,10 @@ async function main() {
     if (pedPool) {
       pedPool.update(dt, peds.getViews(), cam.camera.position);
       peds.hidden = pedPool.assigned;
+    }
+    if (crowd) {
+      crowd.update(dt, peds.getViews(), cam.camera);
+      peds.hidden = crowd.assigned;
     }
     peds.sync();
 

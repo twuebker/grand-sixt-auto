@@ -33,7 +33,7 @@ Reusable as-is by any page:
   Read `input.state` once per frame, call `input.endFrame()` at the end.
 - `Vehicle` (`car/vehicle.ts`): `new Vehicle(scene, world, pos, yaw, visual, spec?)`.
   **Yaw convention everywhere: `yaw = atan2(dirX, dirZ)`, so 0 faces +Z and π/2 faces +X.**
-- `FollowCamera` (`camera/followCamera.ts`): chase, far chase, cockpit and hood cams.
+- `FollowCamera` (`camera/followCamera.ts`): the chase cam while driving (the only driving view), over-the-shoulder on foot.
 
 ## 3. The world map (owner: Map) — new, `game/src/world/tilemap/`
 

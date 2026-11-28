@@ -1,5 +1,18 @@
 import type { InputState } from './input';
 
+const DEADZONE = 0.08;
+
+/**
+ * Thumb steering: an expo curve, so small thumb movements steer a little and the edge of the pad is still full lock
+ * (half deflection = 25 % lock instead of 50 %). Starts from 0 at the dead zone, so there is no jump. The car adds
+ * its own speed-sensitive lock on top (car/vehicle.ts).
+ */
+export function steerCurve(x: number): number {
+  const a = Math.min(1, (Math.abs(x) - DEADZONE) / (1 - DEADZONE));
+  if (a <= 0) return 0;
+  return Math.sign(x) * (0.35 * a + 0.65 * a * a * a);
+}
+
 /** On-screen joystick (left), pedals + action buttons (right), drag-to-look on the rest of the screen. */
 export class TouchControls {
   private joyX = 0;
@@ -8,6 +21,20 @@ export class TouchControls {
   private brake = false;
   private hand = false;
   private jump = false;
+  private driving = false;
+  private speed = 0; // m/s
+  private exitTimer = 0;
+
+  /** Leaving a moving car (> 10 km/h) needs E held this long, so a mis-tap next to the pedals can't throw you out. */
+  static readonly EXIT_HOLD_MS = 450;
+  static readonly EXIT_HOLD_SPEED = 10 / 3.6;
+
+  /** Set every frame: whether the player drives, and how fast (steering curve, hold-to-exit). */
+  setDriveContext(driving: boolean, speedMs: number): void {
+    this.driving = driving;
+    this.speed = Math.abs(speedMs);
+    document.body.classList.toggle('exit-hold', driving && this.speed > TouchControls.EXIT_HOLD_SPEED);
+  }
 
   constructor(state: InputState) {
     const root = document.createElement('div');
@@ -18,8 +45,7 @@ export class TouchControls {
       <div class="tbtn tbtn-brake" data-b="brake">BRAKE</div>
       <div class="tbtn tbtn-hand" data-b="hand">DRIFT</div>
       <div class="tbtn tbtn-jump" data-b="jump">JUMP</div>
-      <div class="tbtn tbtn-enter" data-b="enter">E</div>
-      <div class="tbtn tbtn-cam" data-b="cam">CAM</div>`;
+      <div class="tbtn tbtn-enter" data-b="enter">E</div>`;
     document.body.appendChild(root);
 
     // --- joystick (floating: centres where the thumb lands) ---
@@ -66,8 +92,14 @@ export class TouchControls {
         if (name === 'brake') this.brake = on;
         if (name === 'hand') this.hand = on;
         if (name === 'jump') this.jump = on;
-        if (on && name === 'enter') state.enter = true;
-        if (on && name === 'cam') state.camera = true;
+        if (name === 'enter') {
+          clearTimeout(this.exitTimer);
+          btn.classList.remove('holding');
+          if (on && this.driving && this.speed > TouchControls.EXIT_HOLD_SPEED) {
+            btn.classList.add('holding'); // a ring fills over EXIT_HOLD_MS (style.css); letting go early cancels
+            this.exitTimer = window.setTimeout(() => { btn.classList.remove('holding'); state.enter = true; }, TouchControls.EXIT_HOLD_MS);
+          } else if (on) state.enter = true;
+        }
       };
       btn.addEventListener('pointerdown', (e) => { try { btn.setPointerCapture(e.pointerId); } catch { /* synthetic */ } set(true); e.preventDefault(); e.stopPropagation(); });
       btn.addEventListener('pointerup', () => set(false));
@@ -93,8 +125,8 @@ export class TouchControls {
 
   /** Merge touch state into the shared input (touch wins when active). */
   apply(s: InputState): void {
-    if (Math.abs(this.joyX) > 0.08) s.moveX = this.joyX;
-    if (Math.abs(this.joyY) > 0.08) s.moveY = this.joyY;
+    if (Math.abs(this.joyX) > DEADZONE) s.moveX = this.driving ? steerCurve(this.joyX) : this.joyX;
+    if (Math.abs(this.joyY) > DEADZONE) s.moveY = this.joyY;
     if (this.gas) s.throttle = 1;
     if (this.brake) s.brake = 1;
     if (this.hand) s.handbrake = true;
