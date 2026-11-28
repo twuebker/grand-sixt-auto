@@ -44,6 +44,8 @@ export interface Site {
   busy?(): boolean;
   /** road surface grip relative to dry asphalt (e.g. 0.55 on packed snow); scales the driven car's tyre grip */
   grip?: number;
+  /** the sky's look through the day and night (sky/): 'overcast' = grey all day, no sunset, a dark grey night */
+  sky?: 'overcast';
   /** called once, when the game runs: the site may keep the controls for its own UI (e.g. the advisor chat) */
   start?(game: SiteControls): void;
   /** a site off the city grid with cars and people of its own (scenic/ambient.ts): made after build(), once the

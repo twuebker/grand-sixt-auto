@@ -103,7 +103,7 @@ async function main() {
     const hit = world.castRay(down, 8, true, undefined, undefined, undefined, body);
     return hit ? p.y + 1 - hit.timeOfImpact : null;
   };
-  const sky = createSky(scene, env, assets, culler, site.id, spots, groundUnder);
+  const sky = createSky(scene, env, assets, culler, site.id, spots, groundUnder, site.sky);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
   const props = site.streetLife ? new DynamicProps(scene, world) : null;

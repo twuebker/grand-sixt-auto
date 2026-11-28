@@ -27,6 +27,26 @@ interface Key {
 
 const c = (hex: number) => new THREE.Color(hex);
 
+/**
+ * An overcast day (the snowy mountain road): no sun to see, no blue and no sunset; a flat grey sky that only gets
+ * darker toward the evening, a soft light from everywhere (the snow throws it back up), and a dark blue-grey night
+ * without stars or the neon city's purple. The cars' and street lights still come on (`night`).
+ */
+function overcastKeys(): Key[] {
+  const day = (h: number): Key => ({
+    h, sun: 0.9, sunCol: c(0xe6eaef), hemi: 0.8, hemiSky: c(0xc8d0d8), hemiGround: c(0x7a7e84), fog: c(0xcbd3da), env: 0.75, day: 0,
+    tint: c(0xffffff), top: c(0xa9b3bd), hor: c(0xcbd3da), stars: 0, night: 0,
+  });
+  const dim = (h: number, k: number, night: number): Key => {
+    const d = day(h);
+    const toNight = (a: THREE.Color, b: number) => a.clone().lerp(c(b), k);
+    return { ...d, sun: 0.9 + (0.12 - 0.9) * k, sunCol: toNight(d.sunCol, 0x8a96aa), hemi: 0.8 + (0.5 - 0.8) * k, hemiSky: toNight(d.hemiSky, 0x3a4250),
+      hemiGround: toNight(d.hemiGround, 0x1c2026), fog: toNight(d.fog, 0x262b33), env: 0.75 + (0.12 - 0.75) * k, top: toNight(d.top, 0x14171d),
+      hor: toNight(d.hor, 0x2a3038), night };
+  };
+  return [dim(0, 1, 1), dim(5.0, 1, 1), dim(6.2, 0.6, 0.8), dim(7.4, 0.2, 0.3), day(8.5), day(16.8), dim(18.2, 0.3, 0.3), dim(19.2, 0.65, 0.8), dim(20.3, 1, 1), { ...dim(24, 1, 1), h: 24 }];
+}
+
 function keys(assets: Assets, env: Environment): Key[] {
   const dayHemi = assets.sun.zenith.clone().multiplyScalar(1.1);
   const dayFog = env.fog.color.clone();
@@ -115,8 +135,9 @@ export class DayNight {
   private readonly dir = new THREE.Vector3();
   private readonly baseDir: THREE.Vector3;
 
-  constructor(private scene: THREE.Scene, private env: Environment, assets: Assets) {
-    this.keys = keys(assets, env);
+  /** `overcast`: a grey sky all day and night (overcastKeys), for a site that asks for it (Site.sky) */
+  constructor(private scene: THREE.Scene, private env: Environment, assets: Assets, overcast = false) {
+    this.keys = overcast ? overcastKeys() : keys(assets, env);
     this.baseDir = assets.sun.dir.clone();
     this.cur = { ...this.keys[0], sunCol: c(0), hemiSky: c(0), hemiGround: c(0), fog: c(0), tint: c(0), top: c(0), hor: c(0) };
     this.uniforms = {
