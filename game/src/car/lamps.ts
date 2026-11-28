@@ -20,6 +20,8 @@ export interface Lamp {
   round?: boolean;
 }
 export interface LampSpec { front: Lamp[]; rear: Lamp[] }
+/** one lamp inside a merged lamp geometry (geometry.userData.lamps): its vertices and its centre on the body */
+export interface LampRange { start: number; count: number; center: [number, number, number] }
 
 /** Glow mask, two shapes side by side: rounded rectangle (left half), ellipse (right half). Soft edge, bright core. */
 let glowTexture: THREE.CanvasTexture | null = null;
@@ -59,7 +61,7 @@ export function lampGeometry(body: THREE.BufferGeometry, spec: LampSpec, offsetY
   target.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   const end = (lamps: Lamp[], s: 1 | -1) => {
-    const geos: THREE.BufferGeometry[] = [];
+    const geos: THREE.BufferGeometry[] = [], centers: number[][] = [];
     for (const l of lamps) {
       for (const side of l.x > 0.001 ? [1, -1] : [0]) {
         // the body surface at the lamp, seen from in front of (s = 1) or behind (s = -1) the vehicle
@@ -72,9 +74,15 @@ export function lampGeometry(body: THREE.BufferGeometry, spec: LampSpec, offsetY
         const uv = g.getAttribute('uv') as THREE.BufferAttribute;
         for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (l.round ? 0.5 : 0));
         geos.push(g);
+        centers.push(p.toArray());
       }
     }
-    return geos.length ? mergeGeometries(geos) : null;
+    if (!geos.length) return null;
+    const out = mergeGeometries(geos)!;
+    // each lamp's vertex range and centre, so one lamp can break (src/damage/)
+    let start = 0;
+    out.userData.lamps = geos.map((g, i): LampRange => { const count = g.getAttribute('position').count; const r = { start, count, center: centers[i] as [number, number, number] }; start += count; return r; });
+    return out;
   };
   const out = { front: end(spec.front, 1), rear: end(spec.rear, -1) };
   if (!cache.has(body)) cache.set(body, new Map());

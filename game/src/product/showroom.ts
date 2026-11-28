@@ -10,7 +10,7 @@ import { LINEUP, liveryOf, type FleetLook } from './fleet';
 import { buildSixtSign } from './sixtSign';
 
 /**
- * The rental fleet on display at the Sixt lot (`?scene=lot`): every car of LINEUP (src/product/fleet.ts), from its
+ * The rental fleet on display at the Sixt lot (the start screen): every car of LINEUP (src/product/fleet.ts), from its
  * car file and 3D model, parked still with the Sixt logo on both sides, and the big Sixt sign behind the row.
  * Everything is batched: one draw per material over all vehicles, one per logo colour.
  */
