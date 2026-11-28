@@ -1,6 +1,13 @@
 import { fetchCarFile, type CarFile } from '../car/carFile';
 import { LINEUP } from './fleet';
-import { booking, eur, extrasFor, iso, prices, quote, saveBooking, type Booking } from './booking';
+import { thisWeekend } from '../advisor/advisor';
+import { booking, eur, extrasFor, iso, prices, quote, saveBooking, TIER_NAME, type Booking, type Tier } from './booking';
+
+/** the longest rental the demo books (Sixt books long-term rentals separately) */
+const MAX_DAYS = 30;
+/** yyyy-mm-dd plus n days */
+const maxDate = (d: string, n: number) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return iso(x); };
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00') - Date.parse(a + 'T12:00')) / 86400000);
 
 /**
  * Checkout: the booking on one short card. Swap the car, change the dates, pick protection, kilometres and extras,
@@ -86,10 +93,11 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
   // (never the first in the lineup, the box truck: the last car looked at or driven, else the popular sedan)
   const has = (id?: string) => !!id && cars.some((c) => c.id === id);
   const carId = [actions.current, b.car, 'premium'].find(has) ?? cars[0]?.id;
-  if (!b.from || !b.to) {
-    const d = new Date(); d.setDate(d.getDate() + 7);
-    const e = new Date(d); e.setDate(e.getDate() + 3);
-    b = saveBooking({ from: b.from ?? iso(d), to: b.to ?? iso(e) });
+  // the same default the advisor offers (this weekend); dates in the past move to today
+  const today = iso(new Date());
+  if (!b.from || !b.to || b.from < today) {
+    const w = thisWeekend();
+    b = saveBooking({ from: iso(w.from), to: iso(w.to) });
   }
   b = saveBooking({ car: carId });
 
@@ -116,7 +124,7 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
 
   const render = () => {
     const file = cars.find((c) => c.id === b.car) ?? null;
-    const p = prices(file), q = quote(b, file);
+    const p = prices(file), q = quote(b, file), tier: Tier = b.protection ?? 'basic';
     const pill = (on: boolean, data: string, label: string, small: string) => `<button class="${on ? 'on' : ''}" ${data}>${label}<small>${small}</small></button>`;
     card.innerHTML = `
       <img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="SIXT">
@@ -127,12 +135,11 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
         ${b.car !== actions.current ? `<button class="co-link" data-act="drive">Test-drive this one first →</button>` : ''}
       </div>
       <div class="co-sec"><label>When</label>
-        <div class="co-dates"><input type="date" data-k="from" value="${b.from}"><span>→</span><input type="date" data-k="to" value="${b.to}" min="${b.from}"></div>
+        <div class="co-dates"><input type="date" data-k="from" value="${b.from}" min="${today}" max="${maxDate(today, 365)}"><span>→</span><input type="date" data-k="to" value="${b.to}" min="${maxDate(b.from!, 1)}" max="${maxDate(b.from!, MAX_DAYS)}"></div>
         <div class="co-days">${q.days} day${q.days > 1 ? 's' : ''}${q.days >= 7 ? ' · a proper trip 🧳' : q.days <= 2 ? ' · quick getaway' : ''}</div>
       </div>
       <div class="co-sec"><label>Protection</label><div class="co-pills">
-        ${pill(!b.protection, 'data-prot="0"', 'No protection', `you pay up to ${eur(p.deductible)}`)}
-        ${pill(!!b.protection, 'data-prot="1"', 'Sixt Protection', `€0 deductible · +${eur(p.protection)}/day`)}
+        ${(['basic', 'smart', 'all'] as Tier[]).map((t) => pill(tier === t, `data-tier="${t}"`, TIER_NAME[t], t === 'basic' ? `up to ${eur(p.deductible)}` : `${t === 'smart' ? `up to ${eur(p.smartDeductible)}` : '€0'} · +${eur(p.tier[t])}/day`)).join('')}
       </div></div>
       <div class="co-sec"><label>Kilometres</label><div class="co-pills">
         ${pill(!b.unlimitedKm, 'data-km="0"', `${p.kmPerDay} km/day`, 'included')}
@@ -154,13 +161,21 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
   card.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement, k = t.dataset.k;
     if (k === 'car') set({ car: t.value });
-    else if (k === 'from') { const to = b.to && b.to <= t.value ? iso(new Date(new Date(t.value).getTime() + 86400000)) : b.to; set({ from: t.value, to }); }
-    else if (k === 'to' && t.value > (b.from ?? '')) set({ to: t.value });
+    else if (k === 'from') {
+      // never in the past; keep the trip length, at most MAX_DAYS
+      const from = !t.value || t.value < today ? today : t.value;
+      const len = Math.min(MAX_DAYS, Math.max(1, dayDiff(b.from!, b.to!)));
+      set({ from, to: maxDate(from, len) });
+    }
+    else if (k === 'to') {
+      const to = !t.value || t.value <= b.from! ? maxDate(b.from!, 1) : t.value > maxDate(b.from!, MAX_DAYS) ? maxDate(b.from!, MAX_DAYS) : t.value;
+      set({ to });
+    }
   });
   card.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest('button');
     if (!t) return;
-    if (t.dataset.prot) set({ protection: t.dataset.prot === '1' });
+    if (t.dataset.tier) set({ protection: t.dataset.tier as Tier });
     else if (t.dataset.km) set({ unlimitedKm: t.dataset.km === '1' });
     else if (t.dataset.x) set({ extras: { ...b.extras, [t.dataset.x]: !b.extras[t.dataset.x as keyof Booking['extras']] } });
     else if (t.dataset.act === 'details') { details = !details; render(); }

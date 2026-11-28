@@ -91,7 +91,7 @@ export function parseDates(text: string, now = new Date()): { from: Date; to: Da
   if (/weekend|周末/i.test(text)) return thisWeekend(now);
   if (/christmas|xmas|圣诞/i.test(text)) { const y = today.getMonth() === 11 && today.getDate() > 27 ? today.getFullYear() + 1 : today.getFullYear(); return { from: new Date(y, 11, 23), to: new Date(y, 11, 28) }; }
   const days = /(\d+)\s*(days?|天)/i.exec(text) ?? (/(a|one|1)\s*week|一周|一个星期/i.test(text) ? ['', '7'] : null);
-  if (days) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + (parseInt(days[1], 10) - 1) * DAY) }; }
+  if (days) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + parseInt(days[1], 10) * DAY) }; }
   if (/tomorrow|明天/i.test(text)) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + DAY) }; }
   return null;
 }
@@ -237,7 +237,7 @@ export class MockAdvisor implements Advisor {
   private async next(): Promise<AdvisorReply> {
 
     if (!this.dates) return { text: "Sorry, I didn't catch the dates. Pick them below, or tell me e.g. \"this weekend\" or \"5 days\".", ask: 'dates', chips: ['This weekend', 'One week from tomorrow'] };
-    const days = Math.max(1, Math.round((dayOnly(this.dates.to).getTime() - dayOnly(this.dates.from).getTime()) / DAY) + 1);
+    const days = Math.max(1, Math.round((dayOnly(this.dates.to).getTime() - dayOnly(this.dates.from).getTime()) / DAY));
     if (!this.dest) return {
       text: `${fmt(this.dates.from)} to ${fmt(this.dates.to)}, ${days} day${days > 1 ? 's' : ''}. Where are you heading?`,
       ask: 'destination', chips: ['Around Munich', 'Ski trip to the Alps', 'Lake Garda road trip', 'Moving house'],

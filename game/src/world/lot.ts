@@ -5,7 +5,8 @@ import type { Assets } from '../core/assets';
 import type { Site } from './site';
 import { InstanceCuller, SHADOW_ONLY_LAYER } from './instanceCuller';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
-import { worldUVMaterial } from './materials';
+import { facadeNight, worldUVMaterial } from './materials';
+import type { StreetLamp } from './layout';
 import { streetLightPole, streetLightHead, treeTrunk, treeCrown } from './city';
 import { buildShowroom, type Arrange, type Placement, type Showroom } from '../product/showroom';
 import { CarCard, testDriveIn } from '../product/carCard';
@@ -95,6 +96,9 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   plaza.position.set(0, 0.015, plazaZ);
   plaza.receiveShadow = true;
   scene.add(plaza);
+  showSpot = new THREE.SpotLight(0xfff1e0, 0, 16, 0.62, 0.7, 1.6);
+  showSpot.position.set(0, 7, 0);
+  scene.add(showSpot, showSpot.target);
   const aisleLen = ENTRY_Z + 1 - (SIGN_Z + 3);
   const aisle = new THREE.Mesh(new THREE.PlaneGeometry(AISLE * 2 + 0.6, aisleLen).rotateX(-Math.PI / 2),
     worldUVMaterial({ c: assets.tex.asphalt_c, n: assets.tex.asphalt_n, orm: assets.tex.asphalt_orm }, 4.5, { color: 0x9a9ea4, macro: 0.2, normalScale: 0.5 }));
@@ -187,9 +191,12 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   for (let x = -PLAZA_X; x <= PLAZA_X; x += 6) tree(x + Math.random() * 2, PLAZA_FAR - 5 - Math.random() * 3, 1.2 + Math.random() * 0.4);
   addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 }), trunks, { castShadow: !lo }), far);
   addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: !lo }), far);
-  const lights: InstanceSpec[] = [];
+  const lights: InstanceSpec[] = [], lamps: StreetLamp[] = [];
   for (const [x, z, yaw] of [[-AISLE - 2.6, ENTRY_Z - 2.5, Math.PI / 2], [AISLE + 1.4, ENTRY_Z - 4, -Math.PI / 2], [PLAZA_X - 1, -24, -Math.PI / 2]] as const) {
     lights.push({ matrix: trs(x, 0, z, 1, 1, 1, yaw) });
+    // its lens, for the night lights (sky/streetLights.ts): the lot is lit at night like a street
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    lamps.push({ x: x + dx * 1.75, y: 7.03, z: z + dz * 1.75, dx, dz });
     world.createCollider(RAPIER.ColliderDesc.cylinder(3.5, 0.13).setTranslation(x, 3.5, z), fixed);
   }
   addCulled(makeInstanced(streetLightPole(), metal, lights, { castShadow: true }), far);
@@ -226,7 +233,7 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   addCulled(makeInstanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), outerCrowns), far);
   addCulled(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.9 }), blocks), far + 60);
 
-  return { culler, addFurniture: () => { /* no street furniture on the lot */ } };
+  return { culler, addFurniture: () => { /* no street furniture on the lot */ }, spots: { fronts: [], lamps } };
 }
 
 function mulberry(seed: number): () => number {
@@ -309,6 +316,9 @@ function addPads(scene: THREE.Scene, cars: DisplayCar[]): void {
 
 let showroom: Showroom | null = null;
 let card: CarCard | null = null;
+/** one showroom spot over the car whose card is open: at night the display cars stand in the dark otherwise. Added
+ *  with the lot (off by day), so turning it on recompiles nothing. */
+let showSpot: THREE.SpotLight | null = null;
 let chat: AdvisorChat | null = null;
 
 /** The advisor chat (src/advisor/): recommends cars of the lineup; "Show me" walks to the car on the lot. */
@@ -364,6 +374,12 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   // while the card is open, so it neither slides across the picture nor stands in front of the car.
   game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32, 0.7);
   game.setPlayerHidden(true);
+  if (isTouch) game.frameAbove(0.2); // the card is a bottom sheet: show the car above it
+  if (showSpot) { // at night only (the windows' night factor, 0 by day)
+    showSpot.position.set(v.position.x * 0.4 + car.position.x * 0.6, 6.5, v.position.z * 0.4 + car.position.z * 0.6);
+    showSpot.target.position.copy(car.position);
+    showSpot.intensity = facadeNight.value * 160;
+  }
   // white mode: white comes first (and is the only paint of a one-colour vehicle); its own colours after it
   const own = car.file.paints ?? [];
   const look = lookOf(id);
@@ -374,7 +390,7 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
     next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
     driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road', highway: 'Test drive on the highway', 'highway-jam': 'Test drive in a highway jam' }[env],
     label: `${i + 1} / ${cars.length}`,
-    onClose: () => game.setPlayerHidden(false),
+    onClose: () => { game.setPlayerHidden(false); game.frameAbove(0.5); if (showSpot) showSpot.intensity = 0; },
     paint: canPaint ? {
       current: booking().paint?.[id] ?? defaultPaint(id) ?? paints[0],
       pick: (hex) => {

@@ -30,7 +30,8 @@ body.touch.debug .hud-fps { display: block; top: 100px; right: auto; left: 50%; 
 body.touch .touch-ui { display: block; }
 /* a card or panel is open (welcome, menu, checkout, crash offer, advisor): the controls step aside. visibility, not
    display, so a button still held gets its pointerup (pointer capture) and doesn't stick */
-body:has(.mn.open, .tdp.open, .co-wrap, .po-wrap, .tl-back, .adv.open) .touch-ui { visibility: hidden; }
+body:has(.mn.open, .tdp.open, .co-wrap, .po-wrap, .tl-back, .adv.open) :is(.touch-ui, .hud-prompt) { visibility: hidden; }
+body:has(.cc-wrap.open) .hud-prompt { visibility: hidden; }
 .joy { position: absolute; left: 0; bottom: 0; width: 45%; height: 60%; pointer-events: auto; touch-action: none; }
 .joy-base { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); left: 100px; top: calc(100% - 110px); }
 .joy-knob { position: absolute; width: 60px; height: 60px; left: 35px; top: 35px; border-radius: 50%; background: rgba(255,255,255,.55); }

@@ -33,7 +33,7 @@ export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, 
   const time = new TimeOfDay(flags);
   bindTimeSettings(() => time.mode, (m) => time.setMode(m));
   const light = new DayNight(scene, env, assets);
-  const neon = spots ? new CityNeon(scene, spots, culler) : null;
+  const neon = spots?.fronts.length ? new CityNeon(scene, spots, culler) : null;
   const lamps = spots?.lamps.length ? new StreetLights(scene, spots.lamps) : null;
   const beam = new HeadlightBeam(scene); // every route
   const pos = new THREE.Vector3(), fwd = new THREE.Vector3();

@@ -43,6 +43,7 @@ export class Input {
       if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') this.state.enter = true;
       if (e.code === 'KeyR') this.state.reset = true;
       if (e.code === 'KeyL') this.state.lights = true;
+      if (e.code === 'KeyM') { this.muteFn?.(); this.touch?.flipMuteIcon(); } // the icon follows M too
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -69,8 +70,9 @@ export class Input {
     this.touch?.setDriveContext(car, nearCar);
   }
 
-  /** The touch mute icon calls this (M on a keyboard is handled by the car audio itself). */
-  set onMute(fn: () => void) { if (this.touch) this.touch.onMute = fn; }
+  /** The touch mute icon calls this (and M on a keyboard, outside text fields). */
+  set onMute(fn: () => void) { this.muteFn = fn; if (this.touch) this.touch.onMute = fn; }
+  private muteFn?: () => void;
 
   setOnFoot(onFoot: boolean): void {
     document.body.classList.toggle('on-foot', onFoot);

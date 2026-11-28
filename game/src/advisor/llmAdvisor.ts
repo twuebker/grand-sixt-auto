@@ -62,7 +62,7 @@ export class LlmAdvisor implements Advisor {
   private async toReply(r: ProxyReply): Promise<AdvisorReply> {
     if (!r.trip || !r.picks?.length) return { text: r.text, ask: r.ask ?? null, chips: r.chips };
     const from = new Date(r.trip.from + 'T00:00'), to = new Date(r.trip.to + 'T00:00');
-    const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY) + 1);
+    const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY));
     const trip: Trip = { from, to, days, destination: r.trip.destination, place: r.trip.place, people: r.trip.people };
     const weather = forecast(trip.destination, from, days); // the same forecast the AI was given
     const env = testEnvFor(trip, weather);

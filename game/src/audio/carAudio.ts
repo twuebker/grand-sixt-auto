@@ -25,7 +25,7 @@ export class CarAudio {
   constructor() {
     const start = () => this.unlock();
     for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(ev, start, { passive: true });
-    window.addEventListener('keydown', (e) => { if (e.code === 'KeyM') this.toggleMute(); });
+    // M (outside text fields) and the touch icon both reach toggleMute through the input (main.ts)
   }
 
   get started(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
