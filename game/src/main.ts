@@ -18,6 +18,7 @@ import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
 import { Traffic, type Obstacle } from './traffic/traffic';
 import { TrafficSignals } from './traffic/signals';
+import { trafficVariants } from './traffic/variants';
 import { Pedestrians, type Hitter } from './people/pedestrians';
 import { AnimatedPedPool } from './people/animatedPeds';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
@@ -56,8 +57,9 @@ async function main() {
   // a car with its own model gets its spec from carFile.ts below: the catalog only reads the other flags (?esc, ?tyre)
   const flagSearch = new URLSearchParams(location.search);
   if (ownModel) flagSearch.delete('car');
-  const [world, assets, handling] = await Promise.all([
+  const [world, assets, handling, carVariants] = await Promise.all([
     createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(`?${flagSearch}`),
+    trafficVariants(), // traffic: the car files without their own model, in their own sizes
   ]);
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
@@ -118,7 +120,7 @@ async function main() {
     scene.add(signals.mesh);
     culler.register(signals.mesh, quality.cameraFar * 0.5);
   }
-  const traffic = new Traffic(scene, world, carSpawn, assets.trafficLo, signals);
+  const traffic = new Traffic(scene, world, carSpawn, assets.trafficLo, signals, carVariants);
   const peds = new Pedestrians(scene);
 
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
