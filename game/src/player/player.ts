@@ -5,6 +5,7 @@ import { Figure } from './figure';
 import { isTouch } from '../core/config';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createCharacter } from '../people/animatedPeds';
+import type { CharacterInstance } from '../people/characters';
 
 const RADIUS = 0.32;
 const HALF_H = 0.58; // capsule half-height (cylinder part) → total ≈ 1.8 m
@@ -26,6 +27,10 @@ export class Player {
   private hSpeed = 0;
   active = true;
   private model: ReturnType<typeof createCharacter> | null = null;
+  /** Rocketbox character (?chars=rocketbox) and the speeds its walk/run clips were recorded at (m/s) */
+  private character: { ch: CharacterInstance; walk: number; run: number } | null = null;
+  private walkSpeed = WALK;
+  private runSpeed = RUN;
   private scene: THREE.Scene;
 
   constructor(scene: THREE.Scene, world: RAPIER.World, spawn: THREE.Vector3) {
@@ -51,6 +56,21 @@ export class Player {
     this.scene.add(this.model.root);
   }
 
+  /**
+   * Use a Rocketbox character. Moving speeds become realistic ones (a bit faster than the clips were
+   * recorded at), and the clips play at the matching rate so the feet don't slide.
+   */
+  setCharacter(ch: CharacterInstance, clipWalk: number, clipRun: number): void {
+    if (this.model) this.model.root.visible = false;
+    this.model = null;
+    this.character = { ch, walk: clipWalk, run: clipRun };
+    this.walkSpeed = clipWalk * 1.45;
+    this.runSpeed = clipRun * 1.5;
+    this.applyVisibility();
+    ch.play('idle', 0);
+    this.scene.add(ch.root);
+  }
+
   /** cameraYaw: direction the camera is looking (rad, 0 = +Z). */
   update(dt: number, input: InputState, cameraYaw: number): void {
     if (!this.active) return;
@@ -62,7 +82,7 @@ export class Player {
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
     // touch joystick pushed far = run
-    const speed = input.sprint || (isTouch && len > 0.95) ? RUN : WALK;
+    const speed = input.sprint || (isTouch && len > 0.95) ? this.runSpeed : this.walkSpeed;
     const target = Math.min(len, 1) * speed;
     this.hSpeed += (target - this.hSpeed) * (1 - Math.exp(-10 * dt));
     if (len > 0.05) {
@@ -108,6 +128,16 @@ export class Player {
     this.figure.root.position.set(t.x, t.y - HALF_H - RADIUS, t.z);
     this.figure.root.rotation.y = this.yaw;
     this.figure.animate(dt, this.hSpeed, !this.grounded);
+    if (this.character) {
+      const { ch, walk, run } = this.character;
+      ch.root.position.copy(this.figure.root.position);
+      ch.root.rotation.y = this.yaw;
+      const v = this.hSpeed;
+      if (v < 0.25) ch.play('idle', 0.3);
+      else if (v < (this.walkSpeed + this.runSpeed) / 2) ch.play('walk', 0.25).timeScale = Math.max(v / walk, 0.5);
+      else ch.play('run', 0.25).timeScale = v / run;
+      ch.update(dt);
+    }
     if (this.model) {
       const m = this.model;
       m.root.position.copy(this.figure.root.position);
@@ -130,14 +160,20 @@ export class Player {
   private hidden = false;
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
-    this.figure.root.visible = this.active && !hidden && !this.model;
-    if (this.model) this.model.root.visible = this.active && !hidden;
+    this.applyVisibility();
+  }
+
+  /** Exactly one look is shown: the Rocketbox character, else the glTF model, else the blocky figure. */
+  private applyVisibility(): void {
+    const show = this.active && !this.hidden;
+    this.figure.root.visible = show && !this.model && !this.character;
+    if (this.model) this.model.root.visible = show;
+    if (this.character) this.character.ch.root.visible = show;
   }
 
   setActive(on: boolean, at?: THREE.Vector3, yaw?: number): void {
     this.active = on;
-    this.figure.root.visible = on && !this.hidden && !this.model;
-    if (this.model) this.model.root.visible = on && !this.hidden;
+    this.applyVisibility();
     this.collider.setEnabled(on);
     if (on && at) {
       this.body.setTranslation({ x: at.x, y: at.y + HALF_H + RADIUS + 0.05, z: at.z }, true);

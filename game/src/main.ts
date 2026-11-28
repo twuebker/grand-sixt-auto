@@ -20,6 +20,7 @@ import { Traffic, type Obstacle } from './traffic/traffic';
 import { TrafficSignals } from './traffic/signals';
 import { Pedestrians, type Hitter } from './people/pedestrians';
 import { AnimatedPedPool } from './people/animatedPeds';
+import { RocketboxCrowd, loadRocketboxCast, rocketboxEnabled } from './people/rocketboxCrowd';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
 import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
@@ -143,7 +144,13 @@ async function main() {
 
   let pedPool: AnimatedPedPool | null = null;
   // animated characters are fetched after the game is already playable
-  loadPedestrianModels().then((models) => {
+  let crowd: RocketboxCrowd | null = null;
+  if (rocketboxEnabled) {
+    loadRocketboxCast(scene, renderer.capabilities.getMaxAnisotropy()).then(({ manifest, player: tpl, crowd: c }) => {
+      player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_run.speed);
+      crowd = c;
+    }).catch((e) => console.warn('Rocketbox characters failed to load', e));
+  } else loadPedestrianModels().then((models) => {
     player.setModel(models[0]);
     pedPool = new AnimatedPedPool(scene, models, quality.animatedPeds);
   }).catch((e) => console.warn('pedestrian models failed to load', e));
@@ -311,6 +318,10 @@ async function main() {
     if (pedPool) {
       pedPool.update(dt, peds.getViews(), cam.camera.position);
       peds.hidden = pedPool.assigned;
+    }
+    if (crowd) {
+      crowd.update(dt, peds.getViews(), cam.camera);
+      peds.hidden = crowd.assigned;
     }
     peds.sync();
 
