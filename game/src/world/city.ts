@@ -9,6 +9,7 @@ import {
 } from './layout';
 import { worldUVMaterial, facadeMaterial } from './materials';
 import { InstanceCuller } from './instanceCuller';
+import { cityKit, dressKitCity, type KitPlaces } from './kitCity';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
 
 // muted, realistic building tints (multiplied into the facade textures)
@@ -30,6 +31,9 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     world.createCollider(RAPIER.ColliderDesc.cylinder(halfH, r).setTranslation(cx, cy, cz), fixed);
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); // origin at bottom: scale.y = height
+  // the Downtown City Kit's buildings and street furniture (world/kitCity.ts), unless ?city=classic
+  const kit = cityKit();
+  const kitPlaces: KitPlaces = { lights: [], trees: [], benches: [], bins: [], hydrants: [] };
 
   const asphaltMat = worldUVMaterial({ c: assets.tex.asphalt_c, n: assets.tex.asphalt_n, orm: assets.tex.asphalt_orm }, 4.5, { macro: 0.35, normalScale: 0.8 });
   const concreteMat = worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 3.0, { macro: 0.2 });
@@ -132,7 +136,8 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     }
     if (rnd() < 0.6) ledges.push({ matrix: trs(cx + (rnd() - 0.5) * w * 0.4, h + 0.45, cz + (rnd() - 0.5) * d * 0.4, 2 + rnd() * 2, 1.3, 2 + rnd() * 2), color: 0xa9abad });
   };
-  for (const b of allBlocks()) {
+  // with the city kit, the kit decides where the box buildings go (dressKitCity below)
+  if (!kit) for (const b of allBlocks()) {
     if (b.park) continue;
     const ix0 = b.x0 + SIDEWALK + 0.4, ix1 = b.x1 - SIDEWALK - 0.4;
     const iz0 = b.z0 + SIDEWALK + 0.4, iz1 = b.z1 - SIDEWALK - 0.4;
@@ -149,31 +154,37 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
       addBuilding(xs[c] + 0.15, xs[c + 1] - 0.15, zs[r] + 0.15, zs[r + 1] - 0.15, h, kind);
     }
   }
-  for (let k = 0; k < 70; k++) {
+  // the skyline (the kit city has its own)
+  if (!kit) for (let k = 0; k < 70; k++) {
     const a = (k / 70) * Math.PI * 2 + rnd() * 0.05, rad = CITY_EXTENT + 60 + rnd() * 80;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad, s = 14 + rnd() * 18;
     addBuilding(x - s / 2, x + s / 2, z - s / 2, z + s / 2, 15 + rnd() * 60, Math.floor(rnd() * 4), false);
   }
-  const bMesh = makeInstanced(unitBox, facadeMaterial(assets), buildings, { castShadow: true });
-  bMesh.geometry = unitBox.clone();
-  bMesh.geometry.setAttribute('aFacade', new THREE.InstancedBufferAttribute(new Float32Array(facadeIdx), 1));
-  scene.add(bMesh);
-  culler.register(bMesh, quality.cameraFar);
-  const ledgeMesh = makeInstanced(unitBox, worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 4, { color: 0x9a9894 }), ledges, { castShadow: true });
-  scene.add(ledgeMesh);
-  culler.register(ledgeMesh, quality.cameraFar);
+  const addBuildingMeshes = () => {
+    const bMesh = makeInstanced(unitBox, facadeMaterial(assets), buildings, { castShadow: true });
+    bMesh.geometry = unitBox.clone();
+    bMesh.geometry.setAttribute('aFacade', new THREE.InstancedBufferAttribute(new Float32Array(facadeIdx), 1));
+    scene.add(bMesh);
+    culler.register(bMesh, quality.cameraFar);
+    const ledgeMesh = makeInstanced(unitBox, worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 4, { color: 0x9a9894 }), ledges, { castShadow: true });
+    scene.add(ledgeMesh);
+    culler.register(ledgeMesh, quality.cameraFar);
+  };
+  if (!kit) addBuildingMeshes(); // the kit adds its box buildings first
 
   // ---------- street lights + trees ----------
   const poles: InstanceSpec[] = [], heads: InstanceSpec[] = [], lamps: InstanceSpec[] = [];
   const trunks: InstanceSpec[] = [], crowns: InstanceSpec[] = [];
   const addLight = (x: number, z: number, dirX: number, dirZ: number) => {
     const ry = Math.atan2(dirX, dirZ);
+    kitPlaces.lights.push({ x, z, dx: dirX, dz: dirZ });
     poles.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     heads.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     lamps.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     cyl(x, CURB_H + 3.5, z, 3.5, 0.13);
   };
   const addTree = (x: number, z: number, scale = 1) => {
+    kitPlaces.trees.push({ x, z, s: scale });
     trunks.push({ matrix: trs(x, CURB_H, z, scale, scale, scale, rnd() * 6) });
     const g = 0.8 + rnd() * 0.35;
     crowns.push({ matrix: trs(x, CURB_H + 2.3 * scale, z, scale * (0.9 + rnd() * 0.25), scale * (0.9 + rnd() * 0.3), scale * (0.9 + rnd() * 0.25), rnd() * 6), color: new THREE.Color(0.75 * g, 0.85 * g, 0.65 * g) });
@@ -214,14 +225,22 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
   }
   const metal = new THREE.MeshStandardMaterial({ color: 0x3c4046, roughness: 0.45, metalness: 0.7 });
   const addCulled = (m: THREE.InstancedMesh, dist: number) => { scene.add(m); culler.register(m, dist); };
+  if (kit) {
+    const at = (m: THREE.Matrix4) => { const p = new THREE.Vector3().setFromMatrixPosition(m); return { x: p.x, z: p.z }; };
+    kitPlaces.benches = furniture.bench.map(at); kitPlaces.bins = furniture.trash.map(at); kitPlaces.hydrants = furniture.hydrant.map(at);
+    dressKitCity(scene, world, kit, kitPlaces, (x0, x1, z0, z1, h, kind) => addBuilding(x0, x1, z0, z1, h, kind));
+    addBuildingMeshes();
+  } else {
   addCulled(makeInstanced(streetLightPole(), metal, poles, { castShadow: true }), far);
   addCulled(makeInstanced(streetLightHead(), metal, heads, { castShadow: smallShadows }), far * 0.6);
   addCulled(makeInstanced(new THREE.BoxGeometry(0.3, 0.04, 0.55).translate(0, 7.05, 1.75), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d0, emissiveIntensity: 1.6 }), lamps), far * 0.6);
   addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x4e3d2e, roughness: 1 }), trunks, { castShadow: true }), far);
   addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: true }), far);
+  } // classic lights and trees
 
   // furniture from Poly Haven (CC0), instanced: first primitive of each model only
   const addFurniture = (models: Furniture) => {
+    if (kit) return; // the kit brings its own
     for (const [key, mats] of [['bench', furniture.bench], ['trash', furniture.trash], ['hydrant', furniture.hydrant]] as const) {
       const src = firstMesh(models[key].scene);
       if (!src) continue;
