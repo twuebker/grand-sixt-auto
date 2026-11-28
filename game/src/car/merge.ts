@@ -38,7 +38,7 @@ export function mergeByMaterial(
         const g = toFloat32(mesh.geometry);
         g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
         if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
-        g.deleteAttribute('color');
+        if (!(m as THREE.MeshStandardMaterial).vertexColors) g.deleteAttribute('color'); // keep colours the material uses
         (buckets.get(m) ?? buckets.set(m, []).get(m)!).push(g.index ? g : g);
       }
     }

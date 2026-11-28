@@ -20,6 +20,10 @@ export interface Site {
   streetLife: boolean;
   /** extra content streamed in after the first frame (the lot's display cars and sign) */
   stream?(scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer, camera: THREE.Camera): Promise<void>;
+  /** something the player on foot can do here (shown as the prompt, run with E), e.g. look at a car on the lot */
+  nearby?(position: THREE.Vector3): { label: string; run(): void } | null;
+  /** a menu of the site is open: the game ignores movement and E meanwhile */
+  busy?(): boolean;
 }
 
 const laneZ = roadCoord(2) + LANE_OFFSET;

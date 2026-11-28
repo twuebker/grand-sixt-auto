@@ -5,7 +5,12 @@
   "category": "car",
   "class": "premium",
   "acriss": "PDAR",
+  "model": {
+    "hi": "fleet/gt_white.glb",
+    "lo": "fleet/gt_white_lo.glb"
+  },
   "paints": [
+    "#e8e8e8",
     "#101010",
     "#3c4a5c",
     "#d0d0d0"

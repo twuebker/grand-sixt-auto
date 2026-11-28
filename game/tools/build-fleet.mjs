@@ -1,6 +1,6 @@
 // node tools/build-fleet.mjs <dir with the extracted Sketchfab downloads>
-// Builds the static display cars of the Sixt lot (?scene=lot): public/assets/fleet/<id>.glb, one per vehicle, plus
-// public/assets/fleet/fleet.json with each vehicle's size. The sources are read as data only (licences and credits:
+// Builds the rental fleet: public/assets/fleet/<id>.glb + <id>_lo.glb (parked cars), one pair per vehicle (drivable with ?car=<car file id> and shown on
+// the Sixt lot, ?scene=lot). Sizes are checked by tools/check-models.mjs. The sources are read as data only (licences and credits:
 // CREDITS.md). Every output: metres, +Z forward, ground at y = 0, centred on its footprint, one node 'Body' with one
 // primitive per material:
 //   - untextured (flat colour) source materials are baked into vertex colours and share one material 'Flat', so a
@@ -20,17 +20,21 @@ const [srcDir] = process.argv.slice(2);
 if (!srcDir) { console.error('usage: node tools/build-fleet.mjs <dir with extracted downloads>'); process.exit(2); }
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/assets/fleet');
 
-/** `pick`: which top-level objects of the source make this vehicle (default: all). `length`: real length in metres.
- *  `decimate`: source material → triangle ratio. `turn`: rotate 180° (source faces -Z). */
-const PACK_CARS = ['gt_white', 'pickup_steel', 'suv_blue', 'sports_orange']; // the car pack, from -X to +X
+/** `car`: the car file (public/cars/<car>.json) whose lengthMm the model is scaled to. `hiRatio`: triangles kept in
+ *  the detailed model (the _lo model keeps 40 % of that). `pick`: which top-level
+ *  objects of the source make this vehicle (default: all). `decimate`: source material → triangle ratio.
+ *  `turn`: rotate 180° (source faces -Z). */
+const PACK_CARS = [['gt_white', 'premium'], ['pickup_steel', 'pickup-electric'], ['suv_blue', 'suv'], ['sports_orange', 'sports']]; // the car pack, from -X to +X
 const FLEET = [
-  { id: 'box_truck', src: 'low_poly_vehicle_mini_pack_7', pick: ['van.015'], length: 7.0 },
-  { id: 'panel_van', src: 'low_poly_vehicle_mini_pack_7', pick: ['van.009'], length: 5.9 },
-  { id: 'supercar_red', src: 'low_poly_car_-_de_tomaso_p72_2020', length: 4.7 },
-  { id: 'concept_black', src: 'luxury_concept_car', length: 4.89, decimate: { MA_tire_003: 0.08 } },
-  ...PACK_CARS.map((id, i) => ({ id, src: 'lowpoly_car_pack_free', cluster: i, length: [4.96, 5.68, 4.85, 4.71][i] })),
-  { id: 'pickup_green', src: 'vehicle_-_gmc_syclone', length: 4.6 },
+  { id: 'box_truck', car: 'box-truck', src: 'low_poly_vehicle_mini_pack_7', pick: ['van.015'] },
+  { id: 'panel_van', car: 'transporter', src: 'low_poly_vehicle_mini_pack_7', pick: ['van.009'] },
+  { id: 'supercar_red', car: 'supercar', src: 'low_poly_car_-_de_tomaso_p72_2020', hiRatio: 0.6 }, // 21k triangles in many loose pieces
+  { id: 'concept_black', car: 'luxury', src: 'luxury_concept_car', decimate: { MA_tire_003: 0.08 }, displayOnly: true }, // display copy of car_luxury
+  ...PACK_CARS.map(([id, car], i) => ({ id, car, src: 'lowpoly_car_pack_free', cluster: i })),
+  { id: 'pickup_green', car: 'pickup', src: 'vehicle_-_gmc_syclone' },
 ];
+const carsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/cars');
+for (const v of FLEET) v.length = JSON.parse(fs.readFileSync(path.join(carsDir, v.car + '.json'), 'utf8')).specs.lengthMm / 1000;
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const mul = (m, v, w) => [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w);
@@ -72,6 +76,23 @@ const bounds = (parts) => {
   return { mn, mx };
 };
 
+/** a part split into its connected pieces (vertices welded by position), each compacted to its own vertices */
+function islands(p) {
+  const n = p.pos.length / 3, key = new Map(), weld = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const k = `${p.pos[i * 3].toFixed(5)},${p.pos[i * 3 + 1].toFixed(5)},${p.pos[i * 3 + 2].toFixed(5)}`; if (!key.has(k)) key.set(k, i); weld[i] = key.get(k); }
+  const parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
+  for (let k = 0; k < p.idx.length; k += 3) { const a = find(weld[p.idx[k]]), b = find(weld[p.idx[k + 1]]), c = find(weld[p.idx[k + 2]]); parent[a] = b; parent[find(c)] = b; }
+  const groups = new Map();
+  for (let k = 0; k < p.idx.length; k += 3) { const r = find(weld[p.idx[k]]); (groups.get(r) ?? groups.set(r, []).get(r)).push(p.idx[k], p.idx[k + 1], p.idx[k + 2]); }
+  if (groups.size < 2) return [p];
+  return [...groups.values()].map((idx) => {
+    const used = [...new Set(idx)], remap = new Map(used.map((v, i) => [v, i]));
+    const pick = (arr, k) => used.flatMap((v) => arr.slice(v * k, v * k + k));
+    return { pos: pick(p.pos, 3), nrm: pick(p.nrm, 3), uv: pick(p.uv, 2), idx: idx.map((v) => remap.get(v)), mat: p.mat };
+  });
+}
+
 /** the car pack is one flat list of parts: split it into cars by gaps along X */
 function clusters(nodes) {
   const items = nodes.map((n) => ({ n, b: bounds(bake(n)) })).filter((x) => x.b.mn[0] < 1e8).sort((a, b) => a.b.mn[0] - b.b.mn[0]);
@@ -108,17 +129,25 @@ for (const v of FLEET) {
     p.idx = Array.from(MeshoptSimplifier.simplify(new Uint32Array(p.idx), new Float32Array(p.pos), 3, target, 0.05, ['Permissive'])[0]);
   }
 
-  // ---- wheels: separate parts that look like a wheel (on the ground, round in side view, thin) ----
-  const wheelCorners = new Map(); // 'FL' … → parts
+  // ---- wheels: parts that look like a wheel (on the ground, round in side view, thin) ----
   const nb = bounds(parts);
-  const body = [];
-  for (const p of parts) {
-    const pb = bounds([p]), h = pb.mx[1] - pb.mn[1], dz = pb.mx[2] - pb.mn[2], dx = pb.mx[0] - pb.mn[0];
-    const cx = (pb.mn[0] + pb.mx[0]) / 2, cz = (pb.mn[2] + pb.mx[2]) / 2;
-    const wheel = pb.mn[1] < 0.12 && h > 0.4 && h < 1.05 && dz > 0.75 * h && dz < 1.3 * h && dx < 0.5 && Math.abs(cx) > 0.3;
-    if (!wheel) { body.push(p); continue; }
-    const key = (cz > 0 ? 'Front' : 'Rear') + (cx > 0 ? 'L' : 'R');
-    (wheelCorners.get(key) ?? wheelCorners.set(key, []).get(key)).push(p);
+  const findWheels = (list) => {
+    const corners = new Map(), rest = []; // 'FL' … → parts
+    for (const p of list) {
+      const pb = bounds([p]), h = pb.mx[1] - pb.mn[1], dz = pb.mx[2] - pb.mn[2], dx = pb.mx[0] - pb.mn[0];
+      const cx = (pb.mn[0] + pb.mx[0]) / 2, cz = (pb.mn[2] + pb.mx[2]) / 2;
+      const wheel = pb.mn[1] < 0.12 && h > 0.4 && h < 1.05 && dz > 0.75 * h && dz < 1.3 * h && dx < 0.5 && Math.abs(cx) > 0.3;
+      if (!wheel) { rest.push(p); continue; }
+      const key = (cz > 0 ? 'F' : 'R') + (cx > 0 ? 'L' : 'R'); // FL FR RL RR, L = +X (the driver's left)
+      (corners.get(key) ?? corners.set(key, []).get(key)).push(p);
+    }
+    return { corners, rest };
+  };
+  let { corners: wheelCorners, rest: body } = findWheels(parts);
+  if (wheelCorners.size !== 4) {
+    // wheels modelled into the body mesh: split every part into its unconnected pieces and look again
+    const again = findWheels(parts.flatMap(islands));
+    if (again.corners.size === 4) ({ corners: wheelCorners, rest: body } = again);
   }
   let wheels = null;
   if (wheelCorners.size === 4) {
@@ -129,19 +158,41 @@ for (const v of FLEET) {
     }
   } else body.push(...[...wheelCorners.values()].flat()); // not four clean corners: keep the wheels in the body
 
-  // ---- group by output material ----
+  // ---- write: <id>.glb (detailed: the car you drive, the display) and <id>_lo.glb (parked cars) ----
+  const mats = new Map(); // output material names, for the log
+  // the sources split vertices along every normal / UV seam: collapses may cross seams ('Permissive'). `sloppy`
+  // ignores the topology altogether (for far LODs of meshes made of many loose pieces)
+  /** parts joined per source material (many small pieces simplify badly one by one) */
+  const joined = (list) => {
+    const by = new Map();
+    for (const p of list) (by.get(p.mat) ?? by.set(p.mat, []).get(p.mat)).push(p);
+    return [...by.entries()].map(([mat, ps]) => {
+      const out = { pos: [], nrm: [], uv: [], idx: [], mat };
+      for (const p of ps) { const base = out.pos.length / 3; out.pos.push(...p.pos); out.nrm.push(...p.nrm); out.uv.push(...p.uv); for (const i of p.idx) out.idx.push(base + i); }
+      return out;
+    });
+  };
+  const simplified = (list, ratio, error, sloppy = false) => ratio >= 1 ? list : joined(list).map((p) => {
+    const target = Math.floor((p.idx.length / 3) * ratio) * 3;
+    if (target < 60) return p;
+    const idx = new Uint32Array(p.idx), pos = new Float32Array(p.pos);
+    const res = sloppy ? MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, target, error) : MeshoptSimplifier.simplify(idx, pos, 3, target, error, ['Permissive']);
+    return { ...p, idx: Array.from(res[0]) };
+  });
+  const writeModel = async (file, ratio, error, texSize, sloppy = false) => {
   const doc = new Document(); doc.createBuffer();
   const acc = (a, type) => doc.createAccessor().setType(type).setArray(a);
-  const mats = new Map();
+  const docMats = new Map();
   const matFor = (p) => {
     const tex = p.mat.getBaseColorTexture(), key = tex ? 'Tex ' + p.mat.getName() : 'Flat';
-    if (!mats.has(key)) {
+    mats.set(key, true);
+    if (!docMats.has(key)) {
       const mat = doc.createMaterial(key).setDoubleSided(true).setMetallicFactor(0.1).setRoughnessFactor(0.5);
       if (tex) mat.setBaseColorTexture(doc.createTexture(key).setImage(tex.getImage()).setMimeType(tex.getMimeType()))
         .setBaseColorFactor(p.mat.getBaseColorFactor()).setRoughnessFactor(0.55).setMetallicFactor(0);
-      mats.set(key, { mat, tex: !!tex });
+      docMats.set(key, { mat, tex: !!tex });
     }
-    return [key, mats.get(key)];
+    return [key, docMats.get(key)];
   };
   /** one mesh, one primitive per output material; positions relative to `origin` */
   const meshOf = (name, list, origin = [0, 0, 0]) => {
@@ -168,19 +219,21 @@ for (const v of FLEET) {
     return mesh;
   };
   const scene = doc.createScene('fleet');
-  scene.addChild(doc.createNode('Body').setMesh(meshOf('Body', body)));
-  // wheel nodes follow the drivable-car convention (src/car/carModel.ts): WheelFrontL/R, WheelRearL/R, L = +X,
-  // geometry centred on the node
-  if (wheels) for (const [key, w] of Object.entries(wheels)) scene.addChild(doc.createNode('Wheel' + key).setMesh(meshOf('Wheel' + key, w.parts, w.center)).setTranslation(w.center));
-  await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
-  fs.writeFileSync(path.join(out, v.id + '.glb'), await io.writeBinary(doc));
-  const tris = parts.reduce((a, p) => a + p.idx.length / 3, 0);
-  const info = { length: +(nb.mx[2] - nb.mn[2]).toFixed(3), width: +(nb.mx[0] - nb.mn[0]).toFixed(3), height: +nb.mx[1].toFixed(3), tris };
+  scene.addChild(doc.createNode('Body').setMesh(meshOf('Body', simplified(body, ratio, error, sloppy))));
+  // wheel nodes FL, FR, RL, RR (L = +X): node at the wheel's centre of rotation, geometry centred on it
+  if (wheels) for (const [key, w] of Object.entries(wheels)) scene.addChild(doc.createNode(key).setMesh(meshOf(key, simplified(w.parts, ratio, error), w.center)).setTranslation(w.center));
+  await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [texSize, texSize], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  fs.writeFileSync(path.join(out, file), await io.writeBinary(doc));
+  return doc.getRoot().listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + p.getIndices().getCount() / 3, 0), 0) * 1;
+  };
+  const hiTris = await writeModel(v.id + '.glb', v.hiRatio ?? 1, 0.01, 1024);
+  // the display-only copy needs no LOD (its car drives with car_luxury/)
+  const loTris = v.displayOnly ? 0 : await writeModel(v.id + '_lo.glb', (v.hiRatio ?? 1) * 0.4, v.loError ?? 0.05, 512, !!v.loSloppy);
+  const info = { length: +(nb.mx[2] - nb.mn[2]).toFixed(3), width: +(nb.mx[0] - nb.mn[0]).toFixed(3), height: +nb.mx[1].toFixed(3), tris: hiTris, loTris };
   if (wheels) {
-    const fl = wheels.FrontL.center, rl = wheels.RearL.center;
-    Object.assign(info, { wheelRadius: wheels.FrontL.radius, wheelX: +Math.abs(fl[0]).toFixed(3), wheelZFront: fl[2], wheelZRear: rl[2], wheelCenterY: fl[1] });
+    const fl = wheels.FL.center, rl = wheels.RL.center;
+    Object.assign(info, { wheelRadius: wheels.FL.radius, wheelX: +Math.abs(fl[0]).toFixed(3), wheelZFront: fl[2], wheelZRear: rl[2], wheelCenterY: fl[1] });
   }
   sizes[v.id] = info;
-  console.log(v.id.padEnd(14), `scale ${s.toFixed(4)}`, JSON.stringify(info), [...mats.keys()].join(', '), wheels ? '4 wheels' : `STATIC (wheel corners: ${wheelCorners.size})`, `${(fs.statSync(path.join(out, v.id + '.glb')).size / 1024).toFixed(0)} KB`);
+  console.log(v.id.padEnd(14), `scale ${s.toFixed(4)}`, JSON.stringify(info), [...mats.keys()].join(', '), wheels ? '4 wheels' : `STATIC (wheel corners: ${wheelCorners.size})`, `${(fs.statSync(path.join(out, v.id + '.glb')).size / 1024).toFixed(0)} KB + ${v.displayOnly ? 0 : (fs.statSync(path.join(out, v.id + '_lo.glb')).size / 1024).toFixed(0)} KB lo`);
 }
-fs.writeFileSync(path.join(out, 'fleet.json'), JSON.stringify(sizes, null, 1));

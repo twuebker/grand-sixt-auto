@@ -3,13 +3,13 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { quality } from '../core/config';
 import { mergeByMaterial, toFloat32 } from './merge';
-import { ACTIVE_CAR } from './carSpec';
+import { ACTIVE_CAR, CAR, type CarSpec } from './carSpec';
 import { buildLivery } from '../product/livery';
 import { contactShadows } from './contactShadow';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** The active car's dimensions (+ cockpit eye), kept for existing imports. Per-car values live in `CarSpec`. */
-export const CAR = { ...ACTIVE_CAR.dims, eye: ACTIVE_CAR.camera.cockpitEye };
+export { CAR };
 
 export interface CarVisual {
   group: THREE.Group;            // attach to the physics body pose
@@ -110,8 +110,10 @@ export class Dashboard {
 }
 
 /** Material slots by original glTF material name. */
-type Slot = 'paint' | 'accent' | 'glass' | 'brake' | 'head' | 'signal' | 'mirror' | 'dash' | 'interior' | 'keep';
+type Slot = 'paint' | 'accent' | 'glass' | 'brake' | 'head' | 'signal' | 'mirror' | 'dash' | 'interior' | 'own' | 'keep';
 function slotOf(name: string): Slot {
+  // the fleet models (tools/build-fleet.mjs) bring their own colours: vertex colours or a texture atlas
+  if (name === 'Flat' || name.startsWith('Tex ')) return 'own';
   if (name.startsWith('Paint 1')) return 'paint';
   if (name.startsWith('Paint 2')) return 'accent';
   if (name === 'Glass') return 'glass';
@@ -163,28 +165,44 @@ function makeRemap(paint: THREE.Material, lights: LightSet, dash: Dashboard | nu
   };
 }
 
-/** First material in the source scene that is the body paint (key for the remap cache). */
-function paintKey(src: THREE.Object3D): THREE.Material {
+/** First material in the source scene that is the body paint (key for the remap cache); null for models with their
+ *  own colours. */
+function paintKey(src: THREE.Object3D): THREE.Material | null {
   let found: THREE.Material | null = null;
   src.traverse((o) => { const m = o as THREE.Mesh; if (!found && m.isMesh && slotOf((m.material as THREE.Material).name) === 'paint') found = m.material as THREE.Material; });
-  return found!;
+  return found;
 }
 
-const isWheelNode = (o: THREE.Object3D) => /^Wheel(Front|Rear)[LR]$/.test(o.name);
-const WHEEL_ORDER = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'];
+/** Positions + normals only (non-indexed), for projecting a logo onto several merged parts. */
+function shapeOnly(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', g.getAttribute('position'));
+  out.setAttribute('normal', g.getAttribute('normal'));
+  if (g.index) out.setIndex(g.index);
+  return out.index ? out.toNonIndexed() : out;
+}
+
+/** Wheel nodes: FL, FR, RL, RR (L = +X), or the older names WheelFrontL … of the default sedan. */
+const isWheelNode = (o: THREE.Object3D) => /^(Wheel(Front|Rear)[LR]|[FR][LR])$/.test(o.name);
+const WHEEL_ORDER = ['FL', 'FR', 'RL', 'RR'];
+const OLD_NAME: Record<string, string> = { FL: 'WheelFrontL', FR: 'WheelFrontR', RL: 'WheelRearL', RR: 'WheelRearR' };
+export function wheelNode(root: THREE.Object3D, name: 'FL' | 'FR' | 'RL' | 'RR' | string): THREE.Object3D | undefined {
+  return root.getObjectByName(name) ?? root.getObjectByName(OLD_NAME[name]);
+}
 
 /**
  * Hero car (player-driven): the full-detail model (body, glass, lamps, cabin). Static parts are merged per material
  * (~10 draw calls on Low/Medium), wheels and steering wheel stay separate so they can move.
  */
-export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarVisual {
+export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation, spec: CarSpec = ACTIVE_CAR): CarVisual {
+  const D = spec.dims;
   const src = gltf.scene.clone(true);
   const lights = new LightSet();
   const dash = new Dashboard();
   const remap = makeRemap(paintMaterial(color, true), lights, dash);
   const group = new THREE.Group();
   const model = new THREE.Group();
-  model.position.y = -CAR.rideHeight;
+  model.position.y = -D.rideHeight;
   group.add(model);
   src.updateWorldMatrix(true, true);
 
@@ -192,8 +210,9 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
   const keep = (o: THREE.Object3D) => isWheelNode(o) || o === steeringSrc;
   const lo = quality.tier !== 'high';
   const smallTrim: THREE.BufferGeometry[] = [];
-  const paintMat = remap(paintKey(src));
+  const pk = paintKey(src), paintMat = pk ? remap(pk) : null;
   let paintGeo: THREE.BufferGeometry | undefined;
+  const own: THREE.BufferGeometry[] = [];
   for (const [mat, g0] of mergeByMaterial(src, keep, remap)) {
     // the decimated body has faceted normals that read as dents in reflections: smooth below 35° creases
     const geo = mat === paintMat ? (paintGeo = toCreasedNormals(g0, THREE.MathUtils.degToRad(35))) : g0;
@@ -201,13 +220,16 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
     // Low/Medium: small untextured-looking bits (floormat, hardware, plate, trim slivers) share one dark draw
     if (lo && verts < 1200 && (slotOf(mat.name) === 'keep' || slotOf(mat.name) === 'interior') && mat.name !== '') { smallTrim.push(stripUV(geo)); continue; }
     const mesh = new THREE.Mesh(geo, mat);
-    if (ACTIVE_CAR.hollowCabin && !mat.transparent) mat.side = THREE.DoubleSide;
-    mesh.castShadow = verts > (lo ? 10000 : 3000) && !mat.transparent;
+    if (spec.hollowCabin && !mat.transparent) mat.side = THREE.DoubleSide;
+    const ownColours = slotOf(mat.name) === 'own';
+    if (ownColours) own.push(shapeOnly(geo));
+    mesh.castShadow = (verts > (lo ? 10000 : 3000) || ownColours) && !mat.transparent;
     mesh.receiveShadow = true;
     model.add(mesh);
   }
   if (smallTrim.length) model.add(new THREE.Mesh(mergeGeometries(smallTrim)!, new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.7 })));
-  const logo = buildLivery(paintGeo, ACTIVE_CAR.livery);
+  // the logo goes on the paint; models with their own colours take it on the whole body
+  const logo = buildLivery(paintGeo ?? (own.length ? mergeGeometries(own) ?? undefined : undefined), spec.livery);
   if (logo) model.add(logo);
 
   // steering wheel: keep its node, re-attached to the model so its pose is preserved
@@ -225,29 +247,35 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
     steeringSrc.getWorldQuaternion(node.quaternion);
     model.add(node);
     steering = { node, base: node.quaternion.clone() };
-  } else {
+  } else if (spec.driverView !== 'windscreen') {
     // the model's cabin has no steering wheel or instruments: add a wheel and the live cluster in front of the driver
-    const c = ACTIVE_CAR.camera.cockpitEye;
+    const c = spec.camera.cockpitEye;
     const node = cockpitWheel();
-    node.position.set(c.x, c.y + CAR.rideHeight - 0.25, c.z + 0.44);
+    node.position.set(c.x, c.y + D.rideHeight - 0.25, c.z + 0.44);
     node.rotation.x = THREE.MathUtils.degToRad(-62); // column (local Y) tilted up toward the driver
     model.add(node);
     steering = { node, base: node.quaternion.clone() };
     const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.065), new THREE.MeshBasicMaterial({ map: dash.texture, toneMapped: false }));
-    cluster.position.set(c.x, c.y + CAR.rideHeight - 0.13, c.z + 0.66);
+    cluster.position.set(c.x, c.y + D.rideHeight - 0.13, c.z + 0.66);
     cluster.rotation.set(THREE.MathUtils.degToRad(-12), Math.PI, 0);
     dash.texture.flipY = true; // a three.js plane, not glTF UVs
     model.add(cluster);
   }
 
-  const wheels = WHEEL_ORDER.map((name) => {
-    const w = src.getObjectByName(name)!;
+  const wheels = WHEEL_ORDER.map((name, i) => {
+    const w = wheelNode(src, name);
     const pivot = new THREE.Object3D();
     const spinner = new THREE.Object3D();
     pivot.add(spinner);
+    if (!w) {
+      // a model whose wheels are part of the body: empty pivots where the wheels are (nothing turns)
+      pivot.position.set(i % 2 ? -D.wheelX : D.wheelX, D.wheelCenterY - D.rideHeight, i < 2 ? D.wheelZFront : D.wheelZRear);
+      group.add(pivot);
+      return pivot;
+    }
     w.getWorldPosition(pivot.position);
-    pivot.position.y -= CAR.rideHeight;
-    pivot.position.x = Math.sign(pivot.position.x) * CAR.wheelX; // track from the spec (the model's own sits 16 cm proud)
+    pivot.position.y -= D.rideHeight;
+    pivot.position.x = Math.sign(pivot.position.x) * D.wheelX; // track from the spec (the model's own sits 16 cm proud)
     let clone: THREE.Object3D = w.clone(true);
     if (quality.tier === 'high') {
       clone.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = remap(m.material as THREE.Material); m.castShadow = true; } });
@@ -303,10 +331,11 @@ export interface LoCarParts {
   wheelMaterials: THREE.Material[];
 }
 
-let loCache: LoCarParts | null = null;
-/** Extract merged geometry of the LOD car once; shared by parked cars and instanced traffic. */
-export function loCarParts(gltf: GLTF): LoCarParts {
-  if (loCache) return loCache;
+const loCache = new WeakMap<GLTF, LoCarParts>();
+/** Extract merged geometry of a LOD car once per model; shared by its parked cars (and by instanced traffic). */
+export function loCarParts(gltf: GLTF, dims: CarSpec['dims'] = CAR): LoCarParts {
+  const cached = loCache.get(gltf);
+  if (cached) return cached;
   const src = gltf.scene;
   src.updateWorldMatrix(true, true);
   const byName = new Map<THREE.Material, THREE.Material>();
@@ -315,25 +344,28 @@ export function loCarParts(gltf: GLTF): LoCarParts {
   // merge everything that is not paint / glass / lights into a single dark trim mesh
   const trim: THREE.BufferGeometry[] = [];
   for (const [mat, geo] of merged) {
-    geo.translate(0, -CAR.rideHeight, 0);
+    geo.translate(0, -dims.rideHeight, 0);
     const slot = slotOf(mat.name);
     if (slot === 'keep' || slot === 'mirror' || slot === 'dash' || slot === 'signal' || slot === 'interior') trim.push(geo);
     else body.push({ geometry: geo, slot, material: mat });
   }
   if (trim.length) body.push({ geometry: mergeGeometries(trim.map(stripUV))!, slot: 'keep', material: new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.6 }) });
-  // wheel: tyre from the model + a simple alloy rim disc
-  const w = src.getObjectByName('WheelFrontL')!;
-  const inv = new THREE.Matrix4().makeTranslation(-w.getWorldPosition(new THREE.Vector3()).x, -CAR.wheelCenterY, -w.getWorldPosition(new THREE.Vector3()).z);
+  // wheel: tyre from the model + a simple alloy rim disc (a plain tyre when the model's wheels are part of the body)
+  const w = wheelNode(src, 'FL');
   const tyreGeos: THREE.BufferGeometry[] = [];
-  w.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const g = toFloat32(m.geometry).applyMatrix4(m.matrixWorld).applyMatrix4(inv); tyreGeos.push(stripUV(g.index ? g.toNonIndexed() : g)); } });
+  if (w) {
+    const inv = new THREE.Matrix4().makeTranslation(-w.getWorldPosition(new THREE.Vector3()).x, -dims.wheelCenterY, -w.getWorldPosition(new THREE.Vector3()).z);
+    w.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const g = toFloat32(m.geometry).applyMatrix4(m.matrixWorld).applyMatrix4(inv); tyreGeos.push(stripUV(g.index ? g.toNonIndexed() : g)); } });
+  } else tyreGeos.push(stripUV(new THREE.CylinderGeometry(dims.wheelRadius, dims.wheelRadius, 0.22, 16).rotateZ(Math.PI / 2).toNonIndexed()));
   const tyre = mergeGeometries(tyreGeos)!;
   tyre.computeBoundingBox();
   const tb = tyre.boundingBox!, tw = tb.max.x - tb.min.x;
-  const rim = new THREE.CylinderGeometry(CAR.wheelRadius * 0.62, CAR.wheelRadius * 0.62, tw * 0.92, 14).rotateZ(Math.PI / 2).translate((tb.max.x + tb.min.x) / 2, 0, 0).toNonIndexed();
+  const rim = new THREE.CylinderGeometry(dims.wheelRadius * 0.62, dims.wheelRadius * 0.62, tw * 0.92, 14).rotateZ(Math.PI / 2).translate((tb.max.x + tb.min.x) / 2, 0, 0).toNonIndexed();
   stripUV(rim);
-  loCache = { body, wheel: tyre, wheelMaterials: [] };
-  (loCache as LoCarParts & { rim: THREE.BufferGeometry }).rim = rim;
-  return loCache;
+  const parts: LoCarParts = { body, wheel: tyre, wheelMaterials: [] };
+  (parts as LoCarParts & { rim: THREE.BufferGeometry }).rim = rim;
+  loCache.set(gltf, parts);
+  return parts;
 }
 
 /** Reverse triangle winding of a non-indexed geometry (after a mirroring transform). */
@@ -357,8 +389,9 @@ export const loMaterials = {
 };
 
 /** Parked / idle drivable car using the LOD model as regular meshes. */
-export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation): CarVisual {
-  const parts = loCarParts(gltf) as LoCarParts & { rim: THREE.BufferGeometry };
+export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation, spec: CarSpec = ACTIVE_CAR): CarVisual {
+  const D = spec.dims;
+  const parts = loCarParts(gltf, D) as LoCarParts & { rim: THREE.BufferGeometry };
   const lights = new LightSet();
   const paint = paintMaterial(color, false);
   const group = new THREE.Group();
@@ -370,23 +403,25 @@ export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation): CarVis
     const mat = p.slot === 'paint' ? withPaintMaps(paint, p.material) : p.slot === 'glass' ? loMaterials.glass
       : p.slot === 'brake' ? withLampMap(lights.brake, p.material) : p.slot === 'head' ? withLampMap(lights.head, p.material) : p.material;
     const mesh = new THREE.Mesh(p.geometry, mat);
-    mesh.castShadow = p.slot === 'paint';
+    mesh.castShadow = p.slot === 'paint' || p.slot === 'own';
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  const logo = buildLivery(parts.body.find((p) => p.slot === 'paint')?.geometry, ACTIVE_CAR.livery, -CAR.rideHeight);
+  const ownParts = parts.body.filter((p) => p.slot === 'own').map((p) => shapeOnly(p.geometry));
+  const target = parts.body.find((p) => p.slot === 'paint')?.geometry ?? (ownParts.length ? mergeGeometries(ownParts) ?? undefined : undefined);
+  const logo = buildLivery(target, spec.livery, -D.rideHeight);
   if (logo) group.add(logo);
   // Lo cars are only shown parked (the driven car gets the hero visual), so their wheels are baked into
   // two static meshes (all tyres, all rims) instead of 8 draws; the pivots stay as empty transforms.
-  const corners = [[CAR.wheelX, CAR.wheelZFront], [-CAR.wheelX, CAR.wheelZFront], [CAR.wheelX, CAR.wheelZRear], [-CAR.wheelX, CAR.wheelZRear]];
+  const corners = [[D.wheelX, D.wheelZFront], [-D.wheelX, D.wheelZFront], [D.wheelX, D.wheelZRear], [-D.wheelX, D.wheelZRear]];
   const tyres: THREE.BufferGeometry[] = [], rims: THREE.BufferGeometry[] = [];
   const wheels = corners.map(([x, z]) => {
     const pivot = new THREE.Object3D();
     pivot.add(new THREE.Object3D());
-    pivot.position.set(x, CAR.wheelCenterY - CAR.rideHeight, z);
+    pivot.position.set(x, D.wheelCenterY - D.rideHeight, z);
     group.add(pivot);
     // mirror the left wheels so the tyre's outer face points outward (negative scale flips winding, so swap it back)
-    const m = new THREE.Matrix4().makeTranslation(x, CAR.wheelCenterY - CAR.rideHeight, z);
+    const m = new THREE.Matrix4().makeTranslation(x, D.wheelCenterY - D.rideHeight, z);
     if (x < 0) m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
     for (const [src, out] of [[parts.wheel, tyres], [parts.rim, rims]] as const) {
       const g = src.clone().applyMatrix4(m);

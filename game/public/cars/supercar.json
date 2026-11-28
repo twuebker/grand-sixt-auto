@@ -1,0 +1,44 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "supercar",
+  "name": "Hypercar",
+  "category": "car",
+  "class": "sports",
+  "model": {
+    "hi": "fleet/supercar_red.glb",
+    "lo": "fleet/supercar_red_lo.glb"
+  },
+  "paints": [
+    "#c8102e"
+  ],
+  "specs": {
+    "massKg": 1300,
+    "powerKw": 600,
+    "torqueNm": 770,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 7,
+    "topSpeedKmh": 330,
+    "zeroTo100s": 2.7,
+    "tyreWidthMm": 325,
+    "lengthMm": 4700,
+    "widthMm": 2000,
+    "heightMm": 1100,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 2,
+    "doors": 2,
+    "luggageL": 50,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 25,
+    "pricePerDayEur": 899,
+    "blurb": "A hand-built mid-engine hypercar for the drive of a lifetime. Experienced drivers only."
+  },
+  "tuning": {}
+}

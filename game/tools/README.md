@@ -8,6 +8,7 @@ Test output goes to `test-results/`, which is not committed.
 | Script | What it does |
 |---|---|
 | `check-cars.mjs` | `npm run check:cars`: checks every car file in `public/cars/` against the schema. |
+| `check-models.mjs` | `npm run check:models`: checks every car model against what the driving physics needs: wheel nodes FL, FR, RL, RR at the wheel centres, realistic wheel radius, size matching the car file, +Z forward. Prints wheelbase, track and wheel radius per model. |
 | `perf.mjs` | `npm run perf`: phone budget. Drives a fixed route headless on desktop and on a 375×812 phone viewport with 4× CPU throttling, and fails if Low or Medium exceed 100 draw calls or 300k triangles. |
 | `functest.mjs` | `node tools/functest.mjs <url>`: presses every control (keyboard, mouse, touch) and checks the physics cases, pass or fail. |
 | `load-profile.mjs` | `npm run load-profile` (after a build): time to first frame per quality tier on a simulated 4G connection. |
@@ -29,3 +30,7 @@ when you add or replace an asset. Put downloads in a temporary folder, never in 
 | `build-prop.mjs` | Street props (simplified to a triangle budget) |
 | `build-textures.mjs` | City texture atlases |
 | `build-sky.mjs` | Sky background and sun direction from an HDR image |
+| `build-luxury-car.mjs` | The luxury coupé (`car_luxury/`), scaled to `cars/luxury.json` |
+| `build-fleet.mjs` | The rental fleet (`fleet/*.glb`) from the downloaded Sketchfab packs: one model per car file, scaled to its length, wheels as nodes FL/FR/RL/RR |
+| `build-livery.mjs` | The Sixt logo decals (`livery/sixt_white.webp`, `sixt_black.webp`) from a logo picture |
+| `build-logo-shape.mjs` | The outlines of the 3D Sixt sign on the lot (`livery/sixt_shape.json`) |

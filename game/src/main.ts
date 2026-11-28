@@ -8,7 +8,9 @@ import { activeSite } from './world/site';
 import { InstanceCuller } from './world/instanceCuller';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
-import { ACTIVE_CAR } from './car/carSpec';
+import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar } from './car/carSpec';
+import { fetchCarFile, carSpecFromFile } from './car/carFile';
+import { carExtras } from './product/fleet';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -17,7 +19,7 @@ import { TrafficSignals } from './traffic/signals';
 import { Pedestrians, type Hitter } from './people/pedestrians';
 import { AnimatedPedPool } from './people/animatedPeds';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
-import { Input } from './input/input';
+import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
 import { CarAudio } from './audio/carAudio';
 
@@ -44,7 +46,11 @@ async function main() {
   // physics wasm and assets download in parallel
   setProgress(0.02, `Loading (${quality.tier} quality)…`);
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
-  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer)]);
+  // ?car=<id>: drive the car of public/cars/<id>.json (e.g. picked on the Sixt lot); without it, the built-in sedan
+  const carId = new URLSearchParams(location.search).get('car');
+  const carFile = carId ? await fetchCarFile(carId).catch((e) => { console.warn(e); return null; }) : null;
+  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer, carFile?.model?.lo ?? DEFAULT_CAR.models.lo)]);
+  if (carFile) setActiveCar(carSpecFromFile(carFile, assets.carLo.scene, carExtras(carFile.id)));
   performance.mark('critical-assets-loaded'); // tools/loadprofile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -62,7 +68,7 @@ async function main() {
   contactShadows.attach(scene, ACTIVE_CAR.dims);
 
   // spawn: the site's test-drive car (first) and parked cars, the player on foot next to it
-  const carSpawn = site.cars[0].pos;
+  const carSpawn = site.cars[0]?.pos ?? site.player;
   const playerSpawn = site.player;
 
   // one hero (full detail) visual follows whichever car the player drives; others use the LOD model
@@ -86,7 +92,7 @@ async function main() {
     }
   };
   // the parked test-drive car shows full detail from the start
-  giveHero(vehicles[0]);
+  giveHero(vehicles[0] ?? null);
 
   const player = new Player(scene, world, playerSpawn);
   const signals = site.streetLife ? new TrafficSignals(world) : null;
@@ -94,7 +100,7 @@ async function main() {
     scene.add(signals.mesh);
     culler.register(signals.mesh, quality.cameraFar * 0.5);
   }
-  const traffic = new Traffic(scene, world, carSpawn, assets.carLo, signals);
+  const traffic = new Traffic(scene, world, carSpawn, assets.trafficLo, signals);
   const peds = new Pedestrians(scene);
 
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
@@ -208,10 +214,14 @@ async function main() {
   document.getElementById('loading')?.classList.add('done');
   setTimeout(() => document.getElementById('loading')?.remove(), 450);
 
+  // while a menu of the site is open (the car card on the lot) the player stands still
+  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lookX: 0, lookY: 0 };
+
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     input.update();
-    const s = input.state;
+    const busy = site.busy?.() ?? false;
+    const s = busy ? idle : input.state;
 
     if (s.enter) {
       if (driving) exitVehicle(driving);
@@ -222,7 +232,7 @@ async function main() {
           v.occupied = true;
           giveHero(v);
           setDriving(v);
-        }
+        } else site.nearby?.(player.position(tmp))?.run();
       }
     }
     if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
@@ -274,7 +284,7 @@ async function main() {
     } else {
       player.position(focus);
       target = { kind: 'foot', position: focus.clone(), facingYaw: player.facingYaw, moving: Math.abs(s.moveX) + Math.abs(s.moveY) > 0.1 };
-      hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : null);
+      hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : busy ? null : site.nearby?.(focus)?.label ?? null);
     }
     cam.update(dt, s, target);
     env.follow(focus);

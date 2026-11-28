@@ -5,7 +5,12 @@
   "category": "car",
   "class": "sports",
   "acriss": "XCAR",
+  "model": {
+    "hi": "fleet/sports_orange.glb",
+    "lo": "fleet/sports_orange_lo.glb"
+  },
   "paints": [
+    "#c85a14",
     "#c8102e",
     "#f2c200",
     "#111111"

@@ -66,14 +66,21 @@ for (const tier of tiers) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: v.throttle });
     const foot = await page.evaluate(() => sample(3000));
-    // fixed route: enter the hero car, start on the main street (on the lot: the aisle in front of the display),
-    // accelerate, change lanes
+    // fixed route: enter the hero car, start on the main street, accelerate, change lanes. The Sixt lot
+    // (?scene=lot) has no car to get into: walk along the display row instead.
     const drive = await page.evaluate(async () => {
       const g = window.game;
+      if (location.search.includes('scene=lot')) {
+        g.player.setActive(true, new g.THREE.Vector3(-22, 0.3, -9), Math.PI / 2);
+        kd('KeyW');
+        const s = await sample(6000);
+        ku('KeyW');
+        return s;
+      }
       await press('KeyE');
       await new Promise((r) => setTimeout(r, 300));
       const b = g.driving.body, yaw = Math.PI / 2;
-      const start = location.search.includes('scene=lot') ? { x: -40, z: 6 } : { x: -125, z: -31 };
+      const start = { x: -125, z: -31 };
       b.setTranslation({ x: start.x, y: 1, z: start.z }, true);
       b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
       b.setLinvel({ x: 12, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);

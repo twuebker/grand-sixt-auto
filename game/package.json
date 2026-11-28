@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "perf": "node tools/perf.mjs",
     "load-profile": "node tools/load-profile.mjs",
-    "check:cars": "node tools/check-cars.mjs"
+    "check:cars": "node tools/check-cars.mjs",
+    "check:models": "node tools/check-models.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

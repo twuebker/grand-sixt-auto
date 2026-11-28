@@ -7,7 +7,9 @@ import { InstanceCuller } from './instanceCuller';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
 import { worldUVMaterial } from './materials';
 import { streetLightPole, streetLightHead } from './city';
-import { buildShowroom, SHOWROOM_BAYS, type ShowroomRow } from '../product/showroom';
+import { buildShowroom, SHOWROOM_BAYS, type Showroom, type ShowroomRow } from '../product/showroom';
+import { CarCard, testDrive } from '../product/carCard';
+import { isTouch } from '../core/config';
 
 /**
  * The Sixt lot (`?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
@@ -89,13 +91,25 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   return { culler, addFurniture: () => { /* no street furniture on the lot */ } };
 }
 
+let showroom: Showroom | null = null;
+let card: CarCard | null = null;
+
 export const LOT_SITE: Site = {
   id: 'lot',
   build: buildLot,
-  // the test-drive car waits in the aisle next to the player, heading along the lot (+X)
-  cars: [{ pos: new THREE.Vector3(-3.6, 0, 2.2), yaw: Math.PI / 2 }], // within reach (4.5 m) of the player
+  // no loose car: every car stands in the display row; pick one there and test-drive it in the city
+  cars: [],
   player: new THREE.Vector3(0, 0.1, 4),
   cameraYaw: Math.PI, // looking toward the display row and the sign
   streetLife: false,
-  stream: (scene, world, renderer, camera) => buildShowroom(scene, world, renderer, camera, ROW),
+  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); },
+  nearby: (p) => {
+    const car = showroom?.nearest(p);
+    if (!car) return null;
+    return {
+      label: `${isTouch ? 'Tap E' : 'Press E'} · ${car.file.name}`,
+      run: () => (card ??= new CarCard()).open(car.file, testDrive),
+    };
+  },
+  busy: () => card?.blocking ?? false,
 };

@@ -5,6 +5,10 @@
   "category": "car",
   "class": "luxury",
   "acriss": "LDAR",
+  "model": {
+    "hi": "car_luxury/car_hi.glb",
+    "lo": "car_luxury/car_lo.glb"
+  },
   "paints": [
     "#0b0b0b",
     "#4a4a4a",

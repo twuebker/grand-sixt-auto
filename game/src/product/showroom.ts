@@ -4,40 +4,19 @@ import { RAPIER } from '../core/physics';
 import { quality } from '../core/config';
 import { gltfLoader } from '../core/assets';
 import { toFloat32 } from '../car/merge';
+import { fetchCarFile, type CarFile } from '../car/carFile';
 import { LOGO, liveryEnabled, logoMesh, sideLogoGeometry } from './livery';
+import { LINEUP, liveryOf, type FleetLook } from './fleet';
 import { buildSixtSign } from './sixtSign';
 
 /**
- * The rental fleet on display at the Sixt lot (`?scene=lot`): static cars and vans (built by tools/build-fleet.mjs,
- * see CREDITS.md), each with the Sixt logo on both sides (black letters on light paint, white on dark), and the big
- * Sixt sign behind the row. Everything is batched: one draw per material over all vehicles, one per logo colour.
+ * The rental fleet on display at the Sixt lot (`?scene=lot`): every car of LINEUP (src/product/fleet.ts), from its
+ * car file and 3D model, parked still with the Sixt logo on both sides, and the big Sixt sign behind the row.
+ * Everything is batched: one draw per material over all vehicles, one per logo colour.
  */
-interface Display {
-  id: string;
-  logo: keyof typeof LOGO;
-  /** logo centre on the left side: height above the ground and position along the vehicle (+ = toward the front), m */
-  y: number;
-  z: number;
-  /** logo width, m */
-  width: number;
-}
+export const SHOWROOM_BAYS = LINEUP.length;
 
-// display order, left to right as seen from the front. Trucks and vans: a big logo on the cargo side (like the real
-// Sixt vans); cars: on the doors.
-const DISPLAY: Display[] = [
-  { id: 'box_truck', logo: 'black', y: 1.72, z: -1.25, width: 3.2 },
-  { id: 'panel_van', logo: 'black', y: 1.55, z: -1.0, width: 1.95 },
-  { id: 'pickup_steel', logo: 'black', y: 0.92, z: 0.55, width: 1.1 },
-  { id: 'suv_blue', logo: 'white', y: 0.9, z: 0.2, width: 1.1 },
-  { id: 'concept_black', logo: 'white', y: 0.6, z: 0.35, width: 1.05 },
-  { id: 'supercar_red', logo: 'white', y: 0.55, z: 0.25, width: 0.95 },
-  { id: 'sports_orange', logo: 'white', y: 0.6, z: 0.25, width: 1.0 },
-  { id: 'gt_white', logo: 'black', y: 0.62, z: 0.3, width: 1.0 },
-  { id: 'pickup_green', logo: 'white', y: 0.8, z: 0.4, width: 1.0 },
-];
-export const SHOWROOM_BAYS = DISPLAY.length;
-
-const BASE = import.meta.env.BASE_URL + 'assets/';
+const ASSETS = import.meta.env.BASE_URL + 'assets/';
 
 /** A fanned-out row: vehicle i stands at x = (i − (n − 1) / 2) · spacing, its centre `depth`/2 behind the front edge
  *  (z = front) along its own axis. Vehicles left of the middle turn their noses outward (−X) by `angle`, so their left
@@ -45,14 +24,31 @@ const BASE = import.meta.env.BASE_URL + 'assets/';
  *  logo. The middle one turns like the left half. */
 export interface ShowroomRow { front: number; spacing: number; depth: number; angle: number }
 
+/** One car on display: what it is, and where it stands. */
+export interface DisplayCar {
+  look: FleetLook;
+  file: CarFile;
+  /** footprint centre, heading (rad about Y) and half size (x: width, z: length) */
+  position: THREE.Vector3;
+  yaw: number;
+  half: THREE.Vector3;
+}
+
+export interface Showroom {
+  cars: DisplayCar[];
+  /** the display car whose footprint is within `reach` metres of `p`, nearest first */
+  nearest(p: THREE.Vector3, reach?: number): DisplayCar | null;
+}
+
 /** Loads the fleet and the sign and adds them to the scene (compiled first, so they appear without a hitch). */
 export async function buildShowroom(
   scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer, camera: THREE.Camera,
   row: ShowroomRow,
-): Promise<void> {
+): Promise<Showroom> {
   const loader = gltfLoader();
+  const files = await Promise.all(LINEUP.map((l) => fetchCarFile(l.car)));
   const [gltfs, sign] = await Promise.all([
-    Promise.all(DISPLAY.map((d) => loader.loadAsync(BASE + `fleet/${d.id}.glb`))),
+    Promise.all(LINEUP.map((l, i) => loader.loadAsync(ASSETS + (l.display ?? files[i].model?.hi ?? '')))),
     buildSixtSign(world, { x: 0, z: row.front - row.depth - 10, width: 26 }),
   ]);
   const group = new THREE.Group();
@@ -62,8 +58,9 @@ export async function buildShowroom(
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const buckets = new Map<string, { material: THREE.Material; geos: THREE.BufferGeometry[] }>();
   const logos: Record<keyof typeof LOGO, THREE.BufferGeometry[]> = { white: [], black: [] };
-  DISPLAY.forEach((d, i) => {
-    const x = (i - (DISPLAY.length - 1) / 2) * row.spacing, yaw = x > 0 ? row.angle : -row.angle;
+  const cars: DisplayCar[] = [];
+  LINEUP.forEach((look, i) => {
+    const x = (i - (LINEUP.length - 1) / 2) * row.spacing, yaw = x > 0 ? row.angle : -row.angle;
     const place = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, row.front - Math.cos(row.angle) * row.depth / 2);
     const root = gltfs[i].scene;
     root.updateMatrixWorld(true);
@@ -77,25 +74,26 @@ export async function buildShowroom(
       b.geos.push(g.clone().applyMatrix4(place));
       const p = new THREE.BufferGeometry();
       p.setAttribute('position', g.getAttribute('position')); p.setAttribute('normal', g.getAttribute('normal')); p.setIndex(g.getIndex());
-      body.push(p);
+      body.push(p.index ? p.toNonIndexed() : p);
     });
     const merged = mergeGeometries(body)!;
     merged.computeBoundingBox();
     const bb = merged.boundingBox!, half = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5), c = bb.getCenter(new THREE.Vector3()).applyMatrix4(place);
     world.createCollider(RAPIER.ColliderDesc.cuboid(half.x - 0.05, half.y, half.z - 0.05).setTranslation(c.x, c.y, c.z)
       .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)), fixed);
+    cars.push({ look, file: files[i], position: new THREE.Vector3(c.x, 0, c.z), yaw, half });
     if (liveryEnabled) {
-      // the projector sits just inside the widest point (mirrors) and reaches across the side panel
-      const logo = sideLogoGeometry(merged, [half.x - 0.3, d.y, d.z], d.width, LOGO[d.logo].aspect, 1.0);
-      if (logo) logos[d.logo].push(logo.applyMatrix4(place));
-      else console.warn('showroom: no surface for the logo on', d.id);
+      const l = liveryOf(look, half.x);
+      const logo = sideLogoGeometry(merged, l.center, l.width, l.aspect, l.depth);
+      if (logo) logos[look.logo].push(logo.applyMatrix4(place));
+      else console.warn('showroom: no surface for the logo on', look.car);
     }
   });
 
   const shadows = quality.tier !== 'low';
   for (const { material, geos } of buckets.values()) {
     const mesh = new THREE.Mesh(mergeGeometries(geos)!, material);
-    mesh.castShadow = shadows;
+    mesh.castShadow = shadows && !material.transparent;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -104,4 +102,19 @@ export async function buildShowroom(
   }
   await renderer.compileAsync(group, camera, scene);
   scene.add(group);
+
+  const local = new THREE.Vector3();
+  return {
+    cars,
+    nearest(p, reach = 2.8) {
+      let best: DisplayCar | null = null, bestD = reach;
+      for (const car of cars) {
+        // distance from p to the car's footprint rectangle
+        local.copy(p).sub(car.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -car.yaw);
+        const d = Math.hypot(Math.max(Math.abs(local.x) - car.half.x, 0), Math.max(Math.abs(local.z) - car.half.z, 0));
+        if (d < bestD) { bestD = d; best = car; }
+      }
+      return best;
+    },
+  };
 }

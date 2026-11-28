@@ -5,7 +5,12 @@
   "category": "car",
   "class": "suv",
   "acriss": "IFAR",
+  "model": {
+    "hi": "fleet/suv_blue.glb",
+    "lo": "fleet/suv_blue_lo.glb"
+  },
   "paints": [
+    "#4d6a99",
     "#ffffff",
     "#2f2f2f",
     "#6b7a5a"
@@ -22,7 +27,7 @@
     "tyreWidthMm": 235,
     "lengthMm": 4650,
     "widthMm": 1880,
-    "heightMm": 1680,
+    "heightMm": 1850,
     "aids": {
       "abs": true,
       "traction": true,

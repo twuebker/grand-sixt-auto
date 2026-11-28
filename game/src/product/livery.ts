@@ -82,7 +82,7 @@ const cache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
  */
 export function buildLivery(paint: THREE.BufferGeometry | undefined, spec: LiverySpec | undefined, offsetY = 0): THREE.Mesh | null {
   if (!liveryEnabled || !spec || !paint) return null;
-  if (!cache.has(paint)) cache.set(paint, sideLogoGeometry(paint, [spec.center[0], spec.center[1] + offsetY, spec.center[2]], spec.width, spec.aspect));
+  if (!cache.has(paint)) cache.set(paint, sideLogoGeometry(paint, [spec.center[0], spec.center[1] + offsetY, spec.center[2]], spec.width, spec.aspect, spec.depth));
   const geo = cache.get(paint)!;
   if (!geo) { console.warn('livery: the projection missed the body paint', spec); return null; }
   return logoMesh(geo, spec.texture);

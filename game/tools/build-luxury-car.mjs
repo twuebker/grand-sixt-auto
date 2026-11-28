@@ -1,8 +1,9 @@
 // node tools/build-luxury-car.mjs <luxury_concept_car/scene.gltf>
 // Builds public/assets/car_luxury/car_hi.glb + car_lo.glb from LagzDesign's "Luxury concept car" (CC-BY 4.0, see
 // CREDITS.md; no maker badges). The source is read as data only. Output follows the conventions src/car/carModel.ts
-// expects: +Z forward, +Y up, ground at y = 0, origin at the wheelbase midpoint, real-world metres; wheel nodes
-// WheelFrontL/R, WheelRearL/R (L = +X) with the geometry centred on the node, outer face toward ±X; material names
+// expects: +Z forward, +Y up, ground at y = 0, origin at the wheelbase midpoint, real-world metres (as long as
+// lengthMm in public/cars/luxury.json); wheel nodes FL, FR, RL, RR (L = +X) at the wheel's centre of rotation with the
+// geometry centred on the node, outer face toward ±X; material names
 // 'Paint 1' (body), 'Paint 2' (gloss black accent), 'Glass', 'Headlight', 'Brakelight', 'Tyre', 'Rim', others kept.
 // The source has no textures. Its tyres are very dense (11k triangles each) and get decimated.
 import { Document, NodeIO, PropertyType } from '@gltf-transform/core';
@@ -16,8 +17,7 @@ import { fileURLToPath } from 'url';
 const [src] = process.argv.slice(2);
 if (!src) { console.error('usage: node tools/build-luxury-car.mjs <scene.gltf>'); process.exit(2); }
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/assets/car_luxury');
-/** source units → metres: the body is 14.6 units long, scaled to a 4.9 m luxury coupé */
-const SCALE = 0.335;
+const carFile = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/cars/luxury.json'), 'utf8'));
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const source = await io.read(src);
@@ -86,6 +86,9 @@ const zs = hubs.map((h) => h[2]), midZ = (Math.min(...zs) + Math.max(...zs)) / 2
 // headlights must be at +Z (forward)
 const hb = bounds(parts.find((p) => p.mat === 'Headlight').pos);
 if ((hb.mn[2] + hb.mx[2]) / 2 < midZ) throw new Error('headlights are at -Z: add a 180° turn');
+/** source units → metres: the body (all parts) is scaled to the car file's length */
+const srcBody = bounds([...parts, ...wheelParts].flatMap((p) => p.pos));
+const SCALE = carFile.specs.lengthMm / 1000 / (srcBody.mx[2] - srcBody.mn[2]);
 const xf = (p) => { for (let i = 0; i < p.pos.length; i += 3) { p.pos[i] = (p.pos[i] - midX) * SCALE; p.pos[i + 1] = (p.pos[i + 1] - groundY) * SCALE; p.pos[i + 2] = (p.pos[i + 2] - midZ) * SCALE; } };
 for (const p of [...parts, ...wheelParts]) xf(p);
 const hubM = hubs.map((h) => [(h[0] - midX) * SCALE, (h[1] - groundY) * SCALE, (h[2] - midZ) * SCALE]);
@@ -115,7 +118,7 @@ async function build(file, { tyreRatio, bodyRatio, rims }) {
   const bodyMesh = doc.createMesh('Body');
   for (const p of parts) bodyMesh.addPrimitive(prim(p));
   scene.addChild(doc.createNode('Body').setMesh(bodyMesh));
-  const names = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'];
+  const names = ['FL', 'FR', 'RL', 'RR'];
   wheels.forEach((list, i) => {
     const c = hubM[i];
     const name = names[(c[2] > 0 ? 0 : 2) + (c[0] > 0 ? 0 : 1)];

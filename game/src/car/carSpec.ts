@@ -82,6 +82,10 @@ export interface CarSpec {
   /** the model has no cabin, only a one-sided shell: the hero car draws the shell double-sided, so the cockpit view
    *  sees its dark inside instead of looking through the body at the wheels */
   hollowCabin?: boolean;
+  /** 'cabin' (default): the cockpit camera sits in the driver's seat and the car gets a steering wheel and an
+   *  instrument cluster if its model has none. 'windscreen': a model with opaque windows and no interior; the
+   *  cockpit camera sits just in front of the windscreen and nothing is added to the cabin. */
+  driverView?: 'cabin' | 'windscreen';
 }
 
 /** A logo projected onto the body paint of both front doors. */
@@ -95,6 +99,8 @@ export interface LiverySpec {
   center: [number, number, number];
   /** logo width along the car, m */
   width: number;
+  /** how far the projector reaches across the side, m (default 0.5) */
+  depth?: number;
 }
 
 /** The test-drive car: the Sedan from Comrade1280's "Generic passenger car pack" (CC-BY 4.0, no badges; built by
@@ -160,55 +166,16 @@ export const DEFAULT_CAR: CarSpec = {
   },
 };
 
-/** Luxury coupé: LagzDesign's "Luxury concept car" (CC-BY 4.0, no badges; built by tools/build-luxury-car.mjs) in
- *  Sixt black with the white Sixt logo on both doors. Dimensions measured from the built model. `?car=luxury`. */
-export const LUXURY_CAR: CarSpec = {
-  id: 'luxury',
-  name: 'Luxury coupé',
-  models: { hi: 'car_luxury/car_hi.glb', lo: 'car_luxury/car_lo.glb' },
-  dims: {
-    // body 1.90 m wide, 4.89 m long, 1.30 m tall; wheelbase 3.06 m, track 1.47 m, 0.42 m tyre radius (22-inch class)
-    halfWidth: 0.95, halfLength: 2.45, centerZ: -0.084, height: 1.30,
-    wheelRadius: 0.42, wheelX: 0.735,
-    wheelZFront: 1.529, wheelZRear: -1.529, wheelCenterY: 0.42,
-    rideHeight: 0.72,
-  },
-  tuning: {
-    ...DEFAULT_CAR.tuning,
-    mass: 1900,
-    gears: [3.6, 2.3, 1.6, 1.2, 0.95, 0.75],
-    finalDrive: 3.3,
-    peakTorque: 420,         // 0→100 ≈ 6 s: brisk, still a rental
-    torquePeakRpm: 3800,
-    frontDriveShare: 0.25,   // mostly rear-driven
-    brakeForce: 19500,       // the sedan's deceleration at 1.9 t
-    handbrakeForce: 7000,
-    engineBrake: 1100,
-    rollingResistance: 230,
-    steerLock: 0.52,         // longer wheelbase
-    suspRest: 0.35,          // body origin stays 0.72 m up with the 0.42 m wheels
-  },
-  tyreGrip: { front: 1.8, rear: 1.75, rearDrift: 0.85 },
-  aids: { abs: true, asr: true, esc: true },
-  headlights: { range: 70, coneDeg: 40, colorTempK: 5800 },
-  camera: {
-    chase: { dist: 7.2, height: 2.1, lookUp: 1.0 },
-    farChase: { dist: 11, height: 3.7, lookUp: 1.2 },
-    cockpitEye: new THREE.Vector3(0.37, 1.06 - 0.72, -0.45), // driver's seat (left, +X), eye 1.06 m above the road
-    hoodEye: new THREE.Vector3(0, 0.38, 1.3),
-  },
-  paints: [0x0c0c0e, 0x0c0c0e, 0x0c0c0e], // Sixt black
-  livery: { texture: 'livery/sixt_white.webp', aspect: 983 / 440, center: [0.93, 0.6, 0.35], width: 0.62 },
-  hollowCabin: true,
-};
+/** Dimensions + cockpit eye of the active car. A live object (setActiveCar updates it) for code that reads it often. */
+export const CAR = { ...DEFAULT_CAR.dims, eye: DEFAULT_CAR.camera.cockpitEye };
 
-/** Cars by id. */
-export const CARS: Record<string, CarSpec> = { sedan: DEFAULT_CAR, luxury: LUXURY_CAR };
-
-/** The car of this session: `?car=<id>`, otherwise the default sedan (so with no flag nothing changes). The Sixt lot
- *  (`?scene=lot`) defaults to the luxury coupé, so the test-drive car there carries the Sixt logo like the fleet. */
-const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
-export const ACTIVE_CAR: CarSpec = CARS[params.get('car') ?? (params.get('scene') === 'lot' ? 'luxury' : '')] ?? DEFAULT_CAR;
+/** The car of this session: the built-in sedan, unless main.ts sets the car from `?car=<id>` (src/car/carFile.ts)
+ *  before the game is built. With no flag nothing changes. */
+export let ACTIVE_CAR: CarSpec = DEFAULT_CAR;
+export function setActiveCar(spec: CarSpec): void {
+  ACTIVE_CAR = spec;
+  Object.assign(CAR, spec.dims, { eye: spec.camera.cockpitEye });
+}
 
 /** Engine torque (Nm) at `rpm`: a bell around the peak, floored at `torqueFloor`. */
 export function torqueAt(t: CarSpec['tuning'], rpm: number): number {

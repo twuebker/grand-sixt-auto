@@ -5,8 +5,12 @@
 | Asset | Source | Author | Licence | Changes |
 |---|---|---|---|---|
 | `car/car_hi.glb`, `car/car_lo.glb` | [Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) (Sedan), Sketchfab | Comrade1280 | **CC-BY 4.0** | only the Sedan kept; maker mark on one tail-lamp lens painted out; paint texture turned into a recolourable mask, generated roughness/metal map, cabin faces split into a dark interior material, lamps split front/rear; recentred, wheels as separate nodes; lo decimated; meshopt + WebP (≤ 1k). Built by `tools/build-car.mjs` |
-| `car_luxury/car_hi.glb`, `car_luxury/car_lo.glb` | [Luxury concept car](https://sketchfab.com/3d-models/luxury-concept-car-0fb25698ba834ffa833c1049c50b7c24), Sketchfab | LagzDesign | **CC-BY 4.0** | scaled to metres, recentred, materials renamed, rim and tyre joined per wheel node, tyres decimated, lo without rims; meshopt. No maker badges in the source. Built by `tools/build-luxury-car.mjs`; used with `?car=luxury` |
-| `livery/sixt_white.webp` | Sixt logo (white letters, orange arc), supplied by the team | Sixt SE | trademark of Sixt SE, used for this Sixt hackathon demo | background made transparent, cropped, upscaled. Built by `tools/build-livery.mjs` |
+| `car_luxury/car_hi.glb`, `car_luxury/car_lo.glb` | [Luxury concept car](https://sketchfab.com/3d-models/luxury-concept-car-0fb25698ba834ffa833c1049c50b7c24), Sketchfab | LagzDesign | **CC-BY 4.0** | scaled to the length in `cars/luxury.json`, recentred, materials renamed, rim and tyre joined per wheel node (FL, FR, RL, RR), tyres decimated, lo without rims; meshopt. No maker badges in the source. Built by `tools/build-luxury-car.mjs`. The display copy `fleet/concept_black.glb` is built from the same source by `tools/build-fleet.mjs` |
+| `fleet/box_truck.glb`, `fleet/panel_van.glb` | [Low Poly Vehicle Mini Pack 7](https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74), Sketchfab | Vladek | **CC-BY 4.0** | two vehicles of the pack kept; scaled to their car file, recentred, wheels as separate nodes; meshopt + WebP (≤ 1k). Built by `tools/build-fleet.mjs` |
+| `fleet/gt_white.glb`, `fleet/pickup_steel.glb`, `fleet/suv_blue.glb`, `fleet/sports_orange.glb` | [LowPoly Car Pack (Free)](https://sketchfab.com/3d-models/lowpoly-car-pack-free-f431bdea263d4481b52336a68ebd7671), Sketchfab | ehabjundi5 | **CC-BY 4.0** | the pack split into its four cars; colours baked into vertex colours; scaled to their car files, recentred, wheels as separate nodes; meshopt. Built by `tools/build-fleet.mjs` |
+| `fleet/supercar_red.glb` | [Low Poly Car - De Tomaso P72 2020](https://sketchfab.com/3d-models/low-poly-car-de-tomaso-p72-2020-ab85c302e652492196b600ee1eb7106a), Sketchfab | ROH3D | **CC-BY 4.0** | scaled to its car file, recentred, wheels split out of the body mesh as separate nodes; texture 4k → 1k WebP; meshopt. No maker badge in the texture. Built by `tools/build-fleet.mjs` |
+| `fleet/pickup_green.glb` | [VEHICLE - GMC Syclone](https://sketchfab.com/3d-models/vehicle-gmc-syclone-12813b7007604b69ab12d2fbce0b4eba), Sketchfab | Thcyrax | **CC-BY 4.0** | scaled to its car file, recentred, wheels as separate nodes; meshopt. The texture is a plain colour palette (no badges). Built by `tools/build-fleet.mjs` |
+| `livery/sixt_white.webp`, `livery/sixt_black.webp`, `livery/sixt_shape.json` | Sixt logo (white or black letters, orange arc), supplied by the team | Sixt SE | trademark of Sixt SE, used for this Sixt hackathon demo | background made transparent, cropped, upscaled (`tools/build-livery.mjs`); traced into outlines for the 3D sign (`tools/build-logo-shape.mjs`) |
 | `tex/asphalt_*` | ambientCG Asphalt025C | ambientCG | CC0 | resized, ORM packed, WebP |
 | `tex/sidewalk_*` | ambientCG Concrete034 + slab joints | ambientCG | CC0 | resized, ORM packed, joints added, WebP |
 | `tex/facade_*` | ambientCG Facade006, Facade001, Bricks101, PaintedPlaster017 | ambientCG | CC0 | 2×2 atlas, windows added, WebP |
@@ -20,9 +24,20 @@ This work is based on "Generic passenger car pack" (https://sketchfab.com/3d-mod
 
 This work is based on "Luxury concept car" (https://sketchfab.com/3d-models/luxury-concept-car-0fb25698ba834ffa833c1049c50b7c24) by LagzDesign (https://sketchfab.com/LagzDesign) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+This work is based on "Low Poly Vehicle Mini Pack 7" (https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74) by Vladek (https://sketchfab.com/vladek27) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "LowPoly Car Pack (Free)" (https://sketchfab.com/3d-models/lowpoly-car-pack-free-f431bdea263d4481b52336a68ebd7671) by ehabjundi5 (https://sketchfab.com/ehabjundi5) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "Low Poly Car - De Tomaso P72 2020" (https://sketchfab.com/3d-models/low-poly-car-de-tomaso-p72-2020-ab85c302e652492196b600ee1eb7106a) by ROH3D (https://sketchfab.com/roh3d) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+This work is based on "VEHICLE - GMC Syclone" (https://sketchfab.com/3d-models/vehicle-gmc-syclone-12813b7007604b69ab12d2fbce0b4eba) by Thcyrax (https://sketchfab.com/thcyrax) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 Modified as listed above. No manufacturer logos or badges are shown. (The earlier Khronos CarConcept model is no longer shipped.)
 
-Everything else (buildings, roads, trees, street lights, cones, the on-foot figure) is generated in code.
+The titles in these credit lines are the authors' own and are kept as the licence asks; the game shows only generic
+names and no manufacturer logos or badges.
+
+Everything else (buildings, roads, trees, street lights, cones, the on-foot figure, the Sixt lot and its 3D sign) is generated in code.
 
 ## Libraries
 
