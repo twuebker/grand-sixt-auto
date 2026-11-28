@@ -20,6 +20,8 @@ const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _qs = new THREE.Quaternion();
+/** s from straight to full lock on a key press at low speed */
+const KEY_LOCK_TIME = 0.25;
 const _up = new THREE.Vector3(0, 1, 0);
 const _x = new THREE.Vector3(1, 0, 0);
 
@@ -301,7 +303,9 @@ export class Vehicle {
     this.slideSteer = slide >= this.slideSteer ? slide : Math.max(slide, this.slideSteer - dt / 0.8);
     const centre = this.slideSteer * front.angle * THREE.MathUtils.smoothstep(absV, 3, 6);
     const target = THREE.MathUtils.clamp(-steer * lock + centre, -lockStatic, lockStatic);
-    const hand = THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio;
+    // a key can't turn a wheel "a bit faster": at city speeds the full lock must come quickly (≤ 0.25 s), or a
+    // 90° corner is half over before the car turns. The hand-speed limit only slows it if that is quicker still.
+    const hand = Math.max(THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio, lockStatic / KEY_LOCK_TIME);
     let rate = Math.min(hand, Math.max(lock / st.rampTime, 0.05));
     if (steer === 0 || Math.sign(target) !== Math.sign(this.steerAngle)) rate *= 1.5;
     this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate * dt, rate * dt);
