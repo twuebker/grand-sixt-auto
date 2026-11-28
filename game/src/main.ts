@@ -73,7 +73,7 @@ async function main() {
     trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
   ]);
   // the paint picked on the lot (if not the model's own) also picks the logo's colour (black on light, white on dark)
-  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint() ?? undefined : undefined;
+  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint(ownModel.id) ?? undefined : undefined;
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id, pickedPaint && pickedPaint !== ownModel.paints?.[0] ? pickedPaint : null)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
@@ -106,7 +106,7 @@ async function main() {
   // hero: the car's own colour (default dark blue metallic); parked: silver, deep red
   const colors = ACTIVE_CAR.paints ?? [ACTIVE_CAR.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418];
   // the colour picked on the lot (product/booking.ts): the test-drive car's paint
-  const picked = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint() ?? undefined : undefined;
+  const picked = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint(ownModel.id) ?? undefined : undefined;
   const ownPaint = picked && picked !== ownModel?.paints?.[0] ? picked : null;
   if (ownPaint) colors[0] = parseInt(ownPaint.slice(1), 16);
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
