@@ -5,7 +5,12 @@
   "category": "van",
   "class": "transporter",
   "acriss": "FKMR",
+  "model": {
+    "hi": "fleet/panel_van.glb",
+    "lo": "fleet/panel_van_lo.glb"
+  },
   "paints": [
+    "#f2f2f2",
     "#ffffff",
     "#c0c0c0"
   ],
@@ -20,11 +25,11 @@
     "zeroTo100s": 14.5,
     "tyreWidthMm": 215,
     "lengthMm": 5900,
-    "widthMm": 2050,
-    "heightMm": 2500,
-    "wheelbaseMm": 3665,
-    "trackMm": 1720,
-    "tyreSize": "215/65 R16C",
+    "widthMm": 2200,
+    "heightMm": 2700,
+    "wheelbaseMm": 3739,
+    "trackMm": 1907,
+    "tyreSize": "215/65 R18C",
     "aids": {
       "abs": true,
       "traction": true,

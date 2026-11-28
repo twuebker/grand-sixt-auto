@@ -1,0 +1,48 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "pickup-electric",
+  "name": "Electric pickup",
+  "category": "car",
+  "class": "suv",
+  "model": {
+    "hi": "fleet/pickup_steel.glb",
+    "lo": "fleet/pickup_steel_lo.glb"
+  },
+  "paints": [
+    "#8a8d91"
+  ],
+  "specs": {
+    "massKg": 3100,
+    "powerKw": 450,
+    "torqueNm": 930,
+    "drivetrain": "awd",
+    "gearbox": "automatic",
+    "gears": 1,
+    "topSpeedKmh": 180,
+    "zeroTo100s": 4.1,
+    "tyreWidthMm": 285,
+    "lengthMm": 5680,
+    "widthMm": 2100,
+    "heightMm": 1830,
+    "wheelbaseMm": 3725,
+    "trackMm": 1681,
+    "tyreSize": "285/60 R22",
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 4,
+    "luggageL": 1900,
+    "fuel": "electric",
+    "rangeKm": 500,
+    "licence": "B",
+    "minAge": 25,
+    "pricePerDayEur": 179,
+    "blurb": "Stainless-steel electric pickup: supercar acceleration, a big load bed and 500 km of range."
+  },
+  "tuning": {}
+}

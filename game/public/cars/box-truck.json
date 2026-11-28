@@ -1,0 +1,48 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "box-truck",
+  "name": "Box truck",
+  "category": "truck",
+  "class": "transporter",
+  "model": {
+    "hi": "fleet/box_truck.glb",
+    "lo": "fleet/box_truck_lo.glb"
+  },
+  "paints": [
+    "#f2f2f2"
+  ],
+  "specs": {
+    "massKg": 2450,
+    "powerKw": 120,
+    "torqueNm": 380,
+    "drivetrain": "rwd",
+    "gearbox": "manual",
+    "gears": 6,
+    "topSpeedKmh": 140,
+    "zeroTo100s": 18.5,
+    "tyreWidthMm": 215,
+    "lengthMm": 7000,
+    "widthMm": 2200,
+    "heightMm": 2700,
+    "wheelbaseMm": 4493,
+    "trackMm": 1598,
+    "tyreSize": "215/55 R15C",
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 6,
+    "doors": 4,
+    "luggageL": 20000,
+    "fuel": "diesel",
+    "cargoM3": 20,
+    "payloadKg": 1000,
+    "licence": "B",
+    "pricePerDayEur": 129,
+    "blurb": "Moving house in one trip: a 20 m3 box with a crew cab for six, still drivable with a normal licence."
+  },
+  "tuning": {}
+}

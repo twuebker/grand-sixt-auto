@@ -5,7 +5,12 @@
   "category": "car",
   "class": "premium",
   "acriss": "PDAR",
+  "model": {
+    "hi": "fleet/gt_white.glb",
+    "lo": "fleet/gt_white_lo.glb"
+  },
   "paints": [
+    "#e8e8e8",
     "#101010",
     "#3c4a5c",
     "#d0d0d0"
@@ -23,9 +28,9 @@
     "lengthMm": 4800,
     "widthMm": 1830,
     "heightMm": 1440,
-    "wheelbaseMm": 2850,
-    "trackMm": 1580,
-    "tyreSize": "245/45 R18",
+    "wheelbaseMm": 2821,
+    "trackMm": 1559,
+    "tyreSize": "245/40 R20",
     "aids": {
       "abs": true,
       "traction": true,
