@@ -68,9 +68,12 @@ async function convert(name, file, opts = {}) {
       if (tex && li < 0) console.warn(`${name}: texture ${base} has no layer`);
       // see-through glass (blended in the kit) is drawn opaque here: dark, smooth and reflective, like a window
       const clear = mat.getAlphaMode() === 'BLEND';
-      const f = clear ? [0.06, 0.075, 0.09, 1] : mat.getBaseColorFactor();
+      const f = clear ? [0.06, 0.075, 0.09, 1] : mat.getName() === 'mat_signal_green' && opts.lamps ? [0.05, 0.04, 0.02, 1] : mat.getBaseColorFactor();
       const rough = clear ? 0.08 : mat.getRoughnessFactor(), metal = clear ? 0.7 : base === 'basic_leaves' ? 0 : mat.getMetallicFactor();
-      const isLens = /lens/.test(mat?.getName() ?? '');
+      // the traffic light's green lamp is modelled lit (its own material, not a lens): a lens like the others, dark until
+      // the game lights it (traffic/signals.ts lights every lens itself)
+      const litGreen = opts.lamps && mat.getName() === 'mat_signal_green';
+      const isLens = /lens/.test(mat?.getName() ?? '') || litGreen;
       const n = I ? I.getCount() : P.getCount(), a = [], b = [], c = [];
       for (let k = 0; k < n; k++) {
         const i = I ? I.getScalar(k) : k;
@@ -125,6 +128,39 @@ async function convert(name, file, opts = {}) {
     if (mirror < 0) for (const [arr, k] of [[pos, 3], [nor, 3], [uv, 2], [col, 3], [layer, 1], [rm, 2], [lens, 1], [lamp, 1]]) {
       // a mirror turns the faces inside out: swap two corners of every triangle
       for (let t = 0; t < arr.length / k; t += 3) for (let j = 0; j < k; j++) { const a = (t + 1) * k + j, b = (t + 2) * k + j; [arr[a], arr[b]] = [arr[b], arr[a]]; }
+    }
+    // The kit's lamp boxes face along their arm (toward their own pole), and the lens normals (deep rings, their walls
+    // pointing sideways) don't show it. So each box is turned on its own, about its vertical axis, until it faces +Z:
+    // its front is where its lenses sit off the box's middle. A box: the triangles around its lenses, not the pole
+    // (near the axis x = z = 0) nor the arm above it.
+    for (const head of [0, 1]) {
+      const isHead = (i) => (pos[i * 3] < -1.8 ? 1 : 0) === head;
+      const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity], lc = [0, 0, 0];
+      let nl = 0;
+      for (let i = 0; i < lens.length; i++) if (lens[i] && isHead(i)) { for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], pos[i * 3 + k]); mx[k] = Math.max(mx[k], pos[i * 3 + k]); lc[k] += pos[i * 3 + k]; } nl++; }
+      if (!nl) continue;
+      lc.forEach((_, k) => { lc[k] /= nl; });
+      const tris = [], hc = [0, 0, 0];
+      let nh = 0;
+      for (let t = 0; t < pos.length / 9; t++) {
+        const c = [0, 1, 2].map((k) => (pos[t * 9 + k] + pos[t * 9 + 3 + k] + pos[t * 9 + 6 + k]) / 3);
+        if (c[0] < mn[0] - 0.22 || c[0] > mx[0] + 0.22 || c[2] < mn[2] - 0.22 || c[2] > mx[2] + 0.22 || c[1] < mn[1] - 0.15 || c[1] > mx[1] + 0.1) continue;
+        if (Math.hypot(c[0], c[2]) < 0.13) continue; // the pole
+        tris.push(t);
+        if (!lens[t * 3]) { hc[0] += c[0]; hc[2] += c[2]; nh++; }
+      }
+      if (!nh) continue;
+      hc[0] /= nh; hc[2] /= nh;
+      const yaw = Math.atan2(lc[0] - hc[0], lc[2] - hc[2]), turnBy = -Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+      const c = Math.cos(turnBy), s = Math.sin(turnBy);
+      for (const t of tris) for (let v = 0; v < 3; v++) {
+        const i = (t * 3 + v) * 3;
+        const x = pos[i] - lc[0], z = pos[i + 2] - lc[2];
+        pos[i] = lc[0] + x * c + z * s; pos[i + 2] = lc[2] - x * s + z * c;
+        const nx2 = nor[i], nz2 = nor[i + 2];
+        nor[i] = nx2 * c + nz2 * s; nor[i + 2] = -nx2 * s + nz2 * c;
+      }
+      console.log(`${name}: ${head ? 'arm' : 'pole'} head faced ${(yaw * 180 / Math.PI).toFixed(0)}°, turned ${(turnBy * 180 / Math.PI).toFixed(0)}° (${tris.length} triangles)`);
     }
   }
   if (opts.tree) {
