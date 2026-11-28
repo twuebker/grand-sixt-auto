@@ -13,6 +13,7 @@ import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
 import { startVisit, visitBusy } from './product/visit';
+import { cityKit, kitAlleys, kitCityEnabled, kitPlaced, loadCityKit } from './world/kitCity';
 import { booking } from './product/booking';
 import { lookOf } from './product/fleet';
 import { repaintModel } from './product/paint';
@@ -64,7 +65,9 @@ async function main() {
   // a car with its own model gets its spec from carFile.ts below: the catalog only reads the other flags (?esc, ?tyre)
   const flagSearch = new URLSearchParams(location.search);
   if (ownModel) flagSearch.delete('car');
-  const [world, assets, handling, carVariants] = await Promise.all([
+  const [, world, assets, handling, carVariants] = await Promise.all([
+    // the city's buildings and street furniture from the Downtown City Kit (world/kitCity.ts; ?city=classic: the old city)
+    activeSite().streetLife && kitCityEnabled ? loadCityKit().catch((e) => { console.warn('city kit failed to load; the classic city instead', e); return null; }) : null,
     createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(`?${flagSearch}`),
     // traffic cars in their own sizes and shapes (the city, and the scenic sites with traffic of their own)
     trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
@@ -130,7 +133,7 @@ async function main() {
   giveHero(vehicles[0] ?? null);
 
   const player = new Player(scene, world, playerSpawn);
-  const signals = site.streetLife ? new TrafficSignals(world) : null;
+  const signals = site.streetLife ? new TrafficSignals(world, cityKit()?.signal) : null;
   if (signals) {
     scene.add(signals.mesh);
     culler.register(signals.mesh, quality.cameraFar * 0.5);
@@ -159,7 +162,7 @@ async function main() {
     hero = h;
     giveHero(heroHolder);
   }).catch((e) => console.warn('hero car model failed to load; keeping the LOD model', e)));
-  if (site.streetLife) streamed.push(loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
+  if (site.streetLife && !cityKit()) streamed.push(loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
     .catch((e) => console.warn('street furniture failed to load', e)));
   const siteStream = site.stream?.(scene, world, renderer, cam.camera).catch((e) => console.warn(`${site.id}: streamed content failed to load`, e));
   if (siteStream) streamed.push(siteStream);
@@ -416,7 +419,7 @@ async function main() {
   Object.assign(window, {
     game: {
       scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage, crash,
-      site: site.id, ambient,
+      site: site.id, ambient, kitPlaced, kitAlleys,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
