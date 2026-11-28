@@ -69,8 +69,13 @@ export interface DamageHooks {
 
 /** a crash this fast (km/h) gets the close-up */
 const CLOSE_UP_KMH = 10;
-/** a motorbike crashing this fast (km/h) goes down and throws its rider off */
-const FALL_KMH = 25;
+/**
+ * A motorbike is forgiving, so riding it is fun rather than one touch and out (km/h): below `knock` a bump is only a
+ * knock (sound, a little shake, no damage); damage per side builds up at `zoneRate` × a car's; it goes down and
+ * throws the rider off only from `fallFront` head-on, or `fallSide` from the side or behind (a scrape doesn't);
+ * the close-up and offer come from `closeUp`; a single hit is a total loss only from `total`.
+ */
+const BIKE = { knock: 15, zoneRate: 0.45, fallFront: 45, fallSide: 60, closeUp: 30, total: 95 };
 
 /** below this, a change of velocity in one frame is driving, not a crash (m/s, plus what 15 m/s² adds in the frame) */
 const MIN_HIT = 2;
@@ -207,6 +212,13 @@ export class DamageSystem {
     const D = car.spec.dims, b = car.body;
     const vis = car.visual;
     const bike = car instanceof Bike ? car : null;
+    const kmh = speed * 3.6;
+    if (bike && kmh < BIKE.knock) { // a motorbike's bump: just a knock
+      const k = Math.min(0.35, speed / 12);
+      this.hooks.sound(k);
+      this.shake = Math.min(1, this.shake + k * 0.5);
+      return;
+    }
     const size = bike ? 0.6 : 1; // a motorbike's panels are small and thin
     const broken = dent(vis, {
       center: _c, dir: _j,
@@ -219,19 +231,18 @@ export class DamageSystem {
     // which side took it
     const nx = _c.x / D.halfWidth, nz = (_c.z - D.centerZ) / D.halfLength;
     const zone: Zone = Math.abs(nz) >= Math.abs(nx) ? (nz > 0 ? 'front' : 'rear') : nx > 0 ? 'left' : 'right';
-    this.zones[zone] = Math.min(1, this.zones[zone] + speed / 22);
+    this.zones[zone] = Math.min(1, this.zones[zone] + (speed / 22) * (bike ? BIKE.zoneRate : 1));
     // a motorbike: bent fork, bar and frame; hard enough, it goes down (away from the hit) and the rider comes off
     if (bike) {
       bendBike(vis, bike.spec.bike!, D.rideHeight, zone, speed, -_j.x);
-      if (speed * 3.6 >= FALL_KMH && !bike.down) {
+      if (kmh >= (zone === 'front' ? BIKE.fallFront : BIKE.fallSide) && !bike.down) {
         bike.fall(zone === 'left' ? -1 : zone === 'right' ? 1 : Math.random() < 0.5 ? -1 : 1);
         this.hooks.eject?.(bike, this.prevVel.clone());
       }
     }
 
-    const kmh = speed * 3.6;
-    if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
-    if (kmh >= CLOSE_UP_KMH && !this.focus.active && !this.total.active) { // a total loss has its own moment
+    if (isTotalLoss(kmh, this.zones, bike ? BIKE.total : undefined)) this.total.start(car); // the engine dies (totalLoss.ts)
+    if (kmh >= (bike ? BIKE.closeUp : CLOSE_UP_KMH) && !this.focus.active && !this.total.active) { // a total loss has its own moment
       const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
       const offer = this.hooks.offer;
       this.focus.start(car, _c.clone(), _j.clone(), offer ? () => offer(info) : null);
