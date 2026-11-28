@@ -5,7 +5,7 @@ import { quality } from '../core/config';
 import { gltfLoader } from '../core/assets';
 import { toFloat32 } from '../car/merge';
 import { fetchCarFile, type CarFile } from '../car/carFile';
-import { LOGO, liveryEnabled, logoMesh, sideLogoGeometry } from './livery';
+import { LOGO, frontLogoGeometry, liveryEnabled, logoMesh, sideLogoGeometry } from './livery';
 import { LINEUP, liveryOf, logoFor, type FleetLook } from './fleet';
 import { buildSixtSign } from './sixtSign';
 import { repaintTexture, repaintVertices } from './paint';
@@ -99,7 +99,7 @@ export async function buildShowroom(
     cars.push({ look, file: files[i], position: new THREE.Vector3(c.x, 0, c.z), yaw: pl.yaw, half, order: pl.order });
     if (liveryEnabled) {
       const l = liveryOf(look, half.x);
-      const logo = sideLogoGeometry(merged, l.center, l.width, l.aspect, l.depth);
+      const logo = look.front ? frontLogoGeometry(merged, [0, look.y, look.z], l.width, l.aspect, l.depth) : sideLogoGeometry(merged, l.center, l.width, l.aspect, l.depth);
       if (logo) { logo.applyMatrix4(place); for (const k of ['white', 'black'] as const) { logos[k].geos.push(logo.clone()); logos[k].owners.push(i); } }
       else console.warn('showroom: no surface for the logo on', look.car);
     }

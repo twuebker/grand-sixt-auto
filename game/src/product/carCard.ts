@@ -116,7 +116,7 @@ export class CarCard {
     const rows: [string, string][] = [
       ['Engine', `${FUEL[p.fuel]} · ${s.torqueNm} Nm`],
       ['Drive', `${DRIVE[s.drivetrain]} · ${ev ? 'single speed' : `${s.gears}-speed ${s.gearbox}`}`],
-      ['Seats', `${p.seats} seats · ${p.doors} doors`],
+      ['Seats', p.doors ? `${p.seats} seats · ${p.doors} doors` : `${p.seats} seats`],
       p.cargoM3 !== undefined ? ['Cargo', `${p.cargoM3} m³${p.payloadKg ? ` · ${(p.payloadKg / 1000).toFixed(1)} t payload` : ''}`] : ['Luggage', `${p.luggageL} L`],
       ev && p.rangeKm ? ['Range', `${p.rangeKm} km`] : ['Weight', `${(s.massKg / 1000).toFixed(2)} t`],
       ['Licence', `${p.licence}${p.minAge ? ` · from ${p.minAge}` : ''}`],
@@ -145,7 +145,7 @@ export class CarCard {
         </div>
         <div class="cc-foot">
           <div class="cc-price"><b>€${p.pricePerDayEur}</b><span>per day · demo price</span></div>
-          <button class="cc-go">${esc(nav.driveLabel ?? 'Test drive in the city')} →</button>
+          ${riding(file) ? '<button class="cc-go" disabled title="Riding physics for the motorbike is on its way">Test ride coming soon</button>' : `<button class="cc-go">${esc(nav.driveLabel ?? 'Test drive in the city')} →</button>`}
         </div>
         <div class="cc-keys">← →: other cars · Enter: test drive · Esc / E: close</div>
       </div>`;
@@ -170,12 +170,15 @@ export class CarCard {
   }
 
   private drive(): void {
-    if (!this.file || !this.onDrive) return;
+    if (!this.file || !this.onDrive || riding(this.file)) return;
     const btn = this.wrap.querySelector<HTMLButtonElement>('.cc-go');
     if (btn) { btn.disabled = true; btn.textContent = 'Getting your car ready…'; }
     this.onDrive(this.file);
   }
 }
+
+/** A motorbike without a drivable model yet (its car file has no `model`): on the lot to look at, no test ride. */
+const riding = (file: CarFile) => file.category === 'motorbike' && !file.model;
 
 /** Leave for the city with this car: the same page with ?car=<id> (other flags such as ?quality are kept). */
 export function testDrive(file: CarFile): void {
