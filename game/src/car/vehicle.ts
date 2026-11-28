@@ -51,6 +51,8 @@ export class Vehicle {
   readonly group = new THREE.Group();
   visual: CarVisual;
   private steerAngle = 0;
+  /** 0–1: how far the steering lock is measured from the front axle's travel (a slide) instead of the body, see steerNew. */
+  private slideSteer = 0;
   private upsideDownTime = 0;
   private gearIdx = 0;          // index into gears, -1 = reverse
   private shiftTimer = 0;
@@ -147,7 +149,7 @@ export class Vehicle {
     const tel = this.telemetry;
 
     // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
-    if (this.tyres) this.steerNew(dt, inp.steer, absV);
+    if (this.tyres) this.steerNew(dt, inp.steer, absV, inp.handbrake);
     else {
       const lock = this.spec.tuning.steerLock / (1 + absV * this.spec.tuning.steerSpeedFalloff);
       const target = -inp.steer * lock;
@@ -275,19 +277,44 @@ export class Vehicle {
    *    `rampTime` (press → full angle) at speed, so a tap gives a small, smooth correction.
    *  - Release: the wheel self-centres 1.5× faster (the tyres' aligning torque).
    */
-  private steerNew(dt: number, steer: number, absV: number): void {
+  private steerNew(dt: number, steer: number, absV: number, handbrake: boolean): void {
     const st = this.spec.handling.steering;
     const L = this.spec.dims.wheelZFront - this.spec.dims.wheelZRear;
     const lockStatic = THREE.MathUtils.degToRad(st.lockDeg);
     const alphaPeak = THREE.MathUtils.degToRad(this.spec.handling.tyres.front.peakSlipDeg);
     const v2 = Math.max(absV * absV, 1);
+    // the speed cap keeps the front tyres near their peak slip angle: lock past that only scrubs speed
     const lock = Math.min(lockStatic, (L * st.limitG * 9.81) / v2 + alphaPeak);
-    const target = -steer * lock;
+    // that slip angle is measured from where the front axle travels. Gripping, that is the body's heading;
+    // in a slide (handbrake held or just released, or the rear axle beyond 10°) the axle travels sideways
+    // and the driver can steer into the corner or counter-steer by the same slip angle from there
+    const front = this.frontTravel(), rearSlip = Math.abs(front.rear);
+    const slide = handbrake ? 1 : THREE.MathUtils.smoothstep(rearSlip, 0.17, 0.35);
+    this.slideSteer = slide >= this.slideSteer ? slide : Math.max(slide, this.slideSteer - dt / 0.8);
+    const centre = this.slideSteer * front.angle * THREE.MathUtils.smoothstep(absV, 3, 6);
+    const target = THREE.MathUtils.clamp(-steer * lock + centre, -lockStatic, lockStatic);
     const hand = THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio;
     let rate = Math.min(hand, Math.max(lock / st.rampTime, 0.05));
     if (steer === 0 || Math.sign(target) !== Math.sign(this.steerAngle)) rate *= 1.5;
     this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate * dt, rate * dt);
   }
+
+  /** Direction of travel of the front and rear axle centres relative to the body (rad, + = left, car frame +X left). */
+  private frontTravel(): { angle: number; rear: number } {
+    const r = this.body.rotation();
+    _qs.set(r.x, r.y, r.z, r.w).invert();
+    const lv = this.body.linvel(), av = this.body.angvel();
+    const vb = _w.set(lv.x, lv.y, lv.z).applyQuaternion(_qs);
+    const yawRate = _v.set(av.x, av.y, av.z).applyQuaternion(_qs).y;
+    const d = this.spec.dims, com = this.body.localCom();
+    const vz = Math.max(Math.abs(vb.z), 1);
+    // ω × r for a yaw rate about +Y: a point at +Z gains +X velocity
+    return {
+      angle: Math.atan2(vb.x + yawRate * (d.wheelZFront - com.z), vz),
+      rear: Math.atan2(vb.x + yawRate * (d.wheelZRear - com.z), vz),
+    };
+  }
+
 
   /** Copy physics state to the visual. */
   sync(dt: number): void {

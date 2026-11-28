@@ -14,7 +14,7 @@
 //  turn      turning circle kerb to kerb: full lock at ~7 km/h, outside front tyre's outer edge
 //  step      step steer at 50 km/h (full key press): press → 63 % of the steady yaw rate
 //  roll      body roll per g in a steady 0.4 g turn at 60 km/h
-//  hbturn    handbrake turn at 50 km/h: full lock + Space for 0 / 0.4 / 0.6 / 0.8 s (held lock, and a driver who catches it)
+//  hbturn    handbrake turn at 50 km/h: 0.3 s turn-in, then Space for 0 / 0.4 / 0.6 / 0.8 s (held lock, and a driver who catches it)
 //  exit      R = 30 m at 50 km/h, then full throttle with the steering held for 1.2 s, then a
 //            driver catches the slide with counter-steer (steer toward the slide). max body slip
 import { chromium } from 'playwright';
@@ -297,30 +297,33 @@ if (tests.includes('roll')) results.roll = await page.evaluate(() => {
 // road wheels along the velocity (counter-steer) plus a heading term toward 90°, 40 % throttle.
 // yawAt2s: turned after 2 s with the lock simply held (no catch); the catch run reports the corner it needed.
 for (const hb of [0, 0.4, 0.6, 0.8]) if (tests.includes('hbturn')) results[`hbturn_${hb}`] = await page.evaluate(async (hb) => {
+  // like a driver: 0.5 s straight at 50 km/h (the car lands after placing), 0.3 s turn-in at full left,
+  // Space for hb s, then 'hold' (keep full left, no throttle) or 'catch' (release, countersteer on the slip,
+  // steer toward 90°, part throttle). The clock and the turned angle start at the turn-in.
   const H = window.H; const out = {};
+  const PRE = 0.5, TURNIN = 0.3;
   for (const mode of ['hold', 'catch']) {
     out[mode] = await new Promise((res) => {
-      let yaw0 = null, x0 = 0, z0 = 0, maxB = 0, at90 = null, caught = false;
-      const ctrl = (dt, s, t) => {
+      let yaw0 = null, x0 = 0, z0 = 0, maxB = 0, at90 = null, minKmh = Infinity;
+      const ctrl = (dt, s, tAll) => {
+        if (tAll < PRE) return { throttle: 0.3 };
+        const t = tAll - PRE;
         if (yaw0 === null) { yaw0 = s.yaw; x0 = s.x; z0 = s.z; }
         const turned = H.wrapAng(s.yaw - yaw0) * 180 / Math.PI; // + = left (as in the junction test)
         maxB = Math.max(maxB, Math.abs(s.beta));
-        // displacement in the start frame: along (forward) and across (left)
         const fx = Math.sin(yaw0), fz = Math.cos(yaw0), along = (s.x - x0) * fx + (s.z - z0) * fz, across = (s.x - x0) * fz - (s.z - z0) * fx;
         if (at90 === null && turned >= 90) at90 = { t: +t.toFixed(2), alongM: +along.toFixed(1), acrossM: +Math.abs(across).toFixed(1), kmh: Math.round(s.v * 3.6) };
-        const end = mode === 'hold' ? 2 : 3.5;
-        if (t >= end || Math.abs(s.beta) > 1.3) {
-          // exit direction: the velocity heading in the start frame (90 = turned the corner, left)
+        const end = mode === 'hold' ? 2.5 : 4;
+        if (t >= end || Math.abs(s.beta) > 1.3 || turned > 170) {
           const vdir = turned + s.beta * 180 / Math.PI; // β > 0: velocity left of the heading
           ctrl.result = { turnedDeg: Math.round(turned), velocityDirDeg: Math.round(vdir), betaDeg: +(s.beta * 57.3).toFixed(1), maxBetaDeg: +(maxB * 57.3).toFixed(1), kmh: Math.round(s.v * 3.6), at90, spun: Math.abs(s.beta) > 1.3 || turned > 160 };
           return 'done';
         }
-        if (t < hb) return { steer: -1, handbrake: true };
-        if (mode === 'hold' || (!caught && turned < 75)) return { steer: -1, throttle: mode === 'hold' ? 0 : 0.2 };
-        caught = true;
-        const lock = H.lock(Math.abs(s.v));
-        const delta = 1.0 * s.beta + 0.8 * (90 - turned) * Math.PI / 180; // + = left
-        return { steer: -Math.max(-1, Math.min(1, delta / lock)), throttle: 0.4 };
+        if (t < TURNIN + hb) return { steer: -1, handbrake: t >= TURNIN };
+        if (mode === 'hold') return { steer: -1 };
+        // catch: road-wheel angle wanted relative to the body (+ = left): follow the slip, and steer to 90°
+        const delta = 1.0 * s.beta + 0.8 * (90 - turned) * Math.PI / 180;
+        return { steer: -Math.max(-1, Math.min(1, delta / 0.3)), throttle: 0.4 };
       };
       H.run(300, -300, 0, 50 / 3.6, ctrl, 40).then(res);
     });

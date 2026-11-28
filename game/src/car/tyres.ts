@@ -70,6 +70,8 @@ export class TyreModel {
   private readonly fz0: number;
   private readonly B: [number, number];
   private fyFront = 0; // last step's front axle lateral force (for compliance steer)
+  /** seconds left in which ESC holds back: the handbrake is held, or was released less than 0.3 s ago */
+  private hbWindow = 0;
 
   constructor(private readonly spec: CarSpec, escMode?: EscMode) {
     this.escMode = escMode ?? spec.handling.escMode;
@@ -133,7 +135,10 @@ export class TyreModel {
     let torqueCut = 0;
     const escBrake = [0, 0, 0, 0];
     const absV = Math.abs(vFwd);
-    if (this.escMode !== 'off' && absV > 5) {
+    // a pulled handbrake is the driver asking for the slide: ESC waits until 0.3 s after release, then
+    // steps in again if the car is still sideways (as many cars let the lever override ESC)
+    this.hbWindow = inp.handbrake > 0 ? 0.3 : Math.max(0, this.hbWindow - dt);
+    if (this.escMode !== 'off' && absV > 5 && this.hbWindow <= 0) {
       const sport = this.escMode === 'sport';
       const vch = h.escCharSpeed;
       let rRef = (vFwd * inp.steer) / (this.L * (1 + (vFwd * vFwd) / (vch * vch)));
