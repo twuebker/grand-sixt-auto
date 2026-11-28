@@ -47,11 +47,14 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | `?scene=city` | The city without a picked car: on foot next to the test sedan (the old start). For development and the checks in `game/tools/`. |
 | `?advisor=mock` | Uses the simulated advisor even when the AI is available. |
 | `?env=mountain` | A mountain pass: a 2.5 km loop that climbs a serpentine of hairpins, crosses the ridge and sweeps back down, with now and then a car coming the other way. Snowy by default (packed-snow grip); add `&weather=clear` for a dry summer day. The advisor sends Alps trips here (snowy when the forecast has snow). |
-| `?env=coast` | A summer coast road: a seaside town with junctions and side streets, a road up to a viewpoint, a branch to the lighthouse, beach, palms and boats, with traffic on the roads and people on the promenade. The advisor sends seaside and lake trips here; Munich and moving house test-drive in the city. |
+| `?env=highway` | A motorway on a summer day: a 6 km loop through farmland, two lanes each way, a 10 m viaduct over a river and a local road, an interchange with four ramps, overhead signs, wind turbines. The open road: a handful of cars, room to go fast. The test drive starts on the local road before the ramp. The advisor sends seaside and lake trips here (old `?env=coast` links too). |
+| `?env=highway&traffic=jam` | The same highway in rush hour: the westbound side stands in a jam before roadworks just past the ramp (stop and go at walking pace); the other side flows. |
 | `?city=classic` | The city with its old box buildings, lamps and trees instead of the Downtown City Kit's buildings and street furniture. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
 | `?livery=none` | Hides the Sixt logos on the cars. |
 | `?damage=1` | Crash damage: the car you drive dents where it hits something, lamps in the dent break, sparks and shards fly, and a panel shows the damage per side. After a crash from 10 km/h the camera shows the dent and SIXT offers protection (Basic, Smart, All Inclusive; demo prices). Looks only: the car drives the same. Test drives started from the Sixt lot have it on. |
+
+The menu (**Tab**, or its button) has: pick another car, **Test-drive route** (city, highway open road, highway rush hour, mountain pass, snowy mountain pass: the same car on another route), the SIXT advisor, checkout.
 
 New features are always off by default and switched on by their own flag.
 

@@ -7,7 +7,7 @@ import { isTyping } from '../input/input';
  */
 export function backToLot(pick?: string): void {
   const q = new URLSearchParams(location.search);
-  for (const k of ['car', 'scene', 'env', 'weather', 'damage', 'pick']) q.delete(k);
+  for (const k of ['car', 'scene', 'env', 'weather', 'traffic', 'damage', 'pick']) q.delete(k);
   if (pick) q.set('pick', pick);
   const rest = q.toString();
   location.assign(`${location.pathname}${rest ? `?${rest}` : ''}`);
