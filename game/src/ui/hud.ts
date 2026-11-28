@@ -30,7 +30,7 @@ export class Hud {
   setMode(driving: boolean, camName: string): void {
     this.speed.style.display = driving ? 'block' : 'none';
     const keys = driving
-      ? '<kbd>W</kbd><kbd>S</kbd> gas / brake·reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br><kbd>E</kbd> exit · <kbd>C</kbd> camera (' + camName + ') · <kbd>R</kbd> reset · <kbd>M</kbd> mute · mouse drag: look'
+      ? '<kbd>W</kbd><kbd>S</kbd> gas / brake·reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br><kbd>E</kbd> exit · <kbd>C</kbd> camera (' + camName + ') · <kbd>R</kbd> reset · <kbd>L</kbd> lights · <kbd>M</kbd> mute · mouse drag: look'
       : '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump<br><kbd>E</kbd> enter car · click: mouse look';
     this.help.innerHTML = `<b>${driving ? 'Driving' : 'On foot'}</b><div class="keys">${keys}</div>`;
   }
