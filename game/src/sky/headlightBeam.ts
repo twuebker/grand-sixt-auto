@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { glowMaterial } from './glow';
 
-/** A cone of light, the car at the bottom edge (v = 0), fading out ahead. */
+/**
+ * A cone of light, the car at the bottom edge (v = 0), fading out ahead. No hard edge anywhere: across the beam the
+ * light falls off like a bell (no rim), along it it builds up over the first metres and dies away slowly, and the
+ * texture is linear (not sRGB), so the faint tails stay faint rather than cut off.
+ */
 function beamTexture(): THREE.CanvasTexture {
   const w = 64, h = 128, cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
@@ -9,17 +13,17 @@ function beamTexture(): THREE.CanvasTexture {
   const img = g.createImageData(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = 1 - y / (h - 1), u = Math.abs(x / (w - 1) * 2 - 1);
-    const half = 0.22 + 0.78 * v;
-    const side = 1 - THREE.MathUtils.smoothstep(u, half * 0.4, half);
-    const a = side * Math.pow(1 - v, 0.9) * THREE.MathUtils.smoothstep(v, 0, 0.15);
+    const half = 0.12 + 0.6 * v; // the beam widens ahead; the bell is about this wide (of the half-width)
+    const side = Math.exp(-((u / half) ** 2) * 1.6);
+    const along = THREE.MathUtils.smoothstep(v, 0, 0.22) * Math.pow(1 - v, 3); // long tail: in perspective the far end is squeezed
+    const rim = THREE.MathUtils.smoothstep(1 - u, 0, 0.2); // exactly 0 at the quad's sides
+    const a = 2 * side * along * rim;
     const i = (y * w + x) * 4;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(a * 255);
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(Math.min(a, 1) * 255);
     img.data[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return new THREE.CanvasTexture(cv);
 }
 
 /**
@@ -42,11 +46,11 @@ export class HeadlightBeam {
   update(night: number, car: { position: THREE.Vector3; forward: THREE.Vector3; groundY: number } | null): void {
     this.mesh.visible = !!car && night > 0.3;
     if (!car || !this.mesh.visible) return;
-    const f = car.forward, len = 26, flat = Math.hypot(f.x, f.z) || 1;
-    const yaw = Math.atan2(f.x, f.z), pitch = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1)), ahead = len / 2 + 1.2;
+    const f = car.forward, len = 40, flat = Math.hypot(f.x, f.z) || 1;
+    const yaw = Math.atan2(f.x, f.z), pitch = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1)), ahead = len / 2 + 0.6;
     this.mesh.position.set(car.position.x + (f.x / flat) * ahead * Math.cos(pitch), car.groundY + 0.06 + Math.sin(pitch) * ahead, car.position.z + (f.z / flat) * ahead * Math.cos(pitch));
     this.mesh.rotation.set(pitch, yaw + Math.PI, 0, 'YXZ');
-    this.mesh.scale.set(11, 1, len);
-    (this.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.86, 0.62).multiplyScalar(0.7 * night);
+    this.mesh.scale.set(14, 1, len);
+    (this.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.86, 0.62).multiplyScalar(0.42 * night);
   }
 }
