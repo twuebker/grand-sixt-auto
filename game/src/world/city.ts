@@ -256,13 +256,13 @@ function firstMesh(root: THREE.Object3D): THREE.Mesh | null {
   return found;
 }
 
-function streetLightPole(): THREE.BufferGeometry {
+export function streetLightPole(): THREE.BufferGeometry {
   const base = new THREE.CylinderGeometry(0.16, 0.2, 0.6, 10).translate(0, 0.3, 0);
   const pole = new THREE.CylinderGeometry(0.075, 0.12, 7, 10).translate(0, 3.5, 0);
   return mergeGeometries([base, pole])!;
 }
 
-function streetLightHead(): THREE.BufferGeometry {
+export function streetLightHead(): THREE.BufferGeometry {
   // gently curved arm out over the road (+Z local) and a flat luminaire
   const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 6.8, 0), new THREE.Vector3(0, 7.25, 0.6), new THREE.Vector3(0, 7.15, 1.6));
   const arm = new THREE.TubeGeometry(curve, 8, 0.05, 6);
@@ -271,7 +271,7 @@ function streetLightHead(): THREE.BufferGeometry {
   return g!;
 }
 
-function treeTrunk(): THREE.BufferGeometry {
+export function treeTrunk(): THREE.BufferGeometry {
   const t = new THREE.CylinderGeometry(0.1, 0.17, 2.6, 7).translate(0, 1.3, 0);
   const b1 = new THREE.CylinderGeometry(0.04, 0.07, 1.2, 5).rotateZ(0.7).translate(0.35, 2.4, 0);
   const b2 = new THREE.CylinderGeometry(0.04, 0.07, 1.1, 5).rotateX(-0.7).translate(0, 2.5, 0.3);
@@ -279,7 +279,7 @@ function treeTrunk(): THREE.BufferGeometry {
 }
 
 /** Clustered, noise-displaced foliage blobs with baked light/dark vertex colours (no textures). */
-function treeCrown(detail: number): THREE.BufferGeometry {
+export function treeCrown(detail: number): THREE.BufferGeometry {
   const rnd = mulberry32(5);
   const parts: THREE.BufferGeometry[] = [];
   const blobs: [number, number, number, number][] = [[0, 0.4, 0, 1.55], [0.75, 0, 0.3, 1.1], [-0.6, 0.1, -0.4, 1.15], [0.1, 1.2, -0.1, 1.05], [-0.2, -0.2, 0.75, 1.0]];
