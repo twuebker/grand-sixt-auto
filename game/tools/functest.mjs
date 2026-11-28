@@ -54,6 +54,34 @@ const HELPERS = () => {
   };
 };
 
+// 90° junction with digital keys (handling guard): 35 km/h on open ground, lift, hold A/D until 85°
+// turned, release, then W (full throttle) for 2 s. Pass: body slip < 20° (no spin), path radius < 18 m
+// (no plough) and ≥ 70° turned. Runs for the default car and ?car=premium.
+const JUNCTION = async (key) => {
+  await ensureDriving();
+  const T = game.THREE, d = game.driving;
+  for (let i = 0; i < 30; i++) { place(300, -400, 0, 35 / 3.6); await frames(1); }
+  const y0 = yaw(), sgn = key === 'KeyA' ? 1 : -1; // A = left = +yaw
+  let maxBeta = 0, rSum = 0, rN = 0, turned = 0;
+  const sample = () => {
+    const r = d.body.rotation(), q = new T.Quaternion(r.x, r.y, r.z, r.w).invert(), lv = d.body.linvel();
+    const vb = new T.Vector3(lv.x, lv.y, lv.z).applyQuaternion(q);
+    maxBeta = Math.max(maxBeta, Math.abs(Math.atan2(vb.x, Math.max(Math.abs(vb.z), 1))));
+    turned = sgn * Math.atan2(Math.sin(yaw() - y0), Math.cos(yaw() - y0));
+    return vb.z;
+  };
+  kd(key); const tEnd = performance.now() + 6000;
+  while (turned < 85 * Math.PI / 180 && performance.now() < tEnd) {
+    await frames(1); const v = sample(), w = Math.abs(d.body.angvel().y); if (w > 0.05) { rSum += Math.abs(v) / w; rN++; }
+  }
+  ku(key); kd('KeyW'); const t2 = performance.now() + 2000;
+  while (performance.now() < t2) { await frames(1); sample(); }
+  ku('KeyW');
+  const R = rN ? rSum / rN : Infinity, deg = (x) => (x * 180 / Math.PI).toFixed(0);
+  const pass = maxBeta < 20 * Math.PI / 180 && R < 18 && turned > 70 * Math.PI / 180;
+  return { pass, detail: `turned ${deg(turned)}°, max body slip ${(maxBeta * 180 / Math.PI).toFixed(1)}°, mean path radius ${R.toFixed(1)} m, exit ${kmh().toFixed(0)} km/h` };
+};
+
 async function open(url, ctxOpts = { viewport: { width: 1280, height: 720 } }) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
@@ -354,6 +382,15 @@ async function test(page, area, name, expect, fn, arg) {
     return { pass: false, detail: tries.join('; ') };
   });
   await P('peds', 'pedestrians make way on foot', 'peds slow down near the player', async () => ({ pass: null, detail: 'code path: speed ×0.2 within 1.1 m of the player (pedestrians.ts); not measured' }));
+  for (const k of ['KeyA', 'KeyD']) await P('handling', `90° junction 35 km/h, ${k === 'KeyA' ? 'left' : 'right'} (default sedan)`, 'digital keys: no spin (slip < 20°), no plough (R < 18 m)', JUNCTION, k);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- premium preset (?car=premium)
+{
+  const { page, ctx } = await open(base + '?quality=medium&car=premium');
+  const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
+  for (const k of ['KeyA', 'KeyD']) await P('handling', `90° junction 35 km/h, ${k === 'KeyA' ? 'left' : 'right'} (premium)`, 'digital keys: no spin (slip < 20°), no plough (R < 18 m)', JUNCTION, k);
   await ctx.close();
 }
 
