@@ -11,7 +11,7 @@ import type { LampSpec } from './lamps';
 export interface CarFile {
   id: string;
   name: string;
-  category: 'car' | 'van' | 'truck';
+  category: 'car' | 'van' | 'truck' | 'motorbike';
   class: string;
   acriss?: string;
   model?: { hi: string; lo: string; lamps?: LampSpec };
@@ -23,7 +23,7 @@ export interface CarFile {
   };
   product: {
     seats: number; doors: number; luggageL: number; fuel: 'petrol' | 'diesel' | 'hybrid' | 'electric'; rangeKm?: number;
-    cargoM3?: number; payloadKg?: number; licence: 'B' | 'BE' | 'C1'; minAge?: number; pricePerDayEur: number; blurb: string;
+    cargoM3?: number; payloadKg?: number; licence: 'A' | 'B' | 'BE' | 'C1'; minAge?: number; pricePerDayEur: number; blurb: string;
   };
   tuning?: Partial<CarSpec['tuning']>;
 }
