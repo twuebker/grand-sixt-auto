@@ -5,7 +5,7 @@ import { dent, repair } from './dent';
 import { Debris } from './debris';
 import { DamageHud, ZONES, type Zone } from './damageHud';
 import { CrashFocus } from './crashFocus';
-import type { RAPIER } from '../core/physics';
+import { RAPIER } from '../core/physics';
 export type { Zone };
 
 /**
@@ -35,9 +35,26 @@ export interface CrashInfo {
   lampsBroken: number;
 }
 
+/** Every impact the damage system accepts (onHit). */
+export interface HitInfo {
+  /** impact speed, m/s: how fast the car closed in on what it hit (see hit()) */
+  speed: number;
+  kmh: number;
+  /** the way the car was pushed, world frame, horizontal unit vector (away from what it hit) */
+  dir: THREE.Vector3;
+  zone: Zone;
+  /** impact point on the body, world frame */
+  point: THREE.Vector3;
+  /** 0..1, as used for the shake and the sound (12 m/s and more is 1) */
+  strength: number;
+  lampsBroken: number;
+}
+
 export interface DamageHooks {
   toast(text: string): void;
   sound(strength: number): void;
+  /** every accepted impact, after the dent; for effects of other systems (slow motion, vibration, sound, ...) */
+  onHit?(hit: HitInfo): void;
   /** shown at the close-up of a crash from 10 km/h; the camera goes back when the promise settles */
   offer?(crash: CrashInfo): Promise<void>;
 }
@@ -51,6 +68,7 @@ const ZONE_NAME: Record<Zone, string> = { front: 'Front', rear: 'Rear', left: 'L
 
 const _q = new THREE.Quaternion(), _dv = new THREE.Vector3(), _j = new THREE.Vector3(), _c = new THREE.Vector3();
 const _w = new THREE.Vector3(), _out = new THREE.Vector3(), _vel = new THREE.Vector3(), _e = new THREE.Euler();
+const _pv = new THREE.Vector3(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _side = new THREE.Vector3();
 
 export class DamageSystem {
   readonly zones: Record<Zone, number> = { front: 0, rear: 0, left: 0, right: 0 };
@@ -67,7 +85,7 @@ export class DamageSystem {
   private hudOn = false;
   private focus: CrashFocus;
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, private hooks: DamageHooks) {
+  constructor(scene: THREE.Scene, private world: RAPIER.World, private hooks: DamageHooks) {
     this.debris = new Debris(scene);
     this.focus = new CrashFocus(world);
   }
@@ -117,16 +135,22 @@ export class DamageSystem {
   private damaged(): boolean { return ZONES.some((z) => this.zones[z] > 0); }
 
   private hit(car: Vehicle, dvWorld: THREE.Vector3, dYaw: number): void {
-    this.quiet = 0.2; // one crash, not one per frame of it
     const D = car.spec.dims, b = car.body, r = b.rotation();
     _q.set(r.x, r.y, r.z, r.w).invert();
     // the push on the car, in the car's frame (+Z forward, +X left), horizontal
     _j.copy(dvWorld).applyQuaternion(_q).setY(0);
-    const speed = _j.length();
-    if (speed < 1e-3) return;
-    _j.divideScalar(speed);
-    // off-centre distance of the line of the push (perpendicular to it, positive toward up × push)
-    const J = b.mass() * speed, I = b.principalInertia().y;
+    const dv = _j.length();
+    if (dv < 1e-3) return;
+    _j.divideScalar(dv);
+    // Impact speed: how fast the car was closing in on what it hit, i.e. its velocity just before, against the push.
+    // The change of velocity itself overstates it on a bouncy hit (up to 2× with a full rebound). When something hit a
+    // car that stood (almost) still, there is no closing speed of its own: half the change is a fair guess.
+    const approach = -_pv.copy(this.prevVel).applyQuaternion(_q).setY(0).dot(_j);
+    const speed = Math.min(dv, Math.max(approach, dv / 2));
+    if (speed < 1.5) return;
+    // off-centre distance of the line of the push (perpendicular to it, positive toward up × push); the impulse is
+    // the whole change of momentum, rebound included
+    const J = b.mass() * dv, I = b.principalInertia().y;
     const off = THREE.MathUtils.clamp((-I * dYaw) / J, -D.halfLength, D.halfLength);
     const px = _j.z, pz = -_j.x;
     // from that line's point nearest the centre of mass (z ≈ 0.05, car/vehicle.ts), go toward what was hit (against
@@ -139,6 +163,9 @@ export class DamageSystem {
     // bumper and door height; the visual's frame has the ground at y = -rideHeight
     const y = THREE.MathUtils.clamp(D.height * 0.38, 0.42, 0.8) - D.rideHeight;
     _c.set(ox - _j.x * s, y, oz - _j.z * s);
+    // a kerb (or a wheel dropping off one) also jolts the car sideways: only something at bumper height is a crash
+    if (!this.obstacleAt(car, _c, _j)) return;
+    this.quiet = 0.2; // one crash, not one per frame of it
 
     const vis = car.visual;
     const broken = dent(vis, {
@@ -173,6 +200,28 @@ export class DamageSystem {
     const lv = b.linvel();
     const ground = b.translation().y - D.rideHeight;
     this.debris.burst(at, _out, _vel.set(lv.x, lv.y, lv.z), ground, strength, paintOf(vis), broken);
+    this.hooks.onHit?.({ speed, kmh, dir: _out.clone().negate(), zone, point: at.clone(), strength, lampsBroken: broken });
+  }
+
+  /**
+   * Is there something to have hit, at bumper height, where the impact was? Rays from just inside the impact point
+   * toward what was hit (against the push), 0.32, 0.55 and 0.8 m above the ground, at the point and 45 cm to either
+   * side; a kerb (15–20 cm) is below all of them. The car itself is left out.
+   */
+  private obstacleAt(car: Vehicle, c: THREE.Vector3, j: THREE.Vector3): boolean {
+    const D = car.spec.dims, g = car.visual.group;
+    g.updateMatrixWorld(true);
+    _rd.copy(j).negate().transformDirection(g.matrixWorld);
+    _side.set(j.z, 0, -j.x);
+    const ray = new RAPIER.Ray(_ro, _rd);
+    for (const h of [0.32, 0.55, 0.8]) {
+      for (const s of [0, -0.45, 0.45]) {
+        _ro.set(c.x + _side.x * s + j.x * 0.5, h - D.rideHeight, c.z + _side.z * s + j.z * 0.5).applyMatrix4(g.matrixWorld);
+        ray.origin = _ro;
+        if (this.world.castRay(ray, 1.4, true, undefined, undefined, undefined, car.body)) return true;
+      }
+    }
+    return false;
   }
 
   private repairAll(): void {
