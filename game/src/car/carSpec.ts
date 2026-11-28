@@ -22,6 +22,8 @@ export interface CarSpec {
     wheelZRear: number;
     wheelCenterY: number;   // model frame (ground = 0)
     rideHeight: number;     // physics body origin above ground
+    /** collider heights (body frame) and cabin box for cars sized from a spec sheet; omitted = the sedan's */
+    body?: { lowY: number; lowHalfH: number; cabY: number; cabHalfH: number; cabHalfL: number; cabZ: number };
   };
   /** body + drivetrain + brakes + steering + suspension */
   tuning: {

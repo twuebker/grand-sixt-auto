@@ -31,8 +31,8 @@ step out at the back if you push it.
 
 ## Wheels and size
 
-Three optional fields in `specs` give the wheel geometry. `npm run check:cars` validates them and prints
-what it derives for every car; the driving physics will read them too.
+Three optional fields in `specs` give the wheel geometry. The game places the wheels and sizes the car from
+them; `npm run check:cars` prints what it derives for every car.
 
 | Field | What | Example |
 |---|---|---|
@@ -62,6 +62,9 @@ A car's own model must put its wheels at exactly these numbers, so that what you
   the ground midway between the axles.
 - So `|FL.z − RL.z|` = `wheelbaseMm` / 1000, `|FL.x − FR.x|` = `trackMm` / 1000, and each wheel centre sits
   one radius (from `tyreSize`) above the ground.
+
+Until a car has its own model, the game stretches the sedan model to the car's length, width and height
+and places its wheels at these numbers.
 
 ## Lineup
 

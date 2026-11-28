@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { DEFAULT_CAR, PREMIUM_CAR, type CarSpec } from './carSpec';
 
 /**
@@ -16,9 +17,10 @@ import { DEFAULT_CAR, PREMIUM_CAR, type CarSpec } from './carSpec';
  * choices a manufacturer makes, not spec-sheet numbers. They are interpolated between the two hand-tuned
  * references (DEFAULT_CAR = mid-size FWD rental, PREMIUM_CAR = RWD sport sedan) by power-to-weight.
  *
- * Geometry stays the sedan's until a car has its own model: wheel positions, track, wheelbase, wheel
- * radius and the collider box come from the sedan (the 3D model is shown unscaled, so the wheels sit
- * where they are drawn). `tuning` in the JSON overrides any CarSpec.tuning field by name; a nested
+ * Geometry comes from the spec sheet too (see `geometry()`): wheelbase, track and tyre size set the wheel
+ * positions and radius; length / width / height set the collider box, ride height and suspension length.
+ * Until a car has its own 3D model the sedan model is stretched to that size (car/placeholderFit.ts), so
+ * what you see is what collides. `tuning` in the JSON overrides any CarSpec.tuning field by name; a nested
  * `handling` object there is deep-merged into CarSpec.handling (expert use only).
  */
 
@@ -35,6 +37,8 @@ export interface CarJson {
     drivetrain: 'fwd' | 'rwd' | 'awd'; gearbox: 'manual' | 'automatic'; gears: number;
     topSpeedKmh: number; zeroTo100s: number; tyreWidthMm: number;
     lengthMm: number; widthMm: number; heightMm: number;
+    /** optional; missing ones fall back to a rule of thumb (see geometry()) */
+    wheelbaseMm?: number; trackMm?: number; tyreSize?: string;
     aids: { abs: boolean; traction: boolean; stability: boolean };
   };
   product: { fuel: 'petrol' | 'diesel' | 'hybrid' | 'electric'; [k: string]: unknown };
@@ -50,6 +54,71 @@ const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 /** Height of the centre of gravity above the ground (m) from the roof height. Mid-size sedan 1.34 m → 0.55 m. */
 export const cgFromHeight = (heightM: number) => clamp(0.15 + 0.3 * heightM, 0.45, 0.95);
 
+/** "205/55 R16" or "215/65 R16C" → width mm, profile %, rim inches; null if malformed. */
+export function parseTyreSize(t: string): { widthMm: number; profile: number; rimIn: number } | null {
+  const m = /^(\d{3})\/(\d{2}) R(\d{2})C?$/.exec(t);
+  return m ? { widthMm: +m[1], profile: +m[2], rimIn: +m[3] } : null;
+}
+
+/** Typical rim for a tyre width, used when a car file has no tyreSize. */
+const typicalRim = (widthMm: number) => (widthMm < 195 ? 15 : widthMm < 225 ? 16 : widthMm < 245 ? 17 : 18);
+
+/**
+ * Wheel and body geometry (m) from the spec sheet. Missing optional fields fall back to rules of thumb:
+ * wheelbase ≈ 0.6 × length, track ≈ 0.86 × width, tyre = tyreWidthMm with a 55 profile on a typical rim.
+ * Wheel radius = rim × 25.4 / 2 + width × profile / 100 (mm).
+ */
+export function geometry(s: CarJson['specs']) {
+  const t = (s.tyreSize && parseTyreSize(s.tyreSize)) || { widthMm: s.tyreWidthMm, profile: 55, rimIn: typicalRim(s.tyreWidthMm) };
+  const radiusMm = (t.rimIn * 25.4) / 2 + (t.widthMm * t.profile) / 100;
+  return {
+    wheelbase: (s.wheelbaseMm ?? 0.6 * s.lengthMm) / 1000,
+    track: (s.trackMm ?? 0.86 * s.widthMm) / 1000,
+    wheelRadius: round(radiusMm / 1000, 4),
+    fromRule: { wheelbase: s.wheelbaseMm === undefined, track: s.trackMm === undefined, tyre: !s.tyreSize },
+  };
+}
+
+/** Sedan collider and cockpit numbers in the ground frame, the reference the other cars are scaled from. */
+/** The sedan's body width without mirrors (sedan.json widthMm); dims.halfWidth is measured over the mirrors. */
+const SEDAN_WIDTH = 1.8;
+const SEDAN_BODY = { lowY: 0.5, lowHalfH: 0.27, cabY: 0.97, cabHalfH: 0.2, cabHalfL: 1.15, cabZ: -0.05 };
+
+/**
+ * Body dims for a car of this size. The sedan model is the reference shape: every height scales with the
+ * roof height about the ground, lengths with the length, widths with the width. The wheels sit at the
+ * spec-sheet wheelbase / track, their centre one radius above the ground; the suspension rest length keeps the
+ * sedan's spring margin, so the body sits at the scaled ride height relative to its wheels like the sedan does
+ * (Rapier's spring force is per unit mass, so the static compression does not depend on the weight).
+ */
+function bodyDims(s: CarJson['specs'], base: CarSpec) {
+  const b = base.dims, g = geometry(s);
+  const sx = s.widthMm / 1000 / SEDAN_WIDTH, sy = s.heightMm / 1000 / b.height, sz = s.lengthMm / 1000 / (b.halfLength * 2);
+  const rideHeight = round(b.rideHeight * sy);
+  // the sedan's margin between the spawn height and the unloaded spring (0.05 m); the body then settles the
+  // same ~9 cm on its springs as the sedan does
+  const sag = base.tuning.suspRest + b.wheelCenterY + base.tuning.connectionY - b.rideHeight;
+  const midZ = ((b.wheelZFront + b.wheelZRear) / 2) * sz; // the axles' midpoint keeps its offset from the body centre
+  const dims: CarSpec['dims'] = {
+    halfWidth: round(b.halfWidth * sx), halfLength: round(b.halfLength * sz), centerZ: round(b.centerZ * sz),
+    height: s.heightMm / 1000,
+    wheelRadius: g.wheelRadius, wheelX: round(g.track / 2, 4),
+    wheelZFront: round(midZ + g.wheelbase / 2, 4), wheelZRear: round(midZ - g.wheelbase / 2, 4),
+    wheelCenterY: g.wheelRadius,
+    rideHeight,
+    body: {
+      lowY: round(SEDAN_BODY.lowY * sy - rideHeight), lowHalfH: round(SEDAN_BODY.lowHalfH * sy),
+      cabY: round(SEDAN_BODY.cabY * sy - rideHeight), cabHalfH: round(SEDAN_BODY.cabHalfH * sy),
+      cabHalfL: round(SEDAN_BODY.cabHalfL * sz), cabZ: round(SEDAN_BODY.cabZ * sz),
+    },
+  };
+  const suspRest = round(rideHeight - g.wheelRadius - base.tuning.connectionY + sag);
+  // cockpit / hood eye: the stretched cabin moves the driver's head with it
+  const eye = (e: THREE.Vector3) => new THREE.Vector3(round(e.x * sx), round((e.y + b.rideHeight) * sy - rideHeight), round(e.z * sz));
+  const camera = { ...base.camera, cockpitEye: eye(base.camera.cockpitEye), hoodEye: eye(base.camera.hoodEye) };
+  return { dims, suspRest, camera };
+}
+
 export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
   const s = j.specs;
   const ev = s.gears === 1 || j.product.fuel === 'electric';
@@ -57,7 +126,8 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
   const m = s.massKg;
   const P = s.powerKw * 1000, T = s.torqueNm;
   const L = s.lengthMm / 1000, W = s.widthMm / 1000, H = s.heightMm / 1000;
-  const r = base.dims.wheelRadius;
+  const body = bodyDims(s, base);
+  const r = body.dims.wheelRadius;
   const vMax = s.topSpeedKmh / 3.6;
   const ref = base.handling, prem = PREMIUM_CAR.handling;
   // power-to-weight decides the class choices between the two references: 80 kW/t (mid-size) → 0, 150 kW/t → 1
@@ -119,10 +189,9 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
 
   // ---- body ----
   const cgHeight = round(cgFromHeight(H));
-  // Rapier rolls the sedan-sized body, whose track is narrower than a wide van's: shift its centre of mass by
-  // the height change scaled to the sedan's width, so the static stability (track / 2h) stays like the real car
-  const cgSedan = cgFromHeight(base.dims.height);
-  const comShift = clamp(cgHeight * (base.dims.halfWidth * 2 - 0.14) / W - cgSedan, -0.1, 0.15);
+  // Rapier's centre of mass: the sedan's height above the ground, raised by the CG change from the roof height,
+  // expressed relative to this car's body origin (the real track now gives the real static stability)
+  const comGround = base.dims.rideHeight + base.tuning.comHeight + (cgHeight - cgFromHeight(base.dims.height));
   const frontal = 0.81 * W * H; // frontal area ≈ 81 % of the width × height box
   const roll = 0.013 * m * G;
   // drag from the power balance at top speed (limited cars could go a little faster; EVs are motor-limited)
@@ -134,7 +203,8 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
   const tuning: CarSpec['tuning'] = {
     ...base.tuning,
     mass: m,
-    comHeight: round(base.tuning.comHeight + comShift),
+    comHeight: round(comGround - body.dims.rideHeight),
+    suspRest: body.suspRest,
     gears,
     reverseRatio: round(gears[0] * 0.95),
     finalDrive: round(finalDrive),
@@ -189,6 +259,8 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
   if (!sameModel) console.warn(`[cars] ${j.id}: own 3D models are not loaded yet; showing the sedan`);
   const spec: CarSpec = {
     ...base,
+    dims: body.dims,
+    camera: body.camera,
     id: j.id,
     name: j.name,
     paint: j.paints?.[0] ? parseInt(j.paints[0].slice(1), 16) : undefined,

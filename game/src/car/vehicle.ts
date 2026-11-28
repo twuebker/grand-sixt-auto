@@ -3,6 +3,7 @@ import { RAPIER } from '../core/physics';
 import type { CarVisual } from './carModel';
 import { DEFAULT_CAR, curveTorque, torqueAt, type CarSpec, type EscMode } from './carSpec';
 import { TyreModel } from './tyres';
+import { fitPlaceholder } from './placeholderFit';
 
 /** Driving input for one physics step. */
 export interface DriveInput {
@@ -78,18 +79,20 @@ export class Vehicle {
     // moments of inertia of a solid box; the real body size when the spec has one (catalog cars on the sedan model)
     const size = this.spec.handling.chassis.size;
     const w = size ? size.width : this.spec.dims.halfWidth * 2, h = size ? size.height * 0.82 : 1.1, l = size ? size.length : this.spec.dims.halfLength * 2;
+    // collider heights: the sedan's, or the spec-sheet car's scaled ones (car/carCatalog.ts)
+    const bd = this.spec.dims.body ?? { lowY: -0.12, lowHalfH: 0.27, cabY: 0.35, cabHalfH: 0.2, cabHalfL: 1.15, cabZ: -0.05 };
     // lower body box carries all the mass
     world.createCollider(
-      RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, 0.27, this.spec.dims.halfLength - 0.05)
-        .setTranslation(0, -0.12, this.spec.dims.centerZ)
+      RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, bd.lowHalfH, this.spec.dims.halfLength - 0.05)
+        .setTranslation(0, bd.lowY, this.spec.dims.centerZ)
         .setFriction(0.35)
         .setRestitution(0.05)
-        .setMassProperties(m, { x: 0, y: this.spec.tuning.comHeight + 0.12, z: -this.spec.dims.centerZ + 0.05 },
+        .setMassProperties(m, { x: 0, y: this.spec.tuning.comHeight - bd.lowY, z: -this.spec.dims.centerZ + 0.05 },
           { x: (m / 12) * (h * h + l * l), y: (m / 12) * (w * w + l * l), z: (m / 12) * (w * w + h * h) }, { x: 0, y: 0, z: 0, w: 1 }),
       this.body,
     );
     // greenhouse (massless)
-    world.createCollider(RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.2, 0.2, 1.15).setTranslation(0, 0.35, -0.05).setMass(0).setFriction(0.3), this.body);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.2, bd.cabHalfH, bd.cabHalfL).setTranslation(0, bd.cabY, bd.cabZ).setMass(0).setFriction(0.3), this.body);
 
     this.controller = world.createVehicleController(this.body);
     this.controller.indexUpAxis = 1;
@@ -111,6 +114,7 @@ export class Vehicle {
     });
 
     this.visual = visual;
+    fitPlaceholder(visual, this.spec);
     this.group.add(visual.group);
     scene.add(this.group);
     this.sync(0);
@@ -120,6 +124,7 @@ export class Vehicle {
   setVisual(v: CarVisual): void {
     this.visual.group.removeFromParent();
     this.visual = v;
+    fitPlaceholder(v, this.spec);
     this.group.add(v.group);
   }
 
