@@ -49,6 +49,7 @@ export interface WheelState { fz: number; slipAngle: number; long: number; locke
 
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3();
+const _hold = [0, 0, 0, 0];
 const _v = new THREE.Vector3(), _vb = new THREE.Vector3(), _a = new THREE.Vector3(), _up = new THREE.Vector3();
 
 export class TyreModel {
@@ -198,6 +199,16 @@ export class TyreModel {
 
     // ---- per wheel: forces at the contact patch ----
     const fzSum = fz[0] + fz[1] + fz[2] + fz[3];
+    // slope hold: the car's whole downhill load is shared by the wheels that can brake, in proportion to the
+    // force each can resist (handbrake = rears only, foot brake by load). Per-wheel weight shares alone would
+    // leave the free-rolling fronts' share unheld, and a parked car would creep downhill
+    const brakeShare = (i: number) => (fzSum > 0 && this.spec.aids.abs ? fz[i] / fzSum : (i < 2 ? inp.brakeBiasFront : 1 - inp.brakeBiasFront) / 2);
+    let holdSum = 0;
+    for (let i = 0; i < 4; i++) {
+      _hold[i] = fz[i] > 0 ? inp.brake * brakeShare(i) + escBrake[i] + (i < 2 ? 0 : inp.handbrake / 2) + inp.coast / 4 : 0;
+      holdSum += _hold[i];
+    }
+    const downhill = fzSum * _f.set(0, 0, 1).applyQuaternion(_q).y; // weight component along the car's axis
     let fyNew = 0;
     let slipMax = 0;
     for (let i = 0; i < 4; i++) {
@@ -223,7 +234,7 @@ export class TyreModel {
       // longitudinal demand: drive, brakes (oppose motion, never reverse it), rolling / engine drag
       // EBD (electronic brake-force distribution, standard with ABS): service brake shared by wheel load,
       // so the rears get less under heavy braking. Without ABS: the fixed hydraulic front bias
-      const share = fzSum > 0 && this.spec.aids.abs ? fz[i] / fzSum : (front ? inp.brakeBiasFront : 1 - inp.brakeBiasFront) / 2;
+      const share = brakeShare(i);
       let brake = inp.brake * share + escBrake[i] + (front ? 0 : inp.handbrake / 2);
       const coast = inp.coast / 4;
       // ABS: keep the service brake below the lock point (not the handbrake: that is meant to lock)
@@ -233,7 +244,8 @@ export class TyreModel {
       // force that stops the wheel's ground speed this step and holds this wheel's share of the
       // weight against the slope (static friction: a braked car on a hill does not creep)
       const mW = fz[i] / G;
-      const stop = (vx * mEff * 2) / dt - mW * G * _f.y;
+      const hold = holdSum > 0 ? (downhill * _hold[i]) / holdSum : mW * G * _f.y;
+      const stop = (vx * mEff * 2) / dt - hold;
       const resist = -THREE.MathUtils.clamp(stop, -(brake + coast), brake + coast);
       let fx = demand[i] + resist;
       const lockDemand = brake + coast > cap.x && Math.abs(vx) > 1;
