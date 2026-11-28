@@ -32,7 +32,8 @@ import { showWelcome, welcomeOpen } from '../product/welcome';
 const AISLE = 4.2;              // half width of the aisle, up to the cars' noses
 const ENTRY_Z = 13;             // the plaza's open (entrance) edge
 const KERB_H = 0.15;
-/** near the entrance → further in, on each side (the browsing order alternates sides) */
+/** near the entrance → further in, on each side. Browsing order (← →): a U round the aisle, the left side from the
+ *  entrance to the end, then the right side from the end back to the entrance (no jumping across the aisle) */
 const LEFT = ['sports', 'luxury', 'suv', 'pickup-electric', 'box-truck'];
 const RIGHT = ['supercar', 'premium', 'pickup', 'transporter'];
 let signZ = -34;
@@ -43,7 +44,7 @@ const arrange: Arrange = (cars) => {
   const out = new Map<string, Placement>();
   let order = 0;
   const orderOf = new Map<string, number>();
-  for (let k = 0; k < Math.max(LEFT.length, RIGHT.length); k++) for (const id of [LEFT[k], RIGHT[k]]) if (id) orderOf.set(id, order++);
+  for (const id of [...LEFT, ...RIGHT.slice().reverse()]) orderOf.set(id, order++);
   let far = 0;
   for (const [ids, side] of [[LEFT, -1], [RIGHT, 1]] as const) {
     const yaw = side < 0 ? Math.PI / 4 : -Math.PI / 4, ux = Math.sin(yaw), uz = Math.cos(yaw);
