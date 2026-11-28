@@ -287,8 +287,8 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   // white mode: white comes first (and is the only paint of a one-colour vehicle); its own colours after it
   const own = car.file.paints ?? [];
   const look = lookOf(id);
-  const paints = whiteMode && look?.paintKey ? (look.whiteOnly ? [WHITE] : [WHITE, ...own.filter((c) => c.toLowerCase() !== WHITE)]) : own;
-  const canPaint = !!look?.paintKey && !look.whiteOnly && paints.length > 1;
+  const paints = whiteMode && look?.paintKey ? [WHITE, ...own.filter((c) => c.toLowerCase() !== WHITE)] : own;
+  const canPaint = !!look?.paintKey && paints.length > 1;
   (card ??= new CarCard()).open({ ...car.file, paints }, (f) => testDriveIn(f.id, env), {
     prev: i > 0 ? () => showCar(i - 1, game, env) : undefined,
     next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
@@ -318,7 +318,7 @@ export const LOT_SITE: Site = {
     addPads(scene, showroom.cars);
     // the colours picked earlier in this visit (white mode: white where none was picked)
     for (const car of showroom.cars) {
-      const id = car.file.id, hex = booking().paint?.[id] ?? defaultPaint();
+      const id = car.file.id, hex = booking().paint?.[id] ?? defaultPaint(id);
       if (hex) showroom.paint(id, hex === car.file.paints?.[0] ? null : hex);
     }
     openPicked();

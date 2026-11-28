@@ -39,17 +39,16 @@ export interface FleetLook {
   paintTexture?: boolean;
   /** more body colours of the model (a body in two shades, e.g. the motorbike's tank and fairing) */
   paintKeys?: string[];
-  /** the body colour key is good for white mode only (the windows share it): no other paints on the card */
-  whiteOnly?: boolean;
 }
 
 /** `?white` (anywhere in the address): every vehicle comes in white (with black letters), on the lot and on its test
  *  drive, unless the customer picks another of its paints. One-colour vehicles too: their body colour is a paintKey,
- *  and with a single paint in their car file the card offers no other. */
+ *  and with a single paint in their car file the card offers no other. Not the luxury car: its display model is black
+ *  all over (glass too), so it keeps its colour. */
 export const whiteMode = typeof location !== 'undefined' && new URLSearchParams(location.search).has('white');
 export const WHITE = '#f2f2f2';
 /** the paint a vehicle shows when the customer hasn't picked one: white in white mode, else its own (null) */
-export const defaultPaint = (): string | null => (whiteMode ? WHITE : null);
+export const defaultPaint = (carId: string): string | null => (whiteMode && lookOf(carId)?.paintKey ? WHITE : null);
 /** every body colour key of a vehicle */
 export const paintKeysOf = (look: FleetLook | undefined): string[] => (look?.paintKey ? [look.paintKey, ...(look.paintKeys ?? [])] : []);
 
@@ -59,7 +58,7 @@ export const LINEUP: FleetLook[] = [
   { car: 'transporter', logo: 'black', y: 1.55, z: -1.0, width: 1.95 },
   { car: 'pickup-electric', logo: 'black', y: 0.92, z: 0.55, width: 1.1, paintKey: '#3b3b3b', paintKeys: ['#686868'] },
   { car: 'suv', logo: 'white', y: 0.9, z: 0.2, width: 1.1, paintKey: '#405573' },
-  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb', paintKey: '#000000', whiteOnly: true }, // its display model: body and windows #000000 (tyres #0d0d0d, trim #454545): white mode only; the drivable one has a paint material of its own
+  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb' }, // its display model is black all over (body, glass, trim): one colour, black in white mode too
   { car: 'supercar', logo: 'white', y: 0.55, z: 0.25, width: 0.95, paintKey: '#c8102e', paintTexture: true },
   { car: 'sports', logo: 'white', y: 0.6, z: 0.25, width: 1.0, paintKey: '#ad5500' },
   { car: 'premium', logo: 'black', y: 0.62, z: 0.3, width: 1.0, paintKey: '#a8a8a8' },

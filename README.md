@@ -51,7 +51,7 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | `?env=highway&traffic=jam` | The same highway in rush hour: the westbound side stands in a jam before roadworks just past the ramp (stop and go at walking pace); the other side flows. |
 | `?city=classic` | The city with its old box buildings, lamps and trees instead of the Downtown City Kit's buildings and street furniture. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
-| `?white` | White mode: every vehicle on the lot is white with black Sixt letters, and its test drive starts in white unless the customer picks another of its paints on the card. Stays on through test drives and back to the lot. |
+| `?white` | White mode: every vehicle on the lot is white with black Sixt letters, and its test drive starts in white unless the customer picks another of its paints on the card. Stays on through test drives and back to the lot. The luxury car keeps its black (its model's windows share the body colour). |
 | `?livery=none` | Hides the Sixt logos on the cars. |
 | `?damage=1` | Crash damage: the car you drive dents where it hits something, lamps in the dent break, sparks and shards fly, and a panel shows the damage per side. After a crash from 10 km/h the camera shows the dent and SIXT offers protection (Basic, Smart, All Inclusive; demo prices). Looks only: the car drives the same. Test drives started from the Sixt lot have it on. |
 
