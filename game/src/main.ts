@@ -71,7 +71,7 @@ async function main() {
 
   const scene = new THREE.Scene();
   const env = new Environment(scene, renderer, assets);
-  // where we drive: the city by default, the Sixt lot with ?scene=lot (see world/site.ts)
+  // where we are: the Sixt lot by default, the city or the mountain road on a test drive (?car=), see world/site.ts
   const site = activeSite();
   // the road surface of the site (e.g. snow) changes the driven car's grip
   if (site.grip) setActiveCar(withGrip(ACTIVE_CAR, site.grip));
@@ -356,6 +356,7 @@ async function main() {
   Object.assign(window, {
     game: {
       scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage,
+      site: site.id,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },

@@ -22,10 +22,11 @@ body.touch .btl kbd { display: none; }`;
   const go = () => {
     btn.disabled = true;
     btn.textContent = 'Back to the lot…';
+    // the lot is where the game opens: drop what made this a test drive, keep the settings (?touch, ?quality, …)
     const q = new URLSearchParams(location.search);
-    q.delete('car');
-    q.set('scene', 'lot');
-    location.assign(`${location.pathname}?${q}`);
+    for (const k of ['car', 'scene', 'env', 'weather', 'damage']) q.delete(k);
+    const rest = q.toString();
+    location.assign(`${location.pathname}${rest ? `?${rest}` : ''}`);
   };
   btn.addEventListener('click', go);
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyB' && !e.repeat && !btn.disabled && !isTyping(e)) go(); });
