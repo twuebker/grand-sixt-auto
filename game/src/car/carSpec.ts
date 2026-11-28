@@ -259,6 +259,17 @@ export function curveTorque(curve: [number, number][], rpm: number): number {
   return curve[curve.length - 1][1];
 }
 
+/** The same car on a surface with `k` × the grip of dry asphalt (e.g. 0.55 on packed snow): scales the friction of
+ *  both tyre models (slip-based and Rapier's built-in). */
+export function withGrip(spec: CarSpec, k: number): CarSpec {
+  const tyre = (t: TyreSpec) => ({ ...t, mu: t.mu * k, muLong: t.muLong * k });
+  return {
+    ...spec,
+    tyreGrip: { front: spec.tyreGrip.front * k, rear: spec.tyreGrip.rear * k, rearDrift: spec.tyreGrip.rearDrift * k },
+    handling: { ...spec.handling, tyres: { ...spec.handling.tyres, front: tyre(spec.handling.tyres.front), rear: tyre(spec.handling.tyres.rear) } },
+  };
+}
+
 /** Engine torque (Nm) at `rpm`: a bell around the peak, floored at `torqueFloor`. */
 export function torqueAt(t: CarSpec['tuning'], rpm: number): number {
   const x = (rpm - t.torquePeakRpm) / t.torqueWidth;

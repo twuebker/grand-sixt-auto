@@ -80,10 +80,13 @@ for (const tier of tiers) {
       await press('KeyE');
       await new Promise((r) => setTimeout(r, 300));
       const b = g.driving.body, yaw = Math.PI / 2;
-      const start = { x: -125, z: -31 };
-      b.setTranslation({ x: start.x, y: 1, z: start.z }, true);
-      b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
-      b.setLinvel({ x: 12, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      // the mountain road (?env=mountain): drive on from where the car stands, at the start of the road
+      if (!location.search.includes('env=mountain')) {
+        const start = { x: -125, z: -31 };
+        b.setTranslation({ x: start.x, y: 1, z: start.z }, true);
+        b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+        b.setLinvel({ x: 12, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
       kd('KeyW');
       setTimeout(() => kd('KeyA'), 2500); setTimeout(() => ku('KeyA'), 2900);
       setTimeout(() => kd('KeyD'), 3300); setTimeout(() => ku('KeyD'), 3700);

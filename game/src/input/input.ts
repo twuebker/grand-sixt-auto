@@ -20,6 +20,12 @@ export interface InputState {
   lookY: number;
 }
 
+/** A key pressed while a text field has the focus belongs to that field, not to the game. */
+export function isTyping(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+
 export class Input {
   readonly state: InputState = {
     moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false,
@@ -31,6 +37,7 @@ export class Input {
 
   constructor(canvas: HTMLElement) {
     window.addEventListener('keydown', (e) => {
+      if (isTyping(e)) return; // typing in a text field (e.g. the advisor chat) is not driving
       if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); return; }
       this.keys.add(e.code);
       if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') this.state.enter = true;
