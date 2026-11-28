@@ -6,7 +6,7 @@ import { fetchCarFile, type CarFile } from '../car/carFile';
 /**
  * Traffic car variants: the car files without their own 3D model, each drawn as the ONE instanced sedan model
  * stretched to its spec-sheet size (no extra draw calls). Shared by every traffic system (traffic.ts, and the tile
- * map's graphTraffic.ts): load once with `trafficVariants()`, pick one per car with `pickVariant()`, size its
+ * map's graphTraffic.ts): load once with `trafficVariants()`, deal one per car with `pickVariant()`, size its
  * kinematic body with `trafficCollider()`, and draw it with `bodyMatrix()` / `wheelMatrix()`.
  *
  * Frames: "ground frame" = car origin on the road (y = 0), +Z forward, +X left (as CarSpec). The kinematic body
@@ -74,9 +74,19 @@ export function trafficVariants(ids: string[] = TRAFFIC_CARS): Promise<TrafficVa
   return loading;
 }
 
-/** A random variant (uniform over the list), from the caller's random stream. */
-export function pickVariant(variants: TrafficVariant[], rnd: () => number): TrafficVariant {
-  return variants[Math.floor(rnd() * variants.length)] ?? SEDAN_VARIANT;
+/**
+ * Random variants, dealt from shuffled decks: every car type shows up before any repeats, so even a dozen cars
+ * get the full mix (a plain uniform pick easily leaves the minibus out). `rnd` is the caller's random stream.
+ */
+export function pickVariant(variants: TrafficVariant[], rnd: () => number): () => TrafficVariant {
+  let deck: TrafficVariant[] = [];
+  return () => {
+    if (!deck.length) {
+      deck = variants.slice();
+      for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    }
+    return deck.pop() ?? SEDAN_VARIANT;
+  };
 }
 
 /** Collider of the car's kinematic body (the body sits at dims.rideHeight): the sedan's box, scaled to this car. */

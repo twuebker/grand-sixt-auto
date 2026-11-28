@@ -58,7 +58,7 @@ export class Traffic {
 
   constructor(scene: THREE.Scene, world: RAPIER.World, avoid: THREE.Vector3, carLo: GLTF, private signals: TrafficSignals | null = null,
     variants: TrafficVariant[] = [SEDAN_VARIANT]) {
-    const vrnd = mulberry32(11); // its own stream: the spawn positions stay as they were
+    const nextVariant = pickVariant(variants, mulberry32(11)); // its own stream: the spawn positions stay as they were
     const COUNT = quality.trafficCount;
     const lo = loCarParts(carLo, CAR) as LoCarParts & { rim: THREE.BufferGeometry };
     const brake = new THREE.MeshStandardMaterial({ color: 0x3a0505, emissive: 0xff1a10, emissiveIntensity: 1.2 });
@@ -94,7 +94,7 @@ export class Traffic {
       const pos = leg.point(t, new THREE.Vector3());
       if (taken.some((p) => p.distanceTo(pos) < 14) || pos.distanceTo(avoid) < 20) continue;
       taken.push(pos);
-      const v = pickVariant(variants, vrnd);
+      const v = nextVariant();
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, v.dims.rideHeight, pos.z));
       world.createCollider(trafficCollider(v), body);
       const car: AICar = {
