@@ -35,7 +35,7 @@ function keys(assets: Assets, env: Environment): Key[] {
     tint: c(0xffffff), top: c(0x3a6ab0), hor: c(0xb0c4dc), stars: 0, night: 0,
   });
   const night = (h: number): Key => ({
-    h, sun: 0.4, sunCol: c(0x8c9cff), hemi: 0.95, hemiSky: c(0x4a32a0), hemiGround: c(0x1e0e2a), fog: c(0x1a0e2e), env: 0.12, day: 0,
+    h, sun: 0.28, sunCol: c(0x8c9cff), hemi: 0.7, hemiSky: c(0x4a32a0), hemiGround: c(0x1e0e2a), fog: c(0x1a0e2e), env: 0.12, day: 0,
     tint: c(0xffffff), top: c(0x05030e), hor: c(0x3c1450), stars: 1, night: 1,
   });
   return [

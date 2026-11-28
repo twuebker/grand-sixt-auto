@@ -6,6 +6,7 @@ import type { InstanceCuller } from '../world/instanceCuller';
 import { TimeOfDay, timeFlags } from './timeOfDay';
 import { DayNight } from './dayNight';
 import { CityNeon } from './neon';
+import { StreetLights } from './streetLights';
 
 /** The car the player drives, as far as the night lights care (car/vehicle.ts Vehicle fits). */
 export interface LitCar {
@@ -14,11 +15,12 @@ export interface LitCar {
   visual: { headlights?: boolean };
 }
 
-export interface Sky { readonly time: TimeOfDay; update(dt: number, car: LitCar | null): void }
+export interface Sky { readonly time: TimeOfDay; update(dt: number, car: LitCar | null, view: THREE.Vector3): void }
 
 /**
  * Day and night cycle with neon city lights. Off by default: null unless the URL has `?time=` (timeOfDay.ts).
- * Every site gets the changing light and sky; the city (which knows its buildings and lamps) also gets the neon.
+ * Every site gets the changing light and sky; the city (which knows its buildings and lamps) also gets the neon and
+ * the street lights.
  */
 export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, culler: InstanceCuller, spots?: CitySpots): Sky | null {
   const flags = timeFlags();
@@ -26,16 +28,18 @@ export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, 
   const time = new TimeOfDay(flags);
   const light = new DayNight(scene, env, assets);
   const neon = spots ? new CityNeon(scene, spots, culler) : null;
+  const lamps = spots?.lamps.length ? new StreetLights(scene, spots.lamps) : null;
   const pos = new THREE.Vector3(), fwd = new THREE.Vector3();
   const carView = { position: pos, forward: fwd };
   light.apply(time.hour);
   return {
     time,
-    update(dt, car) {
+    update(dt, car, view) {
       time.tick(dt);
       light.apply(time.hour);
       const lit = car && car.visual.headlights !== false ? (car.position(pos), car.forward(fwd).setY(0).normalize(), carView) : null;
       neon?.update(light.night, lit);
+      lamps?.update(light.night, view);
     },
   };
 }

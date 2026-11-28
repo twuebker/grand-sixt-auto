@@ -48,6 +48,7 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | `?advisor=mock` | Uses the simulated advisor even when the AI is available. |
 | `?env=mountain` | A mountain pass: a 2.5 km loop that climbs a serpentine of hairpins, crosses the ridge and sweeps back down, with now and then a car coming the other way. Snowy by default (packed-snow grip); add `&weather=clear` for a dry summer day. The advisor sends Alps trips here (snowy when the forecast has snow). |
 | `?env=coast` | A summer coast road: a seaside town with junctions and side streets, a road up to a viewpoint, a branch to the lighthouse, beach, palms and boats, with traffic on the roads and people on the promenade. The advisor sends seaside and lake trips here; Munich and moving house test-drive in the city. |
+| `?city=classic` | The city with its old box buildings, lamps and trees instead of the Downtown City Kit's buildings and street furniture. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
 | `?livery=none` | Hides the Sixt logos on the cars. |
 | `?damage=1` | Crash damage: the car you drive dents where it hits something, lamps in the dent break, sparks and shards fly, and a panel shows the damage per side. After a crash from 10 km/h the camera shows the dent and SIXT offers protection (Basic, Smart, All Inclusive; demo prices). Looks only: the car drives the same. Test drives started from the Sixt lot have it on. |

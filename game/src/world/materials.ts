@@ -172,9 +172,9 @@ export function facadeMaterial(assets: Assets): THREE.MeshStandardMaterial {
           vec3 em = wcol * lit * (0.45 + wr * 0.5);
           // shops: every other shop window lit, in a warm or a neon tint
           if (vFac.y > 0.8 && vFac.y < 3.8) {
-            float sr = fract(sin(floor(vFac.x / 6.0) * 91.7 + vFacIdx * 3.1) * 43758.5453);
-            vec3 scol = sr < 0.5 ? vec3(1.0, 0.7, 0.45) : (sr < 0.75 ? vec3(1.0, 0.3, 0.7) : vec3(0.3, 0.85, 1.0));
-            em = scol * glass * step(0.35, sr) * 0.7;
+            float sr = fract(sin(floor(vFac.x / 5.0) * 91.7 + vFacIdx * 3.1) * 43758.5453);
+            vec3 scol = sr < 0.8 ? vec3(1.0, 0.72, 0.45) : (sr < 0.9 ? vec3(1.0, 0.45, 0.75) : vec3(0.45, 0.8, 1.0));
+            em = scol * glass * step(0.3, sr) * (0.12 + 0.3 * smoothstep(0.8, 3.6, vFac.y));
           }
           totalEmissiveRadiance += em * uNight;
         }`,

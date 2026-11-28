@@ -34,7 +34,9 @@ export class TrafficSignals {
   /** for debugging / tests: number of signal heads */
   readonly heads: number;
 
-  constructor(world: RAPIER.World) {
+  /** `model`: another signal to draw (e.g. the city kit's, world/kitCity.ts), with vertex colours and a `lamp`
+   *  attribute like signalGeometry(), lenses toward local +Z; default the built-in one */
+  constructor(world: RAPIER.World, model?: THREE.BufferGeometry) {
     const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const mats: THREE.Matrix4[] = [];
     const sig: number[] = [];
@@ -63,7 +65,7 @@ export class TrafficSignals {
     }
     this.heads = mats.length;
 
-    const geo = signalGeometry();
+    const geo = model ? model.clone() : signalGeometry();
     geo.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(sig), 2));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2, side: THREE.DoubleSide });
     const time = this.time;
