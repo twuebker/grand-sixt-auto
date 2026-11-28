@@ -71,7 +71,6 @@ for (const tier of tiers) {
     const drive = await page.evaluate(async () => {
       const g = window.game;
       if (g.site === 'lot') {
-        document.querySelector('.wl-go')?.click(); // the welcome card (product/welcome.ts)
         g.player.setActive(true, new g.THREE.Vector3(-22, 0.3, -9), Math.PI / 2);
         kd('KeyW');
         const s = await sample(6000);

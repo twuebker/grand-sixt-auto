@@ -12,10 +12,28 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23ff5f00'/%3E%3C/svg%3E">
     <title>Grand Sixt Auto: virtual test drive</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="preload" as="image" href="/assets/brand/grand-sixt-auto.webp" />
   </head>
   <body>
     <div id="app"></div>
-    <div id="loading"><div class="loading-box"><div class="loading-title">City Test Drive</div><div class="loading-track"><div id="loading-bar"></div></div><div id="loading-text">Loading…</div></div></div>
+    <div id="loading"><div class="loading-box"><div class="loading-title">grand sixt auto</div><div class="loading-track"><div id="loading-bar"></div></div><div id="loading-text">Loading…</div></div></div>
+    <!-- the opening: black, the Grand Sixt Auto logo fades in and out, then the lot. Every time the lot opens;
+         a click or key skips it, ?intro=0 leaves it out, ?intro=1 always shows it. Plain HTML, so it is up at once -->
+    <div id="intro" hidden><img src="/assets/brand/grand-sixt-auto.webp" alt="Grand Sixt Auto"></div>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search), el = document.getElementById('intro'), force = q.get('intro') === '1';
+        var lot = q.get('scene') === 'lot' || (!q.get('env') && !q.get('scene') && !q.has('car'));
+        if (!force && (q.get('intro') === '0' || !lot)) { el.remove(); return; }
+        el.hidden = false;
+        var done = function () { el.remove(); removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); };
+        var skip = function () { el.classList.add('skip'); setTimeout(done, 550); };
+        el.addEventListener('animationend', function (e) { if (e.target === el) done(); });
+        setTimeout(done, 4500); // in case the animation never ends (a background tab)
+        addEventListener('pointerdown', skip, true);
+        addEventListener('keydown', skip, true);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
