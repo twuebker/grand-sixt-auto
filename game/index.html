@@ -17,16 +17,14 @@
   <body>
     <div id="app"></div>
     <div id="loading"><div class="loading-box"><div class="loading-title">City Test Drive</div><div class="loading-track"><div id="loading-bar"></div></div><div id="loading-text">Loading…</div></div></div>
-    <!-- the opening: black, the Grand Sixt Auto logo fades in and out, then the lot. Once per visit, on the lot only;
+    <!-- the opening: black, the Grand Sixt Auto logo fades in and out, then the lot. Every time the lot opens;
          a click or key skips it, ?intro=0 leaves it out, ?intro=1 always shows it. Plain HTML, so it is up at once -->
     <div id="intro" hidden><img src="/assets/brand/grand-sixt-auto.webp" alt="Grand Sixt Auto"></div>
     <script>
       (function () {
         var q = new URLSearchParams(location.search), el = document.getElementById('intro'), force = q.get('intro') === '1';
         var lot = q.get('scene') === 'lot' || (!q.get('env') && !q.get('scene') && !q.has('car'));
-        var seen = false;
-        try { seen = !!sessionStorage.getItem('gsa.intro'); sessionStorage.setItem('gsa.intro', '1'); } catch (e) {}
-        if (!force && (q.get('intro') === '0' || !lot || seen)) { el.remove(); return; }
+        if (!force && (q.get('intro') === '0' || !lot)) { el.remove(); return; }
         el.hidden = false;
         var done = function () { el.remove(); removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); };
         var skip = function () { el.classList.add('skip'); setTimeout(done, 550); };
