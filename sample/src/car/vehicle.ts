@@ -1,0 +1,270 @@
+import * as THREE from 'three';
+import { RAPIER } from '../core/physics';
+import type { CarVisual } from './carModel';
+import { DEFAULT_CAR, torqueAt, type CarSpec } from './carSpec';
+
+/** Driving input for one physics step. */
+export interface DriveInput {
+  throttle: number; // 0..1
+  brake: number;    // 0..1 (reverse when (almost) stopped)
+  steer: number;    // -1 left .. +1 right
+  handbrake: boolean;
+}
+
+/** Kept for existing imports: the default car's tuning. Per-car values live in `CarSpec` (carSpec.ts). */
+export const TUNING = DEFAULT_CAR.tuning;
+
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _qs = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _x = new THREE.Vector3(1, 0, 0);
+
+/** Telemetry for HUD, dashboard and audio. */
+export interface Telemetry {
+  speed: number;       // signed forward m/s
+  rpm: number;
+  gear: number | 'R' | 'N';
+  throttle: number;
+  brake: number;
+  slip: number;        // 0..1 tyre squeal amount
+  grounded: boolean;
+}
+
+export class Vehicle {
+  readonly body: RAPIER.RigidBody;
+  readonly controller: RAPIER.DynamicRayCastVehicleController;
+  readonly group = new THREE.Group();
+  visual: CarVisual;
+  private steerAngle = 0;
+  private upsideDownTime = 0;
+  private gearIdx = 0;          // index into gears, -1 = reverse
+  private shiftTimer = 0;
+  private wheelSpin = [0, 0, 0, 0];
+  occupied = false;
+  readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
+  get speed(): number { return this.telemetry.speed; }
+
+  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR) {
+    this.telemetry.rpm = spec.tuning.idleRpm;
+    const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
+    this.body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(pos.x, pos.y + this.spec.dims.rideHeight, pos.z)
+        .setRotation(q)
+        .setLinearDamping(0.02)
+        .setAngularDamping(0.4)
+        .setCanSleep(false)
+        .setCcdEnabled(true), // 12 m/s = 20 cm per step: without CCD the bumper tunnels over 50 cm cones
+    );
+    const m = this.spec.tuning.mass;
+    const w = this.spec.dims.halfWidth * 2, h = 1.1, l = this.spec.dims.halfLength * 2;
+    // lower body box carries all the mass
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, 0.27, this.spec.dims.halfLength - 0.05)
+        .setTranslation(0, -0.12, this.spec.dims.centerZ)
+        .setFriction(0.35)
+        .setRestitution(0.05)
+        .setMassProperties(m, { x: 0, y: this.spec.tuning.comHeight + 0.12, z: -this.spec.dims.centerZ + 0.05 },
+          { x: (m / 12) * (h * h + l * l), y: (m / 12) * (w * w + l * l), z: (m / 12) * (w * w + h * h) }, { x: 0, y: 0, z: 0, w: 1 }),
+      this.body,
+    );
+    // greenhouse (massless)
+    world.createCollider(RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.2, 0.2, 1.15).setTranslation(0, 0.35, -0.05).setMass(0).setFriction(0.3), this.body);
+
+    this.controller = world.createVehicleController(this.body);
+    this.controller.indexUpAxis = 1;
+    this.controller.setIndexForwardAxis = 2;
+    const positions: [number, number][] = [
+      [this.spec.dims.wheelX, this.spec.dims.wheelZFront], [-this.spec.dims.wheelX, this.spec.dims.wheelZFront],
+      [this.spec.dims.wheelX, this.spec.dims.wheelZRear], [-this.spec.dims.wheelX, this.spec.dims.wheelZRear],
+    ];
+    positions.forEach(([x, z], i) => {
+      this.controller.addWheel({ x, y: this.spec.tuning.connectionY, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, this.spec.tuning.suspRest, this.spec.dims.wheelRadius);
+      this.controller.setWheelSuspensionStiffness(i, this.spec.tuning.suspStiffness);
+      this.controller.setWheelSuspensionCompression(i, this.spec.tuning.suspCompression);
+      this.controller.setWheelSuspensionRelaxation(i, this.spec.tuning.suspRelaxation);
+      this.controller.setWheelMaxSuspensionTravel(i, this.spec.tuning.maxTravel);
+      this.controller.setWheelMaxSuspensionForce(i, 200000);
+      this.controller.setWheelFrictionSlip(i, i < 2 ? this.spec.tyreGrip.front : this.spec.tyreGrip.rear);
+      this.controller.setWheelSideFrictionStiffness(i, this.spec.tuning.sideFrictionStiffness);
+    });
+
+    this.visual = visual;
+    this.group.add(visual.group);
+    scene.add(this.group);
+    this.sync(0);
+  }
+
+  /** Swap hi/lo detail visuals (only the driven car carries the full hero model). */
+  setVisual(v: CarVisual): void {
+    this.visual.group.removeFromParent();
+    this.visual = v;
+    this.group.add(v.group);
+  }
+
+  /** Call once per physics sub-step, before world.step(). */
+  prePhysics(dt: number, input: DriveInput | null): void {
+    const c = this.controller;
+    const inp = input ?? { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    const v = c.currentVehicleSpeed();
+    const absV = Math.abs(v);
+    const tel = this.telemetry;
+
+    // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
+    const lock = this.spec.tuning.steerLock / (1 + absV * this.spec.tuning.steerSpeedFalloff);
+    const target = -inp.steer * lock;
+    const rate = (inp.steer === 0 ? this.spec.tuning.steerReturn : this.spec.tuning.steerRate) * dt;
+    this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate, rate);
+    c.setWheelSteering(0, this.steerAngle);
+    c.setWheelSteering(1, this.steerAngle);
+
+    // ---- automatic gearbox ----
+    const wheelRpm = (absV / (2 * Math.PI * this.spec.dims.wheelRadius)) * 60;
+    const wantReverse = inp.brake > 0.05 && v < 0.8 && inp.throttle < 0.05;
+    if (wantReverse && this.gearIdx !== -1 && absV < 0.8) this.gearIdx = -1;
+    if (!wantReverse && this.gearIdx === -1 && (inp.throttle > 0.05 || v > 0.5)) this.gearIdx = 0;
+    const ratio = this.gearIdx === -1 ? this.spec.tuning.reverseRatio : this.spec.tuning.gears[this.gearIdx];
+    let rpm = Math.max(this.spec.tuning.idleRpm, wheelRpm * ratio * this.spec.tuning.finalDrive);
+    if (this.shiftTimer > 0) this.shiftTimer -= dt;
+    else if (this.gearIdx >= 0) {
+      if (rpm > this.spec.tuning.shiftUpRpm && this.gearIdx < this.spec.tuning.gears.length - 1) { this.gearIdx++; this.shiftTimer = this.spec.tuning.shiftTime; }
+      else if (rpm < this.spec.tuning.shiftDownRpm && this.gearIdx > 0) { this.gearIdx--; this.shiftTimer = this.spec.tuning.shiftTime * 0.6; }
+    }
+    // launch: let the clutch slip so revs rise from standstill
+    const launchRpm = 1400 + inp.throttle * 2200;
+    if (this.gearIdx <= 0 && rpm < launchRpm && (inp.throttle > 0.05 || wantReverse)) rpm = THREE.MathUtils.lerp(rpm, launchRpm, 0.7);
+    rpm = Math.min(rpm, this.spec.tuning.redline);
+
+    // ---- engine / brakes ----
+    let drive = 0;
+    let brakeF = 0;
+    const pedal = this.gearIdx === -1 ? inp.brake : inp.throttle;
+    if (this.shiftTimer <= 0 && pedal > 0.02 && absV < this.spec.tuning.maxSpeed && rpm < this.spec.tuning.redline - 50) {
+      drive = (torqueAt(this.spec.tuning, rpm) * ratio * this.spec.tuning.finalDrive * this.spec.tuning.drivetrainEff / this.spec.dims.wheelRadius) * pedal;
+      if (this.gearIdx === -1) drive = -drive * 0.6;
+    }
+    if (this.gearIdx >= 0 && inp.brake > 0.02) brakeF = this.spec.tuning.brakeForce * inp.brake;
+    if (this.gearIdx === -1 && inp.throttle > 0.02) brakeF = this.spec.tuning.brakeForce * inp.throttle;
+    const coast = pedal <= 0.02 ? this.spec.tuning.engineBrake * (rpm / this.spec.tuning.redline) + this.spec.tuning.rollingResistance : this.spec.tuning.rollingResistance;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      const share = front ? this.spec.tuning.frontDriveShare / 2 : (1 - this.spec.tuning.frontDriveShare) / 2;
+      const bias = front ? this.spec.tuning.brakeBiasFront / 2 : (1 - this.spec.tuning.brakeBiasFront) / 2;
+      const braking = brakeF > 0;
+      c.setWheelEngineForce(i, braking ? 0 : drive * share);
+      // Rapier's brake value is an impulse cap per step → force × dt
+      c.setWheelBrake(i, braking ? brakeF * bias * dt : drive === 0 ? (coast / 4) * dt : 0);
+    }
+    const rearSlip = inp.handbrake ? this.spec.tyreGrip.rearDrift : this.spec.tyreGrip.rear;
+    c.setWheelFrictionSlip(2, rearSlip);
+    c.setWheelFrictionSlip(3, rearSlip);
+    if (inp.handbrake) {
+      c.setWheelEngineForce(2, 0); c.setWheelEngineForce(3, 0);
+      c.setWheelBrake(2, (this.spec.tuning.handbrakeForce / 2) * dt); c.setWheelBrake(3, (this.spec.tuning.handbrakeForce / 2) * dt);
+    }
+
+    c.updateVehicle(dt);
+
+    // ---- body: roll/pitch spring + damping, light downforce ----
+    let grounded = 0;
+    for (let i = 0; i < 4; i++) if (c.wheelIsInContact(i)) grounded++;
+    const r = this.body.rotation();
+    _q.set(r.x, r.y, r.z, r.w);
+    const up = _v.set(0, 1, 0).applyQuaternion(_q);
+    const gain = (grounded >= 2 ? 1 : 0.4) * this.spec.tuning.mass * dt;
+    const av = this.body.angvel();
+    this.body.applyTorqueImpulse({
+      x: (this.spec.tuning.rollStiffness * -up.z - this.spec.tuning.rollDamping * av.x) * gain,
+      y: 0,
+      z: (this.spec.tuning.rollStiffness * up.x - this.spec.tuning.rollDamping * av.z) * gain,
+    }, true);
+    if (grounded >= 2) {
+      const df = this.spec.tuning.downforce * absV * absV * dt;
+      this.body.applyImpulse({ x: -up.x * df, y: -up.y * df, z: -up.z * df }, true);
+    }
+
+    // ---- telemetry ----
+    const lv = this.body.linvel();
+    _w.set(lv.x, lv.y, lv.z).applyQuaternion(_qs.copy(_q).invert());
+    const lateral = Math.abs(_w.x), forward = Math.abs(_w.z);
+    const slipAngle = Math.atan2(lateral, Math.max(forward, 1));
+    let slip = THREE.MathUtils.clamp((slipAngle - 0.06) * 5, 0, 1) * THREE.MathUtils.clamp((absV - 3) / 6, 0, 1);
+    if (brakeF > this.spec.tuning.brakeForce * 0.75 && absV > 6) slip = Math.max(slip, 0.5);
+    if (inp.handbrake && absV > 5) slip = Math.max(slip, 0.7);
+    if (this.gearIdx === 0 && inp.throttle > 0.9 && absV < 6 && drive > 9000) slip = Math.max(slip, 0.35); // launch chirp
+    tel.speed = v;
+    tel.rpm += (rpm - tel.rpm) * Math.min(1, dt * 12);
+    tel.gear = this.gearIdx === -1 ? 'R' : absV < 0.3 && inp.throttle < 0.05 ? 'N' : this.gearIdx + 1;
+    tel.throttle = pedal;
+    tel.brake = this.gearIdx === -1 ? inp.throttle : inp.brake;
+    tel.slip = grounded >= 2 ? slip : 0;
+    tel.grounded = grounded >= 2;
+
+    // ---- auto-recover when flipped ----
+    this.upsideDownTime = up.y < 0.3 && absV < 2 ? this.upsideDownTime + dt : 0;
+    if (this.upsideDownTime > 2.5) this.flipUpright();
+  }
+
+  /** Copy physics state to the visual. */
+  sync(dt: number): void {
+    const t = this.body.translation(), r = this.body.rotation();
+    this.group.position.set(t.x, t.y, t.z);
+    this.group.quaternion.set(r.x, r.y, r.z, r.w);
+    const c = this.controller;
+    const vis = this.visual;
+    for (let i = 0; i < 4; i++) {
+      const cp = c.wheelChassisConnectionPointCs(i)!;
+      const susp = c.wheelSuspensionLength(i) ?? this.spec.tuning.suspRest;
+      const pivot = vis.wheels[i];
+      pivot.position.set(cp.x, cp.y - susp, cp.z);
+      pivot.quaternion.setFromAxisAngle(_up, c.wheelSteering(i) ?? 0);
+      // integrate spin from ground speed (Rapier's wheelRotation is fine too, this is smoother)
+      this.wheelSpin[i] += (this.telemetry.speed / this.spec.dims.wheelRadius) * dt;
+      pivot.children[0].quaternion.setFromAxisAngle(_x, this.wheelSpin[i]);
+    }
+    if (vis.steering) {
+      // ~14:1 steering ratio, rotate about the column (local Y of the steering node)
+      vis.steering.node.quaternion.copy(vis.steering.base).multiply(_qs.setFromAxisAngle(_up, -this.steerAngle * 14 * 0.5));
+    }
+    const tel = this.telemetry;
+    vis.setLights(this.occupied ? tel.brake : 0, this.occupied, tel.gear === 'R');
+    if (vis.dashboard && this.occupied) vis.dashboard.draw(Math.abs(tel.speed) * 3.6, tel.rpm, tel.gear);
+  }
+
+  flipUpright(): void {
+    const t = this.body.translation();
+    const fwd = this.forward(new THREE.Vector3());
+    const yaw = Math.atan2(fwd.x, fwd.z);
+    this.body.setTranslation({ x: t.x, y: t.y + 1.2, z: t.z }, true);
+    const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
+    this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.upsideDownTime = 0;
+  }
+
+  position(out: THREE.Vector3): THREE.Vector3 {
+    const t = this.body.translation();
+    return out.set(t.x, t.y, t.z);
+  }
+
+  forward(out: THREE.Vector3): THREE.Vector3 {
+    const r = this.body.rotation();
+    return out.set(0, 0, 1).applyQuaternion(_q.set(r.x, r.y, r.z, r.w));
+  }
+
+  velocity(out: THREE.Vector3): THREE.Vector3 {
+    const v = this.body.linvel();
+    return out.set(v.x, v.y, v.z);
+  }
+
+  /** Where the driver gets out (left side of the car). */
+  exitPoint(out: THREE.Vector3): THREE.Vector3 {
+    const r = this.body.rotation();
+    _q.set(r.x, r.y, r.z, r.w);
+    const t = this.body.translation();
+    return out.set(this.spec.dims.halfWidth + 0.9, 0, 0.2).applyQuaternion(_q).add(_v.set(t.x, t.y, t.z));
+  }
+}

@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import { allBlocks, mulberry32, BLOCK, SIDEWALK, CURB_H, type BlockRect } from '../world/layout';
+import { CAR } from '../car/carModel';
+import { quality } from '../core/config';
+import type { PedView } from './animatedPeds';
+
+const SHIRTS = [0x2b2d33, 0x6b7a8f, 0xd9d4c7, 0x7a2e2e, 0x3d4f3a, 0x1f2a44, 0xb8a58a, 0x55565a, 0x8c5a3c, 0xe8e6e1];
+const PANTS = [0x2c3e66, 0x333333, 0x6b5a45, 0x1f2a3a, 0x8a8a8a];
+const SKIN = [0xf0c8a0, 0xd9a57a, 0xa8754f, 0x7a4f32, 0xe8b48f];
+
+interface Ped {
+  block: BlockRect;
+  s: number;           // distance along the sidewalk loop
+  dir: 1 | -1;
+  lane: number;        // lateral offset on the sidewalk
+  speed: number;
+  pause: number;
+  phase: number;
+  pos: THREE.Vector3;
+  yaw: number;
+  // knocked-over state
+  model: number;       // which animated character model represents this ped up close
+  down: number;        // seconds remaining lying down (0 = walking)
+  vel: THREE.Vector3;
+  tilt: number;
+  spin: number;
+}
+
+/** A vehicle the pedestrians can be hit by. */
+export interface Hitter { position: THREE.Vector3; forward: THREE.Vector3; velocity: THREE.Vector3 }
+
+const _root = new THREE.Matrix4();
+const _part = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3(1, 1, 1);
+const _d = new THREE.Vector3();
+
+const LOOP = (BLOCK - SIDEWALK) * 4;          // loop length around a block
+const SIDE = BLOCK - SIDEWALK;
+
+/** Pedestrians walking loops around block sidewalks; instanced (4 draw calls); can be knocked over by the player's car. */
+export class Pedestrians {
+  private peds: Ped[] = [];
+  private torso: THREE.InstancedMesh;
+  private head: THREE.InstancedMesh;
+  private legs: THREE.InstancedMesh;
+  private arms: THREE.InstancedMesh;
+  private rnd = mulberry32(4242);
+  onHit: (() => void) | null = null;
+  /** pedestrians currently drawn by the animated pool (hidden here) */
+  hidden: Set<number> = new Set();
+  private views: PedView[] = [];
+
+  constructor(scene: THREE.Scene) {
+    const COUNT = quality.pedCount;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+    this.torso = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.6, 0.26), mat, COUNT);
+    this.head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), mat, COUNT);
+    this.legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.88, 0.18).translate(0, -0.44, 0), mat, COUNT * 2);
+    this.arms = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(0, -0.3, 0), mat, COUNT * 2);
+    for (const m of [this.torso, this.head, this.legs, this.arms]) {
+      m.castShadow = true;
+      m.frustumCulled = false;
+      scene.add(m);
+    }
+    const blocks = allBlocks();
+    const c = new THREE.Color();
+    for (let i = 0; i < COUNT; i++) {
+      const block = blocks[Math.floor(this.rnd() * blocks.length)];
+      const ped: Ped = {
+        block, s: this.rnd() * LOOP, dir: this.rnd() < 0.5 ? 1 : -1, lane: (this.rnd() - 0.5) * 1.6,
+        speed: 1.1 + this.rnd() * 0.5, pause: 0, phase: this.rnd() * 10, pos: new THREE.Vector3(), yaw: 0, model: i,
+        down: 0, vel: new THREE.Vector3(), tilt: 0, spin: 0,
+      };
+      this.peds.push(ped);
+      const shirt = SHIRTS[Math.floor(this.rnd() * SHIRTS.length)];
+      const pants = PANTS[Math.floor(this.rnd() * PANTS.length)];
+      this.torso.setColorAt(i, c.set(shirt));
+      this.arms.setColorAt(i * 2, c.set(shirt));
+      this.arms.setColorAt(i * 2 + 1, c.set(shirt));
+      this.head.setColorAt(i, c.set(SKIN[Math.floor(this.rnd() * SKIN.length)]));
+      this.legs.setColorAt(i * 2, c.set(pants));
+      this.legs.setColorAt(i * 2 + 1, c.set(pants));
+      this.placeOnPath(ped);
+    }
+    for (const m of [this.torso, this.head, this.legs, this.arms]) m.instanceColor!.needsUpdate = true;
+  }
+
+  /** Position on the loop; corners are just sharp turns. */
+  private placeOnPath(p: Ped): void {
+    const inset = SIDEWALK / 2 + p.lane * 0.5;
+    const x0 = p.block.x0 + inset, z0 = p.block.z0 + inset;
+    const side = SIDE - (inset - SIDEWALK / 2) * 2;
+    const s = ((p.s % LOOP) + LOOP) % LOOP;
+    const k = Math.floor(s / SIDE), f = (s - k * SIDE) / SIDE;
+    let x = 0, z = 0, dx = 0, dz = 0;
+    if (k === 0) { x = x0 + f * side; z = z0; dx = 1; }
+    else if (k === 1) { x = x0 + side; z = z0 + f * side; dz = 1; }
+    else if (k === 2) { x = x0 + side - f * side; z = z0 + side; dx = -1; }
+    else { x = x0; z = z0 + side - f * side; dz = -1; }
+    p.pos.set(x, CURB_H, z);
+    const targetYaw = Math.atan2(dx * p.dir, dz * p.dir);
+    let d = targetYaw - p.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    p.yaw += d * 0.25;
+  }
+
+  update(dt: number, hitters: Hitter[], playerPos: THREE.Vector3 | null): void {
+    for (const p of this.peds) {
+      if (p.down > 0) { this.updateDown(p, dt); continue; }
+
+      // vehicle impact check (in the car's local frame)
+      for (const h of hitters) {
+        const sp = h.velocity.length();
+        if (sp < 3.5) continue;
+        _d.subVectors(p.pos, h.position);
+        if (Math.abs(_d.y) > 2.5) continue;
+        const lon = _d.x * h.forward.x + _d.z * h.forward.z;
+        const lat = Math.abs(_d.x * h.forward.z - _d.z * h.forward.x);
+        if (Math.abs(lon) < CAR.halfLength + 0.35 && lat < CAR.halfWidth + 0.35) {
+          p.down = 5;
+          p.vel.copy(h.velocity).multiplyScalar(0.9).add(_d.set(0, 3 + sp * 0.15, 0));
+          p.vel.x += (Math.random() - 0.5) * 3; p.vel.z += (Math.random() - 0.5) * 3;
+          p.spin = (Math.random() - 0.5) * 12;
+          p.tilt = 0;
+          this.onHit?.();
+          break;
+        }
+      }
+      if (p.down > 0) continue;
+
+      // stroll; occasionally stop; make way for the player
+      if (p.pause > 0) p.pause -= dt;
+      else if (this.rnd() < dt * 0.04) p.pause = 1 + this.rnd() * 3;
+      let v = p.pause > 0 ? 0 : p.speed;
+      if (playerPos && p.pos.distanceToSquared(playerPos) < 1.2) v *= 0.2;
+      p.s += v * p.dir * dt;
+      p.phase += dt * v * 3.2;
+      this.placeOnPath(p);
+    }
+  }
+
+  private updateDown(p: Ped, dt: number): void {
+    p.down -= dt;
+    if (p.vel.lengthSq() > 0) {
+      p.vel.y -= 20 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      p.yaw += p.spin * dt;
+      if (p.pos.y <= 0.16 && p.vel.y < 0) { p.pos.y = 0.16; p.vel.set(0, 0, 0); p.spin = 0; }
+    }
+    p.tilt = Math.min(p.tilt + dt * 6, Math.PI / 2);
+    if (p.down <= 0) {
+      // get up and go back to the sidewalk loop
+      p.tilt = 0;
+      p.pause = 1;
+      this.placeOnPath(p);
+    }
+  }
+
+  /** Lightweight per-ped view for the animated pool. */
+  getViews(): PedView[] {
+    this.peds.forEach((p, i) => {
+      const v = this.views[i] ?? (this.views[i] = { pos: p.pos, yaw: 0, speed: 0, model: p.model, down: false });
+      v.yaw = p.yaw; v.down = p.down > 0; v.speed = p.down > 0 || p.pause > 0 ? 0 : p.speed;
+    });
+    return this.views;
+  }
+
+  sync(): void {
+    this.peds.forEach((p, i) => {
+      if (this.hidden.has(i)) {
+        _part.makeScale(0, 0, 0);
+        this.torso.setMatrixAt(i, _part); this.head.setMatrixAt(i, _part);
+        for (const k of [0, 1]) { this.legs.setMatrixAt(i * 2 + k, _part); this.arms.setMatrixAt(i * 2 + k, _part); }
+        return;
+      }
+      _q.setFromEuler(_e.set(-p.tilt, p.yaw, 0, 'YXZ'));
+      _root.compose(p.pos, _q, _s);
+      const walking = p.down <= 0 && p.pause <= 0;
+      const swing = walking ? Math.sin(p.phase) * 0.6 : 0;
+      const set = (mesh: THREE.InstancedMesh, idx: number, x: number, y: number, z: number, rx: number) => {
+        _q.setFromEuler(_e.set(rx, 0, 0));
+        _part.compose(_p.set(x, y, z), _q, _s).premultiply(_root);
+        mesh.setMatrixAt(idx, _part);
+      };
+      set(this.torso, i, 0, 1.2, 0, 0);
+      set(this.head, i, 0, 1.65, 0, 0);
+      set(this.legs, i * 2, 0.12, 0.9, 0, swing);
+      set(this.legs, i * 2 + 1, -0.12, 0.9, 0, -swing);
+      set(this.arms, i * 2, 0.3, 1.48, 0, -swing * 0.8);
+      set(this.arms, i * 2 + 1, -0.3, 1.48, 0, swing * 0.8);
+    });
+    for (const m of [this.torso, this.head, this.legs, this.arms]) m.instanceMatrix.needsUpdate = true;
+  }
+}

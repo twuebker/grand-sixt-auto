@@ -1,0 +1,13 @@
+node_modules/
+dist/
+__pycache__/
+.DS_Store
+
+# local tool state (Claude Code, editors)
+.claude/settings.local.json
+.claude/state/
+.vscode/
+.idea/
+
+# headless test output that is regenerated on every run
+sample/docs/audit/latest/

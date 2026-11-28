@@ -1,0 +1,89 @@
+{
+  "date": "2026-11-28T07:11:16.054Z",
+  "base": "http://127.0.0.1:5199/",
+  "budget": {
+    "draws": 100,
+    "tris": 300000,
+    "pixelRatio": 1.5
+  },
+  "rows": [
+    {
+      "tier": "low",
+      "view": "desktop",
+      "fps": 59.9,
+      "avgDraws": 69,
+      "maxDraws": 78,
+      "avgTris": 181738,
+      "maxTris": 197260,
+      "pixelRatio": 1,
+      "errors": 0,
+      "status": "ok",
+      "why": ""
+    },
+    {
+      "tier": "low",
+      "view": "phone 375×812 4×CPU",
+      "fps": 58.8,
+      "avgDraws": 67,
+      "maxDraws": 71,
+      "avgTris": 162273,
+      "maxTris": 172298,
+      "pixelRatio": 1.25,
+      "errors": 0,
+      "status": "ok",
+      "why": ""
+    },
+    {
+      "tier": "medium",
+      "view": "desktop",
+      "fps": 60.1,
+      "avgDraws": 74,
+      "maxDraws": 82,
+      "avgTris": 236569,
+      "maxTris": 261134,
+      "pixelRatio": 1,
+      "errors": 0,
+      "status": "ok",
+      "why": ""
+    },
+    {
+      "tier": "medium",
+      "view": "phone 375×812 4×CPU",
+      "fps": 55,
+      "avgDraws": 69,
+      "maxDraws": 76,
+      "avgTris": 208086,
+      "maxTris": 229454,
+      "pixelRatio": 1.5,
+      "errors": 0,
+      "status": "ok",
+      "why": ""
+    },
+    {
+      "tier": "high",
+      "view": "desktop",
+      "fps": 55.3,
+      "avgDraws": 104,
+      "maxDraws": 111,
+      "avgTris": 357922,
+      "maxTris": 401763,
+      "pixelRatio": 1,
+      "errors": 0,
+      "status": "report",
+      "why": "draws 111 > 100, tris 401763 > 300000"
+    },
+    {
+      "tier": "high",
+      "view": "phone 375×812 4×CPU",
+      "fps": 38.4,
+      "avgDraws": 101,
+      "maxDraws": 107,
+      "avgTris": 309599,
+      "maxTris": 343111,
+      "pixelRatio": 2,
+      "errors": 0,
+      "status": "report",
+      "why": "draws 107 > 100, tris 343111 > 300000, pixel ratio 2 > 1.5"
+    }
+  ]
+}

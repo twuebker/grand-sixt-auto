@@ -1,0 +1,31 @@
+{
+  "url": "http://localhost:5173/?quality=low",
+  "measures": {
+    "quality": "low",
+    "car": {
+      "x": 4.36,
+      "y": 1.14,
+      "z": 2.34,
+      "minY": -0.03
+    },
+    "wheelDiameter": 0.8,
+    "wheel": {
+      "x": 0.79,
+      "y": 0.8,
+      "z": 0.59,
+      "minY": -0.03
+    },
+    "player": {
+      "x": 0.51,
+      "y": 1.74,
+      "z": 0.29,
+      "minY": 0.16
+    },
+    "coneHeight": 0.51
+  },
+  "perf": {
+    "calls": 82,
+    "tris": 191827
+  },
+  "errors": []
+}

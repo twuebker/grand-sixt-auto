@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    name: Typecheck and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sample
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sample/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  perf:
+    name: Phone budget (headless)
+    runs-on: ubuntu-latest
+    needs: build
+    # Informational until we've seen it pass on GitHub's GPU-less runners; then remove this line.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: sample
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sample/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # GitHub runners have no GPU, so fps numbers here mean nothing.
+      # Draw calls and triangles are what this job checks.
+      - run: npm run perf -- --tiers low,medium

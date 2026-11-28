@@ -1,0 +1,11 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { getBounds } from '@gltf-transform/core';
+import { MeshoptDecoder } from 'meshoptimizer';
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const doc = await io.read(process.argv[2]);
+const sc = doc.getRoot().listScenes()[0];
+console.log('scene bounds', JSON.stringify(getBounds(sc)));
+for (const n of doc.getRoot().listNodes()) if (/Steering|^Wheel|SeatsColor1|Headlights|Taillights|Dash/.test(n.getName())) console.log(n.getName(), 'T', n.getTranslation().map(v=>+v.toFixed(3)), 'R', n.getRotation().map(v=>+v.toFixed(3)), 'world', n.getWorldTranslation().map(v=>+v.toFixed(3)));
+for (const n of sc.listChildren()) console.log('root child', n.getName(), n.getRotation(), n.getScale());

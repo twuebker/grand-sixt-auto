@@ -1,0 +1,1059 @@
+{
+  "date": "2026-11-28T07:02:33.877Z",
+  "runs": [
+    {
+      "tier": "low",
+      "net": "unthrottled",
+      "firstFrame": 2.02,
+      "heroReady": 2.28,
+      "bytesToFirstFrame": 1898434,
+      "lazyBytes": 1009262,
+      "waterfall": [
+        {
+          "url": "/?quality=low",
+          "startMs": 0,
+          "endMs": 26,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 42,
+          "endMs": 153,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 43,
+          "endMs": 156,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 43,
+          "endMs": 546,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 285,
+          "endMs": 542,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 286,
+          "endMs": 539,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_1k.jpg",
+          "startMs": 286,
+          "endMs": 540,
+          "kB": 26,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_1k.webp",
+          "startMs": 286,
+          "endMs": 540,
+          "kB": 66,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_1k.webp",
+          "startMs": 287,
+          "endMs": 540,
+          "kB": 34,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 287,
+          "endMs": 546,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 287,
+          "endMs": 546,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 287,
+          "endMs": 547,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 287,
+          "endMs": 548,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 901,
+          "endMs": 925,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 901,
+          "endMs": 925,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 901,
+          "endMs": 928,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 901,
+          "endMs": 931,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 903,
+          "endMs": 950,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 903,
+          "endMs": 970,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 903,
+          "endMs": 991,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 903,
+          "endMs": 1009,
+          "kB": 112,
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "net": "Fast 4G",
+      "firstFrame": 2.86,
+      "heroReady": 3.25,
+      "bytesToFirstFrame": 1898434,
+      "lazyBytes": 1009262,
+      "waterfall": [
+        {
+          "url": "/?quality=low",
+          "startMs": 0,
+          "endMs": 69,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 85,
+          "endMs": 641,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 86,
+          "endMs": 156,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 86,
+          "endMs": 1846,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 822,
+          "endMs": 1420,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 824,
+          "endMs": 888,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_1k.jpg",
+          "startMs": 826,
+          "endMs": 1016,
+          "kB": 26,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_1k.webp",
+          "startMs": 826,
+          "endMs": 1205,
+          "kB": 66,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_1k.webp",
+          "startMs": 826,
+          "endMs": 1059,
+          "kB": 34,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 827,
+          "endMs": 1411,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 827,
+          "endMs": 1139,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 827,
+          "endMs": 1218,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 828,
+          "endMs": 1263,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 2054,
+          "endMs": 3020,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 2054,
+          "endMs": 2256,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 2055,
+          "endMs": 2585,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 2055,
+          "endMs": 2486,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 2056,
+          "endMs": 2681,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 2056,
+          "endMs": 2720,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 2056,
+          "endMs": 2818,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 2056,
+          "endMs": 2889,
+          "kB": 112,
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "tier": "medium",
+      "net": "unthrottled",
+      "firstFrame": 1.93,
+      "heroReady": 2.29,
+      "bytesToFirstFrame": 2094666,
+      "lazyBytes": 1121251,
+      "waterfall": [
+        {
+          "url": "/?quality=medium",
+          "startMs": 0,
+          "endMs": 4,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 19,
+          "endMs": 44,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 19,
+          "endMs": 27,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 20,
+          "endMs": 80,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 203,
+          "endMs": 221,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 204,
+          "endMs": 211,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_1k.jpg",
+          "startMs": 205,
+          "endMs": 220,
+          "kB": 26,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_1k.webp",
+          "startMs": 205,
+          "endMs": 221,
+          "kB": 66,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_n_1k.webp",
+          "startMs": 205,
+          "endMs": 221,
+          "kB": 14,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_1k.webp",
+          "startMs": 205,
+          "endMs": 222,
+          "kB": 34,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 205,
+          "endMs": 223,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_n.webp",
+          "startMs": 206,
+          "endMs": 226,
+          "kB": 129,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 206,
+          "endMs": 228,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 206,
+          "endMs": 228,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_n.webp",
+          "startMs": 206,
+          "endMs": 229,
+          "kB": 48,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 206,
+          "endMs": 229,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 489,
+          "endMs": 507,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 490,
+          "endMs": 500,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 490,
+          "endMs": 502,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 490,
+          "endMs": 503,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 491,
+          "endMs": 504,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 491,
+          "endMs": 504,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 492,
+          "endMs": 507,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 492,
+          "endMs": 507,
+          "kB": 112,
+          "lazy": true
+        },
+        {
+          "url": "/assets/build-DMLWddKE.js",
+          "startMs": 493,
+          "endMs": 530,
+          "kB": 109,
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "tier": "medium",
+      "net": "Fast 4G",
+      "firstFrame": 3.15,
+      "heroReady": 3.84,
+      "bytesToFirstFrame": 2094666,
+      "lazyBytes": 1121251,
+      "waterfall": [
+        {
+          "url": "/?quality=medium",
+          "startMs": 0,
+          "endMs": 65,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 83,
+          "endMs": 639,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 83,
+          "endMs": 152,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 83,
+          "endMs": 2018,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 785,
+          "endMs": 1523,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 785,
+          "endMs": 849,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_1k.jpg",
+          "startMs": 786,
+          "endMs": 968,
+          "kB": 26,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_1k.webp",
+          "startMs": 787,
+          "endMs": 1166,
+          "kB": 66,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_n_1k.webp",
+          "startMs": 787,
+          "endMs": 917,
+          "kB": 14,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_1k.webp",
+          "startMs": 787,
+          "endMs": 1075,
+          "kB": 34,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 787,
+          "endMs": 1551,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_n.webp",
+          "startMs": 787,
+          "endMs": 1582,
+          "kB": 129,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 787,
+          "endMs": 1202,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 787,
+          "endMs": 1330,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_n.webp",
+          "startMs": 787,
+          "endMs": 1510,
+          "kB": 48,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 787,
+          "endMs": 1478,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 2221,
+          "endMs": 3288,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 2222,
+          "endMs": 2423,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 2222,
+          "endMs": 2752,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 2222,
+          "endMs": 2654,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 2224,
+          "endMs": 2856,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 2224,
+          "endMs": 2904,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 2224,
+          "endMs": 3034,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 2224,
+          "endMs": 3141,
+          "kB": 112,
+          "lazy": true
+        },
+        {
+          "url": "/assets/build-DMLWddKE.js",
+          "startMs": 2226,
+          "endMs": 3172,
+          "kB": 109,
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "tier": "high",
+      "net": "unthrottled",
+      "firstFrame": 2.68,
+      "heroReady": 3.09,
+      "bytesToFirstFrame": 2455153,
+      "lazyBytes": 1121251,
+      "waterfall": [
+        {
+          "url": "/?quality=high",
+          "startMs": 0,
+          "endMs": 4,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 13,
+          "endMs": 33,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 14,
+          "endMs": 19,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 14,
+          "endMs": 49,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 148,
+          "endMs": 164,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 148,
+          "endMs": 156,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_2k.jpg",
+          "startMs": 149,
+          "endMs": 161,
+          "kB": 72,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_2k.webp",
+          "startMs": 149,
+          "endMs": 166,
+          "kB": 171,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_n_2k.webp",
+          "startMs": 149,
+          "endMs": 166,
+          "kB": 139,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_2k.webp",
+          "startMs": 149,
+          "endMs": 164,
+          "kB": 111,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 149,
+          "endMs": 165,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_n.webp",
+          "startMs": 149,
+          "endMs": 168,
+          "kB": 129,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 149,
+          "endMs": 170,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 149,
+          "endMs": 170,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_n.webp",
+          "startMs": 149,
+          "endMs": 170,
+          "kB": 48,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 150,
+          "endMs": 171,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 434,
+          "endMs": 452,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 434,
+          "endMs": 442,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 435,
+          "endMs": 445,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 435,
+          "endMs": 445,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 436,
+          "endMs": 449,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 436,
+          "endMs": 450,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 436,
+          "endMs": 451,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 436,
+          "endMs": 452,
+          "kB": 112,
+          "lazy": true
+        },
+        {
+          "url": "/assets/build-DMLWddKE.js",
+          "startMs": 437,
+          "endMs": 453,
+          "kB": 109,
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "tier": "high",
+      "net": "Fast 4G",
+      "firstFrame": 3.74,
+      "heroReady": 4.26,
+      "bytesToFirstFrame": 2455153,
+      "lazyBytes": 1121251,
+      "waterfall": [
+        {
+          "url": "/?quality=high",
+          "startMs": 0,
+          "endMs": 68,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-CDpJpStB.js",
+          "startMs": 79,
+          "endMs": 634,
+          "kB": 269,
+          "lazy": false
+        },
+        {
+          "url": "/assets/index-KfyMDbNj.css",
+          "startMs": 80,
+          "endMs": 147,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/rapier-17cfa80e.wasm",
+          "startMs": 80,
+          "endMs": 2348,
+          "kB": 1142,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_lo.glb",
+          "startMs": 791,
+          "endMs": 1589,
+          "kB": 143,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky.json",
+          "startMs": 791,
+          "endMs": 856,
+          "kB": 1,
+          "lazy": false
+        },
+        {
+          "url": "/assets/sky/sky_2k.jpg",
+          "startMs": 792,
+          "endMs": 1231,
+          "kB": 72,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_c_2k.webp",
+          "startMs": 792,
+          "endMs": 1722,
+          "kB": 171,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_n_2k.webp",
+          "startMs": 792,
+          "endMs": 1577,
+          "kB": 139,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/facade_orm_2k.webp",
+          "startMs": 792,
+          "endMs": 1510,
+          "kB": 111,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_c.webp",
+          "startMs": 792,
+          "endMs": 1863,
+          "kB": 123,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_n.webp",
+          "startMs": 792,
+          "endMs": 1995,
+          "kB": 129,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/asphalt_orm.webp",
+          "startMs": 793,
+          "endMs": 1707,
+          "kB": 13,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_c.webp",
+          "startMs": 793,
+          "endMs": 1747,
+          "kB": 20,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_n.webp",
+          "startMs": 793,
+          "endMs": 1935,
+          "kB": 48,
+          "lazy": false
+        },
+        {
+          "url": "/assets/tex/sidewalk_orm.webp",
+          "startMs": 793,
+          "endMs": 1854,
+          "kB": 16,
+          "lazy": false
+        },
+        {
+          "url": "/assets/car/car_hi.glb",
+          "startMs": 2550,
+          "endMs": 3619,
+          "kB": 339,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/bench.glb",
+          "startMs": 2550,
+          "endMs": 2751,
+          "kB": 26,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/trash_can.glb",
+          "startMs": 2550,
+          "endMs": 3079,
+          "kB": 90,
+          "lazy": true
+        },
+        {
+          "url": "/assets/props/hydrant.glb",
+          "startMs": 2550,
+          "endMs": 2981,
+          "kB": 70,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_casual.glb",
+          "startMs": 2551,
+          "endMs": 3183,
+          "kB": 110,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_casual.glb",
+          "startMs": 2552,
+          "endMs": 3230,
+          "kB": 121,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/man_suit.glb",
+          "startMs": 2552,
+          "endMs": 3361,
+          "kB": 117,
+          "lazy": true
+        },
+        {
+          "url": "/assets/peds/woman_tank.glb",
+          "startMs": 2552,
+          "endMs": 3468,
+          "kB": 112,
+          "lazy": true
+        },
+        {
+          "url": "/assets/build-DMLWddKE.js",
+          "startMs": 2553,
+          "endMs": 3500,
+          "kB": 109,
+          "lazy": true
+        }
+      ]
+    }
+  ]
+}
