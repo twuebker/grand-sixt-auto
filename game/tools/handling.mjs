@@ -11,6 +11,10 @@
 //            spin = a rear tyre slides (slip angle > 12°) or overshoot > 130°, plough = path radius > 18 m.
 //            maxBetaDeg is reported but not judged: at R ≈ 5 m the body slip at the centre of mass is
 //            ~atan(b / R) ≈ 15–20° from geometry alone, with the tyres gripping
+//  turn      turning circle kerb to kerb: full lock at ~7 km/h, outside front tyre's outer edge
+//  step      step steer at 50 km/h (full key press): press → 63 % of the steady yaw rate
+//  roll      body roll per g in a steady 0.4 g turn at 60 km/h
+//  hbturn    handbrake turn at 50 km/h: full lock + Space for 0 / 0.4 / 0.6 / 0.8 s (held lock, and a driver who catches it)
 //  exit      R = 30 m at 50 km/h, then full throttle with the steering held for 1.2 s, then a
 //            driver catches the slide with counter-steer (steer toward the slide). max body slip
 import { chromium } from 'playwright';
@@ -213,7 +217,117 @@ if (tests.includes('exit')) {
   }
   results.exit = await p;
 }
+// ---------- turning circle (full lock at walking pace) ----------
+// kerb to kerb: the circle the outside front tyre's outer edge draws, full left lock at ~7 km/h
+if (tests.includes('turn')) results.turn = await page.evaluate(() => {
+  const H = window.H, d = window.game.driving, T = window.game.THREE;
+  const dm = d.spec.dims, tyreW = d.spec.handling.tyres.front.widthMm / 1000;
+  let yaw0 = null, swept = 0, lastYaw = 0; const pts = []; let deltaMax = 0;
+  const ctrl = (dt, s, t) => {
+    // outside (right, -X) front wheel centre in the world
+    const r = d.body.rotation(), q = new T.Quaternion(r.x, r.y, r.z, r.w);
+    const w = new T.Vector3(-dm.wheelX, 0, dm.wheelZFront).applyQuaternion(q);
+    if (t > 3) {
+      if (yaw0 === null) { yaw0 = s.yaw; lastYaw = s.yaw; }
+      swept += Math.abs(H.wrapAng(s.yaw - lastYaw)); lastYaw = s.yaw;
+      pts.push([s.x + w.x, s.z + w.z]); deltaMax = Math.max(deltaMax, Math.abs(s.delta));
+      if (swept >= 2 * Math.PI) {
+        // least-squares circle (Kasa) through the wheel-centre path
+        let sx = 0, sz = 0; for (const [x, z] of pts) { sx += x; sz += z; } const mx = sx / pts.length, mz = sz / pts.length;
+        let suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+        for (const [x, z] of pts) { const u = x - mx, v = z - mz; suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u; }
+        const det = suu * svv - suv * suv, uc = (0.5 * (suuu + suvv) * svv - 0.5 * (svvv + svuu) * suv) / det, vc = (0.5 * (svvv + svuu) * suu - 0.5 * (suuu + suvv) * suv) / det;
+        const R = Math.sqrt(uc * uc + vc * vc + (suu + svv) / pts.length);
+        ctrl.result = { kerbToKerbM: +(2 * (R + tyreW / 2)).toFixed(2), outerWheelRadiusM: +R.toFixed(2), lockDeg: +(deltaMax * 180 / Math.PI).toFixed(1), kmh: +(s.v * 3.6).toFixed(1),
+          geometricKerbToKerbM: +(2 * (H.L / Math.sin(deltaMax) + tyreW / 2)).toFixed(2) };
+        return 'done';
+      }
+    }
+    if (t > 40) { ctrl.result = { error: 'did not complete a circle' }; return 'done'; }
+    return { steer: -1, throttle: Math.max(0, Math.min(0.4, (2 - s.v) * 0.5)), brake: s.v > 2.6 ? 0.3 : 0 };
+  };
+  return H.run(300, -500, 0, 2, ctrl);
+});
+// ---------- step steer at 50 km/h (keyboard: full press) ----------
+// response: press → 63 % of the steady yaw rate (incl. the steering ramp); also the road-wheel ramp time
+if (tests.includes('step')) results.step = await page.evaluate(() => {
+  const H = window.H, v0 = 50 / 3.6; const tr = []; let tPress = 1.0, ss = null;
+  const ctrl = (dt, s, t) => {
+    const throttle = Math.max(0, Math.min(1, 0.25 + (v0 - s.v) * 0.8));
+    if (t < tPress) return { throttle };
+    tr.push([t - tPress, s.r, s.delta]);
+    if (t - tPress > 3) {
+      const tail = tr.filter((x) => x[0] > 2.4); ss = tail.reduce((a, x) => a + x[1], 0) / tail.length;
+      const dss = tail.reduce((a, x) => a + x[2], 0) / tail.length;
+      const t63 = tr.find((x) => Math.abs(x[1]) >= 0.632 * Math.abs(ss))?.[0];
+      const t90d = tr.find((x) => Math.abs(x[2]) >= 0.9 * Math.abs(dss))?.[0];
+      const peak = tr.reduce((a, x) => Math.max(a, Math.abs(x[1])), 0);
+      ctrl.result = { yawT63s: t63 != null ? +t63.toFixed(3) : null, wheelT90s: t90d != null ? +t90d.toFixed(3) : null, ssYawDegS: +(ss * 57.3).toFixed(1), overshootPct: +((peak / Math.abs(ss) - 1) * 100).toFixed(0), deltaDeg: +(dss * 57.3).toFixed(1), latG: +(Math.abs(ss) * s.v / 9.81).toFixed(2), kmh: +(s.v * 3.6).toFixed(1) };
+      return 'done';
+    }
+    return { steer: -1, throttle };
+  };
+  return H.run(300, -500, 0, v0, ctrl, 60);
+});
+// ---------- body roll per g (steady turn at 0.4 g) ----------
+if (tests.includes('roll')) results.roll = await page.evaluate(() => {
+  const H = window.H, d = window.game.driving, T = window.game.THREE, v0 = 60 / 3.6, R = v0 * v0 / (0.4 * 9.81);
+  const sm = []; let integ = 0; const cx = 440, cz = 0;
+  const ctrl = (dt, s, t) => {
+    const dx = s.x - cx, dz = s.z - cz, rad = Math.hypot(dx, dz), e = rad - R;
+    const ang = Math.atan2(dx, dz), tx = Math.cos(ang), tz = -Math.sin(ang);
+    const hdgErr = H.wrapAng(Math.atan2(tx, tz) - s.yaw); integ += e * dt;
+    const delta = Math.atan(H.L / R) + 0.04 * e + 0.004 * integ + 0.9 * hdgErr;
+    if (t > 6) {
+      const r = d.body.rotation(), q = new T.Quaternion(r.x, r.y, r.z, r.w);
+      const u = new T.Vector3(0, 1, 0).applyQuaternion(q.clone().invert()); // world up in the body frame
+      sm.push([Math.atan2(u.x, u.y) * 180 / Math.PI, s.v * s.r / 9.81]);
+    }
+    if (t > 10) {
+      const roll = sm.reduce((a, x) => a + x[0], 0) / sm.length, ay = sm.reduce((a, x) => a + x[1], 0) / sm.length;
+      ctrl.result = { rollDeg: +Math.abs(roll).toFixed(2), latG: +ay.toFixed(3), rollDegPerG: +(Math.abs(roll) / Math.abs(ay)).toFixed(2) };
+      return 'done';
+    }
+    return { steer: -Math.max(-1, Math.min(1, delta / H.lock(Math.abs(s.v)))), throttle: Math.max(0, Math.min(1, 0.25 + (v0 - s.v) * 0.8)) };
+  };
+  return H.run(cx - R, cz, 0, v0, ctrl, 60);
+});
+// ---------- handbrake turn (Space) at 50 km/h ----------
+// full left + Space for hb s, then release; a driver holds full lock until 75° turned, then catches it:
+// road wheels along the velocity (counter-steer) plus a heading term toward 90°, 40 % throttle.
+// yawAt2s: turned after 2 s with the lock simply held (no catch); the catch run reports the corner it needed.
+for (const hb of [0, 0.4, 0.6, 0.8]) if (tests.includes('hbturn')) results[`hbturn_${hb}`] = await page.evaluate(async (hb) => {
+  const H = window.H; const out = {};
+  for (const mode of ['hold', 'catch']) {
+    out[mode] = await new Promise((res) => {
+      let yaw0 = null, x0 = 0, z0 = 0, maxB = 0, at90 = null, caught = false;
+      const ctrl = (dt, s, t) => {
+        if (yaw0 === null) { yaw0 = s.yaw; x0 = s.x; z0 = s.z; }
+        const turned = H.wrapAng(s.yaw - yaw0) * 180 / Math.PI; // + = left (as in the junction test)
+        maxB = Math.max(maxB, Math.abs(s.beta));
+        // displacement in the start frame: along (forward) and across (left)
+        const fx = Math.sin(yaw0), fz = Math.cos(yaw0), along = (s.x - x0) * fx + (s.z - z0) * fz, across = (s.x - x0) * fz - (s.z - z0) * fx;
+        if (at90 === null && turned >= 90) at90 = { t: +t.toFixed(2), alongM: +along.toFixed(1), acrossM: +Math.abs(across).toFixed(1), kmh: Math.round(s.v * 3.6) };
+        const end = mode === 'hold' ? 2 : 3.5;
+        if (t >= end || Math.abs(s.beta) > 1.3) {
+          // exit direction: the velocity heading in the start frame (90 = turned the corner, left)
+          const vdir = turned + s.beta * 180 / Math.PI; // β > 0: velocity left of the heading
+          ctrl.result = { turnedDeg: Math.round(turned), velocityDirDeg: Math.round(vdir), betaDeg: +(s.beta * 57.3).toFixed(1), maxBetaDeg: +(maxB * 57.3).toFixed(1), kmh: Math.round(s.v * 3.6), at90, spun: Math.abs(s.beta) > 1.3 || turned > 160 };
+          return 'done';
+        }
+        if (t < hb) return { steer: -1, handbrake: true };
+        if (mode === 'hold' || (!caught && turned < 75)) return { steer: -1, throttle: mode === 'hold' ? 0 : 0.2 };
+        caught = true;
+        const lock = H.lock(Math.abs(s.v));
+        const delta = 1.0 * s.beta + 0.8 * (90 - turned) * Math.PI / 180; // + = left
+        return { steer: -Math.max(-1, Math.min(1, delta / lock)), throttle: 0.4 };
+      };
+      H.run(300, -300, 0, 50 / 3.6, ctrl, 40).then(res);
+    });
+  }
+  return out;
+}, hb);
 // the car under test, and its spec-sheet targets when it came from public/cars/<id>.json
-const car = await page.evaluate(() => { const sp = window.game.driving.spec; return { id: sp.id, name: sp.name, mass: sp.tuning.mass, layout: sp.handling.drivetrain.layout, target: sp.catalog ?? null }; });
+const car = await page.evaluate(() => { const sp = window.game.driving.spec; return { id: sp.id, name: sp.name, mass: sp.tuning.mass, layout: sp.handling.drivetrain.layout, steering: sp.handling.steering, wheelbase: +(sp.dims.wheelZFront - sp.dims.wheelZRear).toFixed(3), target: sp.catalog ?? null }; });
 console.log(JSON.stringify({ url, car, ...results, errors: errs }, null, 1));
 await browser.close();
