@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "luxury",
+  "name": "Luxury saloon",
+  "category": "car",
+  "class": "luxury",
+  "acriss": "LDAR",
+  "paints": [
+    "#0b0b0b",
+    "#4a4a4a",
+    "#e9e6df"
+  ],
+  "specs": {
+    "massKg": 2050,
+    "powerKw": 290,
+    "torqueNm": 600,
+    "drivetrain": "awd",
+    "gearbox": "automatic",
+    "gears": 9,
+    "topSpeedKmh": 250,
+    "zeroTo100s": 4.9,
+    "tyreWidthMm": 255,
+    "lengthMm": 5200,
+    "widthMm": 1950,
+    "heightMm": 1490,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 4,
+    "luggageL": 520,
+    "fuel": "hybrid",
+    "licence": "B",
+    "minAge": 25,
+    "pricePerDayEur": 160,
+    "blurb": "Top-class comfort, quiet ride and effortless power for long distances."
+  },
+  "tuning": {}
+}

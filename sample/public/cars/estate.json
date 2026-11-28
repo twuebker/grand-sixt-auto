@@ -1,0 +1,42 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "estate",
+  "name": "Estate",
+  "category": "car",
+  "class": "estate",
+  "acriss": "SWAR",
+  "paints": [
+    "#5a5f66",
+    "#f0f0f0",
+    "#20324f"
+  ],
+  "specs": {
+    "massKg": 1550,
+    "powerKw": 110,
+    "torqueNm": 320,
+    "drivetrain": "fwd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 215,
+    "zeroTo100s": 9.2,
+    "tyreWidthMm": 215,
+    "lengthMm": 4700,
+    "widthMm": 1830,
+    "heightMm": 1480,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 5,
+    "luggageL": 600,
+    "fuel": "diesel",
+    "licence": "B",
+    "pricePerDayEur": 55,
+    "blurb": "Lots of space for luggage, sports gear or a family holiday."
+  },
+  "tuning": {}
+}

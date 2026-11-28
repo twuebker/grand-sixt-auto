@@ -1,0 +1,42 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "economy",
+  "name": "Small hatchback",
+  "category": "car",
+  "class": "economy",
+  "acriss": "EDMR",
+  "paints": [
+    "#d8d8d8",
+    "#b3202a",
+    "#1c1c1c"
+  ],
+  "specs": {
+    "massKg": 1050,
+    "powerKw": 55,
+    "torqueNm": 95,
+    "drivetrain": "fwd",
+    "gearbox": "manual",
+    "gears": 5,
+    "topSpeedKmh": 170,
+    "zeroTo100s": 13.5,
+    "tyreWidthMm": 175,
+    "lengthMm": 3700,
+    "widthMm": 1680,
+    "heightMm": 1480,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 4,
+    "doors": 5,
+    "luggageL": 250,
+    "fuel": "petrol",
+    "licence": "B",
+    "pricePerDayEur": 29,
+    "blurb": "Small, light and easy to park. Ideal for the city and short trips."
+  },
+  "tuning": {}
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "convertible",
+  "name": "Convertible",
+  "category": "car",
+  "class": "convertible",
+  "acriss": "CTAR",
+  "paints": [
+    "#e9e9e9",
+    "#1e5aa8",
+    "#8b0000"
+  ],
+  "specs": {
+    "massKg": 1600,
+    "powerKw": 135,
+    "torqueNm": 300,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 240,
+    "zeroTo100s": 7.5,
+    "tyreWidthMm": 225,
+    "lengthMm": 4500,
+    "widthMm": 1820,
+    "heightMm": 1390,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 4,
+    "doors": 2,
+    "luggageL": 280,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 21,
+    "pricePerDayEur": 89,
+    "blurb": "Open-top driving for sunny days and coastal roads."
+  },
+  "tuning": {}
+}

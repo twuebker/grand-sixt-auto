@@ -1,0 +1,46 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "sedan",
+  "name": "Mid-size sedan",
+  "category": "car",
+  "class": "midsize",
+  "acriss": "SDAR",
+  "model": {
+    "hi": "car/car_hi.glb",
+    "lo": "car/car_lo.glb"
+  },
+  "paints": [
+    "#1d3f7a",
+    "#c9c9c9",
+    "#111111"
+  ],
+  "specs": {
+    "massKg": 1380,
+    "powerKw": 110,
+    "torqueNm": 220,
+    "drivetrain": "fwd",
+    "gearbox": "automatic",
+    "gears": 6,
+    "topSpeedKmh": 210,
+    "zeroTo100s": 9.0,
+    "tyreWidthMm": 205,
+    "lengthMm": 4360,
+    "widthMm": 1800,
+    "heightMm": 1340,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 4,
+    "luggageL": 480,
+    "fuel": "petrol",
+    "licence": "B",
+    "pricePerDayEur": 49,
+    "blurb": "Comfortable sedan with a big boot for business trips and holidays."
+  },
+  "tuning": {}
+}

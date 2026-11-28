@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "transporter",
+  "name": "Cargo van",
+  "category": "van",
+  "class": "transporter",
+  "acriss": "FKMR",
+  "paints": [
+    "#ffffff",
+    "#c0c0c0"
+  ],
+  "specs": {
+    "massKg": 2100,
+    "powerKw": 103,
+    "torqueNm": 340,
+    "drivetrain": "fwd",
+    "gearbox": "manual",
+    "gears": 6,
+    "topSpeedKmh": 160,
+    "zeroTo100s": 14.5,
+    "tyreWidthMm": 215,
+    "lengthMm": 5900,
+    "widthMm": 2050,
+    "heightMm": 2500,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 3,
+    "doors": 4,
+    "luggageL": 11000,
+    "fuel": "diesel",
+    "cargoM3": 11,
+    "payloadKg": 1200,
+    "licence": "B",
+    "pricePerDayEur": 89,
+    "blurb": "Moving or delivering: 11 m3 of cargo space and 1.2 t payload, drivable with a normal licence."
+  },
+  "tuning": {}
+}

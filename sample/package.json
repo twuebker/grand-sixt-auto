@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "perf": "node tools/perf.mjs",
-    "loadprofile": "node tools/loadprofile.mjs"
+    "loadprofile": "node tools/loadprofile.mjs",
+    "check:cars": "node tools/check-cars.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
