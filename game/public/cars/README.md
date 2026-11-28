@@ -21,13 +21,50 @@ Use generic names (`Premium sedan`), never real brand or model names, and no man
 
 | Part | Who reads it | What goes in |
 |---|---|---|
-| `specs` | The game (driving physics) | Real-world numbers: weight, power, torque, driven wheels, gearbox, top speed, 0–100, tyre width, size, driver aids |
+| `specs` | The game (driving physics) | Real-world numbers: weight, power, torque, driven wheels, gearbox, top speed, 0–100, tyre width, size, wheelbase, track, tyre size, driver aids |
 | `product` | Car selection and AI advisor | Seats, doors, boot, fuel, range, cargo, licence, demo price, a short description |
 | `model` | The game (3D) | The detailed and the simple 3D model in `public/assets/`. Leave it out until a model exists: the game then shows the default sedan |
 
 `tuning` is for physics experts only and normally stays empty `{}`. The game derives the driving
 feel from `specs`: for example, a light car with lots of power and rear-wheel drive will
 step out at the back if you push it.
+
+## Wheels and size
+
+Three optional fields in `specs` give the wheel geometry. The game places the wheels and sizes the car from
+them; `npm run check:cars` prints what it derives for every car.
+
+| Field | What | Example |
+|---|---|---|
+| `wheelbaseMm` | Front axle to rear axle, whole millimetres | `2615` |
+| `trackMm` | Left to right tyre centre; the average of the front and rear track | `1400` |
+| `tyreSize` | As on the tyre sidewall: `width/profile Rrim`, vans may add `C` (commercial) | `"205/55 R16"`, `"215/65 R16C"` |
+
+The tyre width in `tyreSize` must equal `tyreWidthMm`. The wheel radius in mm is
+
+    radius = rim × 25.4 / 2 + width × profile / 100
+
+Example: the sedan has `"205/50 R16"`: 16 × 25.4 / 2 + 205 × 50 / 100 = 203.2 + 102.5 = **305.7 mm**.
+Its 3D model's wheels measure 305 mm; the 0.7 mm difference is accepted. The default game keeps using the
+model's measured numbers, so the sedan drives the same with or without `?car=sedan`.
+
+When a field is missing, check-cars warns (no error) and the game uses a rule of thumb: wheelbase 0.6 × length,
+track 0.86 × width, and a 55 profile tyre of `tyreWidthMm` on a typical rim (15″ below 195 mm, 16″ below 225,
+17″ below 245, otherwise 18″).
+
+### 3D models: where the wheels go
+
+A car's own model must put its wheels at exactly these numbers, so that what you see is what drives:
+
+- Four wheel nodes named `FL`, `FR`, `RL`, `RR` (front left, front right, rear left, rear right).
+- Each node's pivot (origin) is the wheel centre, and the axle is the node's local X axis.
+- Model frame: metres, +Y up, **+Z forward** (the car's nose points to +Z), +X to the car's left, origin on
+  the ground midway between the axles.
+- So `|FL.z − RL.z|` = `wheelbaseMm` / 1000, `|FL.x − FR.x|` = `trackMm` / 1000, and each wheel centre sits
+  one radius (from `tyreSize`) above the ground.
+
+Until a car has its own model, the game stretches the sedan model to the car's length, width and height
+and places its wheels at these numbers.
 
 ## Lineup
 
@@ -50,5 +87,5 @@ Prices are placeholders for the demo.
 
 ## Status
 
-The files are checked by CI. The game itself still drives the built-in sedan until the loader
-(JSON to physics) is merged; after that, `?car=<id>` picks a car.
+The files are checked by CI. `?car=<id>` drives a car from this folder (e.g. `?car=transporter`); without it
+the game drives the built-in test sedan.

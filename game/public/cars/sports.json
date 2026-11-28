@@ -23,6 +23,9 @@
     "lengthMm": 4500,
     "widthMm": 1900,
     "heightMm": 1300,
+    "wheelbaseMm": 2450,
+    "trackMm": 1600,
+    "tyreSize": "295/30 R20",
     "aids": {
       "abs": true,
       "traction": true,

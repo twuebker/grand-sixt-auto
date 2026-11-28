@@ -23,6 +23,9 @@
     "lengthMm": 4800,
     "widthMm": 1830,
     "heightMm": 1440,
+    "wheelbaseMm": 2850,
+    "trackMm": 1580,
+    "tyreSize": "245/45 R18",
     "aids": {
       "abs": true,
       "traction": true,

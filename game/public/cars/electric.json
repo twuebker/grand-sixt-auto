@@ -23,6 +23,9 @@
     "lengthMm": 4580,
     "widthMm": 1850,
     "heightMm": 1620,
+    "wheelbaseMm": 2770,
+    "trackMm": 1590,
+    "tyreSize": "235/55 R19",
     "aids": {
       "abs": true,
       "traction": true,

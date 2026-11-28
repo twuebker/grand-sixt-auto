@@ -27,6 +27,9 @@
     "lengthMm": 4360,
     "widthMm": 1800,
     "heightMm": 1340,
+    "wheelbaseMm": 2615,
+    "trackMm": 1400,
+    "tyreSize": "205/50 R16",
     "aids": {
       "abs": true,
       "traction": true,
