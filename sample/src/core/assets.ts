@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAR } from '../car/carSpec';
+import { ACTIVE_CAR } from '../car/carSpec';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { quality } from './config';
@@ -43,7 +43,7 @@ export async function loadAssets(manager: THREE.LoadingManager, renderer: THREE.
   const r = quality.textureRes;
   const names = ['asphalt_c', 'asphalt_n', 'asphalt_orm', 'sidewalk_c', 'sidewalk_n', 'sidewalk_orm'] as const;
   const [carLo, sky, sunJson, facadeC, facadeN, facadeORM, ...ground] = await Promise.all([
-    gltf.loadAsync(BASE + DEFAULT_CAR.models.lo),
+    gltf.loadAsync(BASE + ACTIVE_CAR.models.lo),
     tl.loadAsync(BASE + `sky/sky_${r}.jpg`),
     fetch(BASE + 'sky/sky.json').then((x) => x.json()),
     tex(`facade_c_${r}`, true),
@@ -69,7 +69,7 @@ export type Furniture = { bench: GLTF; trash: GLTF; hydrant: GLTF };
 
 /** Full-detail model of the car the player drives (streams in after the first frame). */
 export function loadHeroModel(): Promise<GLTF> {
-  return gltfLoader().loadAsync(BASE + DEFAULT_CAR.models.hi);
+  return gltfLoader().loadAsync(BASE + ACTIVE_CAR.models.hi);
 }
 
 /** Benches, trash cans and hydrants (stream in after the first frame). */

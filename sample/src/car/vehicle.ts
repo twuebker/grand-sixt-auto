@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import type { CarVisual } from './carModel';
-import { DEFAULT_CAR, torqueAt, type CarSpec } from './carSpec';
+import { ACTIVE_CAR, torqueAt, type CarSpec } from './carSpec';
 
 /** Driving input for one physics step. */
 export interface DriveInput {
@@ -11,8 +11,8 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
-/** Kept for existing imports: the default car's tuning. Per-car values live in `CarSpec` (carSpec.ts). */
-export const TUNING = DEFAULT_CAR.tuning;
+/** Kept for existing imports: the active car's tuning. Per-car values live in `CarSpec` (carSpec.ts). */
+export const TUNING = ACTIVE_CAR.tuning;
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -46,7 +46,7 @@ export class Vehicle {
   readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
   get speed(): number { return this.telemetry.speed; }
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = ACTIVE_CAR) {
     this.telemetry.rpm = spec.tuning.idleRpm;
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
     this.body = world.createRigidBody(

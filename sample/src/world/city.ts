@@ -256,13 +256,13 @@ function firstMesh(root: THREE.Object3D): THREE.Mesh | null {
   return found;
 }
 
-function streetLightPole(): THREE.BufferGeometry {
+export function streetLightPole(): THREE.BufferGeometry {
   const base = new THREE.CylinderGeometry(0.16, 0.2, 0.6, 10).translate(0, 0.3, 0);
   const pole = new THREE.CylinderGeometry(0.075, 0.12, 7, 10).translate(0, 3.5, 0);
   return mergeGeometries([base, pole])!;
 }
 
-function streetLightHead(): THREE.BufferGeometry {
+export function streetLightHead(): THREE.BufferGeometry {
   // gently curved arm out over the road (+Z local) and a flat luminaire
   const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 6.8, 0), new THREE.Vector3(0, 7.25, 0.6), new THREE.Vector3(0, 7.15, 1.6));
   const arm = new THREE.TubeGeometry(curve, 8, 0.05, 6);

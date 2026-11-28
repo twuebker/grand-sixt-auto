@@ -3,12 +3,13 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { quality } from '../core/config';
 import { mergeByMaterial, toFloat32 } from './merge';
-import { DEFAULT_CAR } from './carSpec';
+import { ACTIVE_CAR } from './carSpec';
+import { buildLivery } from '../product/livery';
 import { contactShadows } from './contactShadow';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** The default car's dimensions (+ cockpit eye), kept for existing imports. Per-car values live in `CarSpec`. */
-export const CAR = { ...DEFAULT_CAR.dims, eye: DEFAULT_CAR.camera.cockpitEye };
+/** The active car's dimensions (+ cockpit eye), kept for existing imports. Per-car values live in `CarSpec`. */
+export const CAR = { ...ACTIVE_CAR.dims, eye: ACTIVE_CAR.camera.cockpitEye };
 
 export interface CarVisual {
   group: THREE.Group;            // attach to the physics body pose
@@ -191,18 +192,23 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
   const keep = (o: THREE.Object3D) => isWheelNode(o) || o === steeringSrc;
   const lo = quality.tier !== 'high';
   const smallTrim: THREE.BufferGeometry[] = [];
+  const paintMat = remap(paintKey(src));
+  let paintGeo: THREE.BufferGeometry | undefined;
   for (const [mat, g0] of mergeByMaterial(src, keep, remap)) {
     // the decimated body has faceted normals that read as dents in reflections: smooth below 35° creases
-    const geo = mat === remap(paintKey(src)) ? toCreasedNormals(g0, THREE.MathUtils.degToRad(35)) : g0;
+    const geo = mat === paintMat ? (paintGeo = toCreasedNormals(g0, THREE.MathUtils.degToRad(35))) : g0;
     const verts = geo.getAttribute('position').count;
     // Low/Medium: small untextured-looking bits (floormat, hardware, plate, trim slivers) share one dark draw
     if (lo && verts < 1200 && (slotOf(mat.name) === 'keep' || slotOf(mat.name) === 'interior') && mat.name !== '') { smallTrim.push(stripUV(geo)); continue; }
     const mesh = new THREE.Mesh(geo, mat);
+    if (ACTIVE_CAR.hollowCabin && !mat.transparent) mat.side = THREE.DoubleSide;
     mesh.castShadow = verts > (lo ? 10000 : 3000) && !mat.transparent;
     mesh.receiveShadow = true;
     model.add(mesh);
   }
   if (smallTrim.length) model.add(new THREE.Mesh(mergeGeometries(smallTrim)!, new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.7 })));
+  const logo = buildLivery(paintGeo, ACTIVE_CAR.livery);
+  if (logo) model.add(logo);
 
   // steering wheel: keep its node, re-attached to the model so its pose is preserved
   let steering: CarVisual['steering'] = null;
@@ -221,7 +227,7 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
     steering = { node, base: node.quaternion.clone() };
   } else {
     // the model's cabin has no steering wheel or instruments: add a wheel and the live cluster in front of the driver
-    const c = DEFAULT_CAR.camera.cockpitEye;
+    const c = ACTIVE_CAR.camera.cockpitEye;
     const node = cockpitWheel();
     node.position.set(c.x, c.y + CAR.rideHeight - 0.25, c.z + 0.44);
     node.rotation.x = THREE.MathUtils.degToRad(-62); // column (local Y) tilted up toward the driver
@@ -255,8 +261,9 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation): CarV
       };
       const g = new THREE.Group();
       for (const [mat, geo] of mergeByMaterial(clone, () => false, group)) g.add(new THREE.Mesh(geo, mat));
-      // merging bakes relative to the wheel node itself; when the node is the mesh, keep its own (dequantisation) scale
-      if ((clone as THREE.Mesh).isMesh) g.scale.copy(clone.scale);
+      // merging bakes relative to the wheel node itself, so keep the node's own (dequantisation) scale. This holds
+      // both when the node is the mesh and when it is a group of meshes (a wheel with several materials).
+      g.scale.copy(clone.scale);
       clone = g;
     }
     clone.position.set(0, 0, 0);
@@ -367,6 +374,8 @@ export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation): CarVis
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  const logo = buildLivery(parts.body.find((p) => p.slot === 'paint')?.geometry, ACTIVE_CAR.livery, -CAR.rideHeight);
+  if (logo) group.add(logo);
   // Lo cars are only shown parked (the driven car gets the hero visual), so their wheels are baked into
   // two static meshes (all tyres, all rims) instead of 8 draws; the pivots stay as empty transforms.
   const corners = [[CAR.wheelX, CAR.wheelZFront], [-CAR.wheelX, CAR.wheelZFront], [CAR.wheelX, CAR.wheelZRear], [-CAR.wheelX, CAR.wheelZRear]];

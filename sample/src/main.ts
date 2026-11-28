@@ -4,12 +4,11 @@ import { createPhysicsWorld, castStatic } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
-import { buildCity } from './world/city';
+import { activeSite } from './world/site';
 import { InstanceCuller } from './world/instanceCuller';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
-import { DEFAULT_CAR } from './car/carSpec';
-import { roadCoord, ROAD_W, LANE_OFFSET } from './world/layout';
+import { ACTIVE_CAR } from './car/carSpec';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -52,30 +51,29 @@ async function main() {
 
   const scene = new THREE.Scene();
   const env = new Environment(scene, renderer, assets);
-  const { culler, addFurniture } = buildCity(scene, world, assets);
+  // where we drive: the city by default, the Sixt lot with ?scene=lot (see world/site.ts)
+  const site = activeSite();
+  // no road network off the city: no traffic, pedestrians, traffic lights or road props
+  if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
+  const { culler, addFurniture } = site.build(scene, world, assets);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
-  const props = new DynamicProps(scene, world);
-  contactShadows.attach(scene, DEFAULT_CAR.dims);
+  const props = site.streetLife ? new DynamicProps(scene, world) : null;
+  contactShadows.attach(scene, ACTIVE_CAR.dims);
 
-  // spawn: player on the sidewalk next to the test-drive car on the main street (road 2, heading +X)
-  const laneZ = roadCoord(2) + LANE_OFFSET;
-  const carSpawn = new THREE.Vector3(roadCoord(1) + ROAD_W / 2 + 4, 0, laneZ);
-  const playerSpawn = new THREE.Vector3(carSpawn.x - 1.5, 0.15, roadCoord(2) + ROAD_W / 2 + 1.2);
+  // spawn: the site's test-drive car (first) and parked cars, the player on foot next to it
+  const carSpawn = site.cars[0].pos;
+  const playerSpawn = site.player;
 
   // one hero (full detail) visual follows whichever car the player drives; others use the LOD model
-  const colors = [0x2a4466, 0xa7acb2, 0x7a1418]; // hero: dark blue metallic; parked: silver, deep red
+  const colors = ACTIVE_CAR.paints ?? [0x2a4466, 0xa7acb2, 0x7a1418]; // default: hero dark blue metallic; parked: silver, deep red
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
-  const loVisuals: CarVisual[] = colors.map((c) => buildLoCar(assets.carLo, c));
+  const loVisuals: CarVisual[] = site.cars.map((_, i) => buildLoCar(assets.carLo, colors[i % colors.length]));
   const heroColors = new Map<CarVisual, number>();
-  const vehicles: Vehicle[] = [
-    new Vehicle(scene, world, carSpawn, Math.PI / 2, loVisuals[0]),
-    new Vehicle(scene, world, new THREE.Vector3(roadCoord(1) - LANE_OFFSET, 0, roadCoord(2) + 20), Math.PI, loVisuals[1]),
-    new Vehicle(scene, world, new THREE.Vector3(roadCoord(3) + 16, 0, roadCoord(3) - LANE_OFFSET), -Math.PI / 2, loVisuals[2]),
-  ];
-  vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i]));
+  const vehicles: Vehicle[] = site.cars.map((c, i) => new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i]));
+  vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i % colors.length]));
   const vehicleLo = new Map<Vehicle, CarVisual>(vehicles.map((v) => [v, v.visual]));
   let heroPaint: THREE.MeshPhysicalMaterial | null = null;
   const giveHero = (v: Vehicle | null) => {
@@ -91,14 +89,16 @@ async function main() {
   giveHero(vehicles[0]);
 
   const player = new Player(scene, world, playerSpawn);
-  const signals = new TrafficSignals(world);
-  scene.add(signals.mesh);
-  culler.register(signals.mesh, quality.cameraFar * 0.5);
+  const signals = site.streetLife ? new TrafficSignals(world) : null;
+  if (signals) {
+    scene.add(signals.mesh);
+    culler.register(signals.mesh, quality.cameraFar * 0.5);
+  }
   const traffic = new Traffic(scene, world, carSpawn, assets.carLo, signals);
   const peds = new Pedestrians(scene);
 
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
-  cam.setYaw(2.55);
+  cam.setYaw(site.cameraYaw);
   const post = new PostFX(renderer, scene, cam.camera);
 
   // streamed after the first frame; shaders are compiled before the models appear, so there is no hitch
@@ -109,8 +109,9 @@ async function main() {
     hero = h;
     giveHero(heroHolder);
   }).catch((e) => console.warn('hero car model failed to load; keeping the LOD model', e));
-  loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
+  if (site.streetLife) loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
     .catch((e) => console.warn('street furniture failed to load', e));
+  site.stream?.(scene, world, renderer, cam.camera).catch((e) => console.warn(`${site.id}: streamed content failed to load`, e));
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
@@ -242,7 +243,7 @@ async function main() {
     for (let k = 0; k < n; k++) {
       for (const v of vehicles) v.prePhysics(h, v === driving ? drive : null);
       if (!driving) player.update(h, s, cam.viewYaw);
-      signals.update(h);
+      signals?.update(h);
       traffic.update(h, obstacles);
       world.step();
     }
@@ -250,7 +251,7 @@ async function main() {
     for (const v of vehicles) v.sync(dt);
     if (!driving) player.sync(dt);
     traffic.sync();
-    props.sync();
+    props?.sync();
 
     if (driving) {
       const d: Vehicle = driving;

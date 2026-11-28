@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, castStatic } from '../core/physics';
 import type { InputState } from '../input/input';
 import type { Vehicle } from '../car/vehicle';
-import { DEFAULT_CAR } from '../car/carSpec';
+import { ACTIVE_CAR } from '../car/carSpec';
 
 export type CameraTarget =
   | { kind: 'car'; vehicle: Vehicle }
@@ -10,8 +10,8 @@ export type CameraTarget =
 
 /** Car camera presets cycled with C. */
 const CAR_MODES = [
-  { name: 'Chase', dist: DEFAULT_CAR.camera.chase.dist, height: DEFAULT_CAR.camera.chase.height, lookUp: DEFAULT_CAR.camera.chase.lookUp },
-  { name: 'Far chase', dist: DEFAULT_CAR.camera.farChase.dist, height: DEFAULT_CAR.camera.farChase.height, lookUp: DEFAULT_CAR.camera.farChase.lookUp },
+  { name: 'Chase', dist: ACTIVE_CAR.camera.chase.dist, height: ACTIVE_CAR.camera.chase.height, lookUp: ACTIVE_CAR.camera.chase.lookUp },
+  { name: 'Far chase', dist: ACTIVE_CAR.camera.farChase.dist, height: ACTIVE_CAR.camera.farChase.height, lookUp: ACTIVE_CAR.camera.farChase.lookUp },
   { name: 'Cockpit', dist: 0, height: 0, lookUp: 0 },
   { name: 'Hood', dist: -1, height: 0, lookUp: 0 },
 ] as const;

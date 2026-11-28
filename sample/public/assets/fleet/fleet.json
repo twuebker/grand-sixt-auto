@@ -1,0 +1,96 @@
+{
+ "box_truck": {
+  "length": 7,
+  "width": 2.236,
+  "height": 2.715,
+  "tris": 7676,
+  "wheelRadius": 0.3086,
+  "wheelX": 0.799,
+  "wheelZFront": 2.6974,
+  "wheelZRear": -1.7952,
+  "wheelCenterY": 0.3086
+ },
+ "panel_van": {
+  "length": 5.9,
+  "width": 2.65,
+  "height": 2.737,
+  "tris": 5882,
+  "wheelRadius": 0.3657,
+  "wheelX": 0.954,
+  "wheelZFront": 1.9872,
+  "wheelZRear": -1.7523,
+  "wheelCenterY": 0.3657
+ },
+ "supercar_red": {
+  "length": 4.7,
+  "width": 2.058,
+  "height": 1.099,
+  "tris": 21495
+ },
+ "concept_black": {
+  "length": 4.89,
+  "width": 1.895,
+  "height": 1.297,
+  "tris": 17438,
+  "wheelRadius": 0.4188,
+  "wheelX": 0.737,
+  "wheelZFront": 1.6115,
+  "wheelZRear": -1.4444,
+  "wheelCenterY": 0.4188
+ },
+ "gt_white": {
+  "length": 4.96,
+  "width": 1.972,
+  "height": 1.387,
+  "tris": 8552,
+  "wheelRadius": 0.3659,
+  "wheelX": 0.805,
+  "wheelZFront": 1.4817,
+  "wheelZRear": -1.4334,
+  "wheelCenterY": 0.3659
+ },
+ "pickup_steel": {
+  "length": 5.68,
+  "width": 2.121,
+  "height": 1.834,
+  "tris": 3524,
+  "wheelRadius": 0.45,
+  "wheelX": 0.841,
+  "wheelZFront": 1.9576,
+  "wheelZRear": -1.7672,
+  "wheelCenterY": 0.45
+ },
+ "suv_blue": {
+  "length": 4.85,
+  "width": 1.972,
+  "height": 1.927,
+  "tris": 11092,
+  "wheelRadius": 0.3823,
+  "wheelX": 0.809,
+  "wheelZFront": 1.5514,
+  "wheelZRear": -1.3387,
+  "wheelCenterY": 0.3823
+ },
+ "sports_orange": {
+  "length": 4.71,
+  "width": 1.967,
+  "height": 1.349,
+  "tris": 9724,
+  "wheelRadius": 0.3414,
+  "wheelX": 0.785,
+  "wheelZFront": 1.3784,
+  "wheelZRear": -1.3812,
+  "wheelCenterY": 0.3414
+ },
+ "pickup_green": {
+  "length": 4.6,
+  "width": 2.102,
+  "height": 1.538,
+  "tris": 5376,
+  "wheelRadius": 0.3473,
+  "wheelX": 0.761,
+  "wheelZFront": 1.5118,
+  "wheelZRear": -1.2506,
+  "wheelCenterY": 0.3473
+ }
+}
