@@ -103,7 +103,7 @@ async function test(page, area, name, expect, fn, arg) {
 
 // ---------------------------------------------------------------- desktop, keyboard + mouse
 if (ONLY !== 'touch') {
-  const { page, ctx } = await open(base + '?scene=city&quality=medium');
+  const { page, ctx } = await open(base + '?crash=0&scene=city&quality=medium');
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
 
   await P('foot', 'W walk', 'player moves forward', async () => { await footStart();
@@ -406,7 +406,7 @@ if (ONLY !== 'touch') {
 
 // ---------------------------------------------------------------- premium preset (?car=premium)
 if (ONLY !== 'touch') {
-  const { page, ctx } = await open(base + '?scene=city&quality=medium&car=premium');
+  const { page, ctx } = await open(base + '?crash=0&scene=city&quality=medium&car=premium');
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
   for (const k of ['KeyA', 'KeyD']) await P('handling', `90° junction 35 km/h, ${k === 'KeyA' ? 'left' : 'right'} (premium)`, 'digital keys: no spin (slip < 20°), no plough (R < 18 m)', JUNCTION, k);
   await ctx.close();
@@ -414,7 +414,7 @@ if (ONLY !== 'touch') {
 
 // ---------------------------------------------------------------- phone, touch 375×812
 {
-  const { page, ctx } = await open(base + '?scene=city&quality=low', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const { page, ctx } = await open(base + '?crash=0&scene=city&quality=low', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
   await page.evaluate(() => {
     window.tap = async (sel, ms = 120) => {
@@ -564,7 +564,7 @@ if (ONLY !== 'touch') {
   const overlaps = async (sels) => { const rs = []; for (const s of sels) { const r = await rect(s); if (r) rs.push([s, r]); } const o = [];
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i][1], b = rs[j][1]; if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) o.push(rs[i][0] + '/' + rs[j][0]); }
     return [!o.length, `shown: ${rs.map((r) => r[0]).join(' ')}; overlaps: ${o.join(', ') || 'none'}`]; };
-  await page.goto(base + '?quality=low&scene=lot'); await ready();
+  await page.goto(base + '?crash=0&quality=low&scene=lot'); await ready();
   await page.tap('.wl-go').catch(() => {}); await sleep(400); // the welcome card (product/welcome.ts)
   // walk toward the display row with the joystick until the "Tap E · <car>" prompt shows
   const walked = await page.evaluate(async () => {
