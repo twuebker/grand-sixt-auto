@@ -19,7 +19,7 @@ import { makeAmbient } from './ambient';
  * viaduct (10 m, on piers) over a river and a local road, with a diamond interchange: four ramps, each joining or
  * leaving by a right turn, so nothing crosses (traffic only merges and diverges). Overhead signs before the exits,
  * guardrails at grade and parapets on the bridges, fields in patches, rows of trees, farms and wind turbines.
- * The test drive starts on the local road, a little before the ramp up to the highway.
+ * The test drive starts on the ramp onto the highway, a little before it joins the loop (which never ends).
  *
  * Everything is generated here; traffic drives a road graph built here too (scenic/ambient.ts): the cars keep to
  * their lane, take the exits now and then, and let each other in where a ramp joins.
@@ -38,7 +38,11 @@ const rnd = mulberry32(4242);
 /** the two highways: `?traffic=jam` rush hour (westbound jammed before roadworks), otherwise the open road (a few cars) */
 const JAM = typeof location !== 'undefined' && new URLSearchParams(location.search).get('traffic') === 'jam';
 /** rush hour: where the roadworks are on carriageway B, as point counts (DS m each) west of where the ramp joins */
-const WORKS_FROM = 40, WORKS_TO = 52; // 160 m past the ramp, 48 m long: the queue reaches back to the ramp
+/** rush hour: cars in each lane's queue (fewer on weaker phones), their spacing (m), the first one's distance before
+ *  the works (m), a car's length (m), and the room between the queue's last car and the player's at the start (m) */
+const queueCars = () => (quality.tier === 'low' ? 14 : quality.tier === 'medium' ? 18 : 30);
+const QUEUE_SPACING = 8.5, QUEUE_HEAD = 4, CAR_LEN = 4.6, JAM_GAP = 10;
+const WORKS_FROM = 15, WORKS_TO = 27; // 60 m past where the ramp joins, 48 m long: the queue reaches back past the ramp onto the viaduct
 const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = new THREE.Vector3(0, 1, 0);
 function smooth(a: number, b: number, x: number): number { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
@@ -208,9 +212,26 @@ function makePlan(): Plan {
   for (const [id, out] of byFrom) if (out.length > 1) nodes.get(id)!.junction = true;
   const graph: RoadGraph = { nodes: [...nodes.values()], lanes, node: (id) => nodes.get(id)!, outgoing: (id) => byFrom.get(id) ?? [] };
 
-  // the test drive starts on the local road, northbound, 120 m before the ramp up to the highway (westbound)
-  const s = P(-2, base(0, -200), -200);
-  return { L, pts, roads, graph, junctionOf, ramps, works: JAM ? [w0, w1] : null, start: { pos: s.clone().setY(s.y + 0.1), yaw: 0, player: P(-5.8, base(-5.8, -199) + 0.3, -199) } };
+  // the open road: the test drive starts on the ramp onto the highway (westbound), ~250 m before it joins: straight
+  // onto the loop, which never ends (the local road does, in turning circles). Rush hour: in the slow lane, the jam's
+  // last car JAM_GAP m ahead
+  let a: THREE.Vector3, b: THREE.Vector3;
+  if (JAM) {
+    const back = QUEUE_HEAD + (queueCars() - 1) * QUEUE_SPACING + CAR_LEN + JAM_GAP; // from the works, up the slow lane
+    // walk up the slow lane from the works (against the traffic: up the point index) to exactly `back` m
+    let i = w0, left = back;
+    for (;;) {
+      const j = (i + 1) % n, d = B0[i].distanceTo(B0[j]);
+      if (d >= left) { a = B0[i].clone().lerp(B0[j], left / d); b = B0[i]; break; }
+      left -= d; i = j;
+    }
+  } else {
+    const wbOn = ramps[3].pts, k = wbOn.findIndex((p) => p.x < -450);
+    a = wbOn[k]; b = wbOn[k + 1];
+  }
+  const yaw = Math.atan2(b.x - a.x, b.z - a.z), left = P(Math.cos(yaw), 0, -Math.sin(yaw)); // the driver's left
+  const player = a.clone().addScaledVector(left, 2.2);
+  return { L, pts, roads, graph, junctionOf, ramps, works: JAM ? [w0, w1] : null, start: { pos: a.clone().setY(a.y + 0.1), yaw, player: player.setY(player.y + 0.3) } };
 }
 
 // ---------- distances to the roads ----------
@@ -767,9 +788,8 @@ export const HIGHWAY_SITE: Site = {
   ambient: ({ scene, world, trafficLo, variants, avoid }) => {
     const p = highwayPlan();
     // the open road: a handful of cars on 6 km; rush hour: the queue before the works, and some traffic everywhere
-    const perLane = quality.tier === 'low' ? 14 : quality.tier === 'medium' ? 18 : 30;
     return makeAmbient(scene, world, p.graph, p.junctionOf, trafficLo, variants, avoid, JAM
-      ? { trafficShare: 1.5, paths: [], walkers: 0, queue: { lanes: ['B0:main', 'B1:queue'], perLane, spacing: 8.5, recycle: { 'B0:after': 'B0:mid', 'B1:after': 'B1:after' } } }
+      ? { trafficShare: 1.5, paths: [], walkers: 0, queue: { lanes: [['B0:main', 'B0:merge', 'B0:mid'], ['B1:queue', 'B1:after']], perLane: queueCars(), spacing: QUEUE_SPACING, recycle: { 'B0:after': 'B0:mid', 'B1:after': 'B1:after' } } }
       : { trafficShare: 0.5, paths: [], walkers: 0 });
   },
   update: (dt) => spinRotors(dt),

@@ -44,12 +44,12 @@ interface Car {
 }
 
 /**
- * A standing queue (a traffic jam): `perLane` cars `spacing` m apart on each of `lanes`, back from the lane's end
- * (where it meets a bottleneck: a lane with a low speed limit). A car that drives onto a lane named in `recycle` (past
+ * A standing queue (a traffic jam): `perLane` cars `spacing` m apart on each chain of `lanes`, back from the end of the
+ * chain's first lane (where it meets a bottleneck: a lane with a low speed limit) and on up the lanes before it. A car that drives onto a lane named in `recycle` (past
  * the bottleneck) is moved to the lane given there, as near its end (the queue) as the player can't see, and drives up
  * to the queue's tail from there like any arriving car: the queue never drains.
  */
-export interface Queue { lanes: string[]; perLane: number; spacing: number; recycle: Record<string, string> }
+export interface Queue { lanes: string[][]; perLane: number; spacing: number; recycle: Record<string, string> }
 /** cars further than this from the player aren't drawn (they're in the fog) */
 const DRAW_DIST = () => quality.fogFar + 30;
 
@@ -127,10 +127,16 @@ export class GraphTraffic {
         color: new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]) });
     };
     // the queue: back from each queue lane's end, close together
-    if (queue) for (const id of queue.lanes) {
-      const lane = graph.lanes.find((l) => l.id === id);
-      if (!lane) continue;
-      for (let k = 0; k < queue.perLane; k++) { const s = lane.length - 4 - k * queue.spacing; if (s < 3) break; add(lane, s); }
+    if (queue) for (const chain of queue.lanes) {
+      // back from the end of the chain's first lane, on into the lanes before it
+      let back = 4, k = 0;
+      for (const id of chain) {
+        const lane = graph.lanes.find((l) => l.id === id);
+        if (!lane) break;
+        for (; k < queue.perLane && back < lane.length - 3; k++, back += queue.spacing) add(lane, lane.length - back);
+        back -= lane.length;
+        if (k >= queue.perLane) break;
+      }
     }
     // spread the others over the roads (not inside junctions), apart from each other and from the player
     const roadLanes = graph.lanes.filter((l) => l.kind === 'road' && l.length > 25);
@@ -203,7 +209,9 @@ export class GraphTraffic {
       let target = L.speedLimit * car.cruise;
       if (rem < 25 && car.next.kind !== 'road' && car.next.kind !== 'straight') target = Math.min(target, 6 + rem * 0.4);
       const canStop = Math.sqrt(Math.max(0, 2 * 5 * (gap - 3)));
-      const want = Math.min(target, canStop);
+      // stop and go: a car standing in a queue waits until the gap ahead has opened up a little (as drivers do), so a
+      // jam stands still and moves in waves instead of all of it creeping up nose to tail
+      const want = car.speed < 0.3 && gap < 6 ? 0 : Math.min(target, canStop);
       car.speed += THREE.MathUtils.clamp(want - car.speed, -8 * h, 2.5 * h);
       car.speed = Math.max(0, car.speed);
       car.s += car.speed * h;
