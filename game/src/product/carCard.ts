@@ -168,13 +168,14 @@ export function testDrive(file: CarFile): void {
 
 /** Leave for a test drive of car `carId` in the city, on the mountain road (`?env=mountain&weather=clear`) or on the
  *  snowy mountain road (`?env=mountain`). */
-export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mountain'): void {
+export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mountain' | 'coast'): void {
   const q = new URLSearchParams(location.search);
   q.delete('scene');
   q.set('car', carId);
   q.delete('env');
   q.delete('weather');
-  if (env !== 'city') q.set('env', 'mountain');
+  if (env === 'coast') q.set('env', 'coast');
+  else if (env !== 'city') q.set('env', 'mountain');
   if (env === 'mountain') q.set('weather', 'clear');
   // a test drive from the lot has crash damage and the protection offer (src/damage/, protectionOffer.ts)
   q.set('damage', '1');
