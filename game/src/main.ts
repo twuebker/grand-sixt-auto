@@ -24,6 +24,7 @@ import { FollowCamera, type CameraTarget } from './camera/followCamera';
 import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
 import { CarAudio } from './audio/carAudio';
+import { DamageSystem, damageEnabled } from './damage/damage';
 
 const ENTER_RADIUS = 4.5;
 const PHYSICS_DT = 1 / 60;
@@ -139,6 +140,8 @@ async function main() {
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
+  // crash damage, ?damage=1 (damage/damage.ts)
+  const damage = damageEnabled ? new DamageSystem(scene, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k) }) : null;
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
 
   let pedPool: AnimatedPedPool | null = null;
@@ -333,6 +336,7 @@ async function main() {
     }
     cam.update(dt, s, target);
     site.update?.(dt, cam.camera);
+    damage?.update(dt, driving, cam.camera);
     env.follow(focus);
     audio.update(driving ? (driving as Vehicle).telemetry : null);
 
@@ -350,7 +354,7 @@ async function main() {
 
   Object.assign(window, {
     game: {
-      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER,
+      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },

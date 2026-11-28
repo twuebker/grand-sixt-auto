@@ -19,6 +19,7 @@ export class CarAudio {
   private roadGain!: GainNode;
   private windGain!: GainNode;
   private muted = false;
+  private crunchNoise: AudioBuffer | null = null;
   private active = false;
 
   constructor() {
@@ -32,6 +33,35 @@ export class CarAudio {
   toggleMute(): void {
     this.muted = !this.muted;
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.6, this.ctx.currentTime, 0.05);
+  }
+
+  /** A crash: a low thump and a burst of crunching noise, louder and brighter for a harder hit (0..1). Muted with M. */
+  impact(strength: number): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const k = Math.min(Math.max(strength, 0), 1), t = ctx.currentTime;
+    const env = (g: GainNode, peak: number, decay: number) => {
+      g.gain.setValueAtTime(peak, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    };
+    const crunch = ctx.createBufferSource();
+    crunch.buffer = this.crunchNoise ??= noiseBuffer(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 500 + k * 2500;
+    const cg = ctx.createGain();
+    env(cg, 0.25 + k * 0.9, 0.25 + k * 0.35);
+    crunch.connect(f).connect(cg).connect(this.master);
+    crunch.start(t, Math.random() * 0.5);
+    crunch.stop(t + 0.7);
+    const thump = ctx.createOscillator();
+    thump.frequency.setValueAtTime(90, t);
+    thump.frequency.exponentialRampToValueAtTime(38, t + 0.25);
+    const tg = ctx.createGain();
+    env(tg, 0.4 + k * 0.8, 0.3);
+    thump.connect(tg).connect(this.master);
+    thump.start(t);
+    thump.stop(t + 0.35);
   }
 
   private unlock(): void {
