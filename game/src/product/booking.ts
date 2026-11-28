@@ -18,6 +18,8 @@ export interface Booking {
   from?: string;
   to?: string;
   protection?: Tier;
+  /** the colour picked per car (car id → hex), from the car file's paints */
+  paint?: Record<string, string>;
   unlimitedKm?: boolean;
   extras: Partial<Record<ExtraId, boolean>>;
   /** protection offers turned down so far, and what the uncovered dents of this visit would have cost */

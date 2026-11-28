@@ -13,6 +13,9 @@ import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
 import { startVisit, visitBusy } from './product/visit';
+import { booking } from './product/booking';
+import { lookOf } from './product/fleet';
+import { repaintModel } from './product/paint';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -66,7 +69,9 @@ async function main() {
     // traffic cars in their own sizes and shapes (the city, and the scenic sites with traffic of their own)
     trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
   ]);
-  if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
+  // the paint picked on the lot (if not the model's own) also picks the logo's colour (black on light, white on dark)
+  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] : undefined;
+  if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id, pickedPaint && pickedPaint !== ownModel.paints?.[0] ? pickedPaint : null)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
   // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)
@@ -97,6 +102,10 @@ async function main() {
   const vopts = { esc: handling.esc, legacyTyres: handling.legacy };
   // hero: the car's own colour (default dark blue metallic); parked: silver, deep red
   const colors = ACTIVE_CAR.paints ?? [ACTIVE_CAR.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418];
+  // the colour picked on the lot (product/booking.ts): the test-drive car's paint
+  const picked = ownModel ? booking().paint?.[ownModel.id] : undefined;
+  const ownPaint = picked && picked !== ownModel?.paints?.[0] ? picked : null;
+  if (ownPaint) colors[0] = parseInt(ownPaint.slice(1), 16);
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
@@ -137,17 +146,23 @@ async function main() {
   traffic.view = cam.camera;
   const post = new PostFX(renderer, scene, cam.camera);
 
-  // streamed after the first frame; shaders are compiled before the models appear, so there is no hitch
-  loadHeroModel().then(async (gltf) => {
+  // streamed after the first frame; shaders are compiled before the models appear, so there is no hitch. The loading
+  // screen stays up until these are in (see `streamed` below), so nothing pops in and no placeholder shows
+  const streamed: Promise<unknown>[] = [];
+  streamed.push(loadHeroModel().then(async (gltf) => {
     const h = buildHeroCar(gltf, colors[0]);
+    // a model with its own colours takes the picked paint on its body colour (product/paint.ts)
+    const look = ownModel ? lookOf(ownModel.id) : undefined;
+    if (ownPaint && look?.paintKey) repaintModel(h.group, look.paintKey, !!look.paintTexture, ownPaint);
     await renderer.compileAsync(h.group, cam.camera, scene);
     h.group.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial; if (!heroPaint && mm && mm.clearcoat === 1 && mm.metalness > 0.5) heroPaint = mm; });
     hero = h;
     giveHero(heroHolder);
-  }).catch((e) => console.warn('hero car model failed to load; keeping the LOD model', e));
-  if (site.streetLife) loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
-    .catch((e) => console.warn('street furniture failed to load', e));
-  site.stream?.(scene, world, renderer, cam.camera).catch((e) => console.warn(`${site.id}: streamed content failed to load`, e));
+  }).catch((e) => console.warn('hero car model failed to load; keeping the LOD model', e)));
+  if (site.streetLife) streamed.push(loadFurniture().then((f) => { addFurniture(f); cullerDirty = true; })
+    .catch((e) => console.warn('street furniture failed to load', e)));
+  const siteStream = site.stream?.(scene, world, renderer, cam.camera).catch((e) => console.warn(`${site.id}: streamed content failed to load`, e));
+  if (siteStream) streamed.push(siteStream);
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
@@ -166,14 +181,16 @@ async function main() {
   if (rocketboxEnabled) {
     // player first (small), then the pedestrians
     const aniso = renderer.capabilities.getMaxAnisotropy();
-    loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
+    const look = loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
       player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_sprint.speed);
-      return loadRocketboxCrowd(scene, aniso);
-    }).then((c) => { crowd = c; }).catch((e) => console.warn('Rocketbox characters failed to load', e));
-  } else loadPedestrianModels().then((models) => {
+      return manifest;
+    });
+    streamed.push(look.catch(() => player.usePlaceholder())); // the player's look is in before the game shows
+    look.then(() => loadRocketboxCrowd(scene, aniso)).then((c) => { crowd = c; }).catch((e) => console.warn('Rocketbox characters failed to load', e));
+  } else streamed.push(loadPedestrianModels().then((models) => {
     player.setModel(models[0]);
     pedPool = new AnimatedPedPool(scene, models, quality.animatedPeds);
-  }).catch((e) => console.warn('pedestrian models failed to load', e));
+  }).catch((e) => { console.warn('pedestrian models failed to load', e); player.usePlaceholder(); }));
 
   let driving: Vehicle | null = null;
   const setDriving = (v: Vehicle | null) => {
@@ -253,12 +270,17 @@ async function main() {
   const focus = new THREE.Vector3();
   const clock = new THREE.Clock();
   const playerObstacle: Obstacle = { position: new THREE.Vector3(), radius: 0.5 };
-  const vehicleObstacles: Obstacle[] = vehicles.map(() => ({ position: new THREE.Vector3(), radius: 1.1 }));
+  // traffic brakes for these: as long as the vehicle (from its centre to its bumper), or a truck's tail is rear-ended
+  const vehicleObstacles: Obstacle[] = vehicles.map((v) => ({ position: new THREE.Vector3(), radius: Math.max(1.1, v.spec.dims.halfLength + 0.4) }));
   const stats = { calls: 0, triangles: 0 };
 
-  setProgress(1, 'Ready');
-  document.getElementById('loading')?.classList.add('done');
-  setTimeout(() => document.getElementById('loading')?.remove(), 450);
+  // the loading screen goes when the streamed parts are in (or after 25 s, whatever is still missing)
+  setProgress(0.96, site.id === 'lot' ? 'Parking the cars…' : 'Almost there…');
+  Promise.race([Promise.allSettled(streamed), new Promise((r) => setTimeout(r, 25000))]).then(() => {
+    setProgress(1, 'Ready');
+    document.getElementById('loading')?.classList.add('done');
+    setTimeout(() => document.getElementById('loading')?.remove(), 450);
+  });
 
   // a site can move the player and the camera, as a cut or as an eased glide (the lot's car browsing)
   let glide: { t: number; dur: number; from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; cam0: number; cam1: number } | null = null;
@@ -394,7 +416,7 @@ async function main() {
   Object.assign(window, {
     game: {
       scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage, crash,
-      site: site.id,
+      site: site.id, ambient,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },

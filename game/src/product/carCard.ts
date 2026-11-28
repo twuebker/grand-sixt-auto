@@ -43,7 +43,12 @@ const CSS = `
 .cc-grid dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
 .cc-paints { display: flex; gap: 8px; margin: 14px 0 4px; align-items: center; font-size: 12px; color: #8a8a8a; }
 .cc-paints i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); display: inline-block; }
-.cc-paints i:first-of-type { border-color: #ff5f00; }
+.cc-paints i.on { border-color: #ff5f00; }
+.cc-paints button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); padding: 0; cursor: pointer;
+  transition: transform .12s, border-color .12s; }
+.cc-paints button:hover { transform: scale(1.12); }
+.cc-paints button.on { border-color: #ff5f00; box-shadow: 0 0 0 2px rgba(255,95,0,.35); }
+.cc-paints small { margin-left: 4px; color: #777; }
 .cc-foot { padding: 14px 22px 20px; display: flex; align-items: center; gap: 14px; }
 .cc-price b { font-size: 26px; font-weight: 800; }
 .cc-price span { display: block; font-size: 11px; color: #8a8a8a; }
@@ -63,7 +68,11 @@ const DRIVE: Record<CarFile['specs']['drivetrain'], string> = { fwd: 'Front-whee
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Browsing to the neighbouring cars from the card (absent at the ends of the row). */
-export interface CardNav { prev?: () => void; next?: () => void; label?: string; onClose?: () => void; driveLabel?: string }
+export interface CardNav {
+  prev?: () => void; next?: () => void; label?: string; onClose?: () => void; driveLabel?: string;
+  /** the colours to pick from (the car file's paints) and the one picked; without it the paints are only shown */
+  paint?: { current: string; pick(hex: string): void };
+}
 
 export class CarCard {
   private wrap: HTMLDivElement;
@@ -129,7 +138,9 @@ export class CarCard {
         <div class="cc-body">
           <p class="cc-blurb">${esc(p.blurb)}</p>
           <dl class="cc-grid">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          ${file.paints?.length ? `<div class="cc-paints">Colours ${file.paints.map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</div>` : ''}
+          ${file.paints?.length ? `<div class="cc-paints">${nav.paint && file.paints.length > 1
+            ? `Colour ${file.paints.map((c) => `<button data-paint="${esc(c)}" class="${c === nav.paint!.current ? 'on' : ''}" style="background:${esc(c)}" aria-label="Paint ${esc(c)}"></button>`).join('')}`
+            : `Colour <i class="on" style="background:${esc(file.paints[0])}"></i><small>${file.paints.length > 1 ? '' : 'one colour'}</small>`}</div>` : ''}
         </div>
         <div class="cc-foot">
           <div class="cc-price"><b>€${p.pricePerDayEur}</b><span>per day · demo price</span></div>
@@ -139,6 +150,10 @@ export class CarCard {
       </div>`;
     this.wrap.querySelector('.cc-x')!.addEventListener('click', () => this.close());
     this.wrap.querySelector('.cc-go')!.addEventListener('click', () => this.drive());
+    this.wrap.querySelectorAll<HTMLButtonElement>('[data-paint]').forEach((b) => b.addEventListener('click', () => {
+      this.wrap.querySelectorAll('[data-paint]').forEach((x) => x.classList.toggle('on', x === b));
+      this.nav.paint?.pick(b.dataset.paint!);
+    }));
     this.wrap.querySelector('.cc-prev')!.addEventListener('click', () => this.nav.prev?.());
     this.wrap.querySelector('.cc-next')!.addEventListener('click', () => this.nav.next?.());
     requestAnimationFrame(() => this.wrap.classList.add('open'));
