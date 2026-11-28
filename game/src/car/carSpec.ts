@@ -142,6 +142,20 @@ export interface CarSpec {
    *  instrument cluster if its model has none. 'windscreen': a model with opaque windows and no interior; the
    *  cockpit camera sits just in front of the windscreen and nothing is added to the cabin. */
   driverView?: 'cabin' | 'windscreen';
+  /** a motorbike (car/bike.ts): its own riding physics, lean and rider instead of the four-wheel car model */
+  bike?: BikeSpec;
+}
+
+/** Where the rider sits and holds on, model frame (ground y = 0, +Z forward, metres). */
+export interface BikeSpec {
+  seat: [number, number, number];
+  /** the left grip (+X); the right one is mirrored */
+  grip: [number, number, number];
+  /** the left foot peg (+X); the right one is mirrored */
+  peg: [number, number, number];
+  /** engine power, W, and top speed, m/s (the car file's specs) */
+  powerW: number;
+  topSpeed: number;
 }
 
 /** A logo projected onto the body paint of both front doors. */

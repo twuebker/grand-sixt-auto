@@ -4,6 +4,10 @@
   "name": "Sport motorbike",
   "category": "motorbike",
   "class": "sports",
+  "model": {
+    "hi": "fleet/motorbike.glb",
+    "lo": "fleet/motorbike.glb"
+  },
   "paints": [
     "#8f1414"
   ],
