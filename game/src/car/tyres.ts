@@ -29,6 +29,8 @@ import type { CarSpec, EscMode, TyreSpec } from './carSpec';
  *    capped by μ·Fz: a stopped or parked car neither creeps nor shivers.
  */
 
+/** s after a handbrake release in which ESC stays gentle (the drift exit) */
+const DRIFT_GRACE = 1.5;
 const G = 9.81;
 const MF_C = 1.4;                                   // shape factor: sliding force ≈ sin(1.4·π/2) = 81 % of peak
 const MF_PEAK_X = Math.tan(Math.PI / (2 * MF_C));   // B·α at the peak
@@ -70,8 +72,8 @@ export class TyreModel {
   private readonly fz0: number;
   private readonly B: [number, number];
   private fyFront = 0; // last step's front axle lateral force (for compliance steer)
-  /** seconds left in which ESC holds back: the handbrake is held, or was released less than 0.3 s ago */
-  private hbWindow = 0;
+  /** seconds of drift grace left: full while the handbrake is held, then it runs out over DRIFT_GRACE s */
+  private grace = 0;
 
   constructor(private readonly spec: CarSpec, escMode?: EscMode) {
     this.escMode = escMode ?? spec.handling.escMode;
@@ -135,11 +137,14 @@ export class TyreModel {
     let torqueCut = 0;
     const escBrake = [0, 0, 0, 0];
     const absV = Math.abs(vFwd);
-    // a pulled handbrake is the driver asking for the slide: ESC waits until 0.3 s after release, then
-    // steps in again if the car is still sideways (as many cars let the lever override ESC)
-    this.hbWindow = inp.handbrake > 0 ? 0.3 : Math.max(0, this.hbWindow - dt);
-    if (this.escMode !== 'off' && absV > 5 && this.hbWindow <= 0) {
-      const sport = this.escMode === 'sport';
+    // a pulled handbrake is the driver asking for the slide: ESC is off while it is held. After the release a
+    // drift grace (g: 1 → 0 over DRIFT_GRACE s) keeps ESC at its sport thresholds and only gentle, so the car can
+    // power out of the slide; the full intervention fades back in as the grace runs out
+    const held = inp.handbrake > 0;
+    this.grace = held ? DRIFT_GRACE : Math.max(0, this.grace - dt);
+    const g = this.grace / DRIFT_GRACE;
+    if (this.escMode !== 'off' && absV > 5 && !held) {
+      const sport = this.escMode === 'sport' || g > 0;
       const vch = h.escCharSpeed;
       let rRef = (vFwd * inp.steer) / (this.L * (1 + (vFwd * vFwd) / (vch * vch)));
       const rMax = (0.9 * h.tyres.front.mu * this.surfaceGrip * G) / absV;
@@ -155,8 +160,8 @@ export class TyreModel {
       if (over > 0) {
         const k = Math.min(1, over * (sport ? 2.5 : 4));
         const outerFront = r > 0 ? 1 : 0; // yaw toward +x → the −x front (index 1) is outside
-        escBrake[outerFront] = k * 0.8 * caps[outerFront].x;
-        torqueCut = Math.max(torqueCut, Math.min(0.9, k * 1.2));
+        escBrake[outerFront] = k * THREE.MathUtils.lerp(0.8, 0.3, g) * caps[outerFront].x;
+        torqueCut = Math.max(torqueCut, Math.min(THREE.MathUtils.lerp(0.9, 0.2, g), k * 1.2));
         this.lamp.esc = 0.4;
       } else if (!sport) {
         // understeer (normal mode only): turning clearly less than asked → brake the inner rear, cut torque
@@ -187,7 +192,7 @@ export class TyreModel {
     axle(0, drive * dt0.frontShare);
     axle(2, drive * (1 - dt0.frontShare));
     // ASR caps each driven wheel's force (acts like a brake-based diff lock on an open diff)
-    const asrK = this.escMode === 'off' || !this.spec.aids.asr ? Infinity : this.escMode === 'sport' ? 1.08 : 0.9;
+    const asrK = this.escMode === 'off' || !this.spec.aids.asr ? Infinity : this.escMode === 'sport' || this.grace > 0 ? 1.08 : 0.9;
     for (let i = 0; i < 4; i++) {
       const lim = asrK * caps[i].x;
       if (absV > 0.5 && Math.abs(demand[i]) > lim) { demand[i] = Math.sign(demand[i]) * lim; this.lamp.asr = 0.4; }
