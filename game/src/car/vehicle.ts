@@ -67,7 +67,7 @@ export class Vehicle {
   readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
   get speed(): number { return this.telemetry.speed; }
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR, opts: VehicleOptions = {}) {
+  constructor(scene: THREE.Scene, private readonly world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR, opts: VehicleOptions = {}) {
     this.telemetry.rpm = spec.tuning.idleRpm;
     this.tyres = opts.legacyTyres ? null : new TyreModel(spec, opts.esc);
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
@@ -375,7 +375,12 @@ export class Vehicle {
     const t = this.body.translation();
     const fwd = this.forward(new THREE.Vector3());
     const yaw = Math.atan2(fwd.x, fwd.z);
-    this.body.setTranslation({ x: t.x, y: t.y + 1.2, z: t.z }, true);
+    // stand on the ground under the car (not on top of the last reset: spamming R must not stack upward).
+    // The ray starts a little above the car so a body sunk into a kerb or slope still finds the surface.
+    const ray = new RAPIER.Ray({ x: t.x, y: t.y + 2, z: t.z }, { x: 0, y: -1, z: 0 });
+    const hit = this.world.castRay(ray, 50, true, undefined, undefined, undefined, this.body, (c) => !c.isSensor());
+    const ground = hit ? t.y + 2 - hit.timeOfImpact : t.y - this.spec.dims.rideHeight;
+    this.body.setTranslation({ x: t.x, y: ground + this.spec.dims.rideHeight + 0.05, z: t.z }, true);
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
     this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
