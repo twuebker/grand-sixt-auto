@@ -150,6 +150,8 @@ async function main() {
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
   // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
   const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
+  // running into a traffic car dents the player's car too (the traffic car gives way, traffic/knock.ts)
+  if (damage) traffic.knock.onKnock = (_body, speed, point, other) => damage.knock(other, speed, point);
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
 
   let pedPool: AnimatedPedPool | null = null;
