@@ -27,7 +27,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 /**
- * GTA-style third-person camera.
+ * Third-person camera.
  *  - car: smoothed chase behind the heading, look-ahead with speed, speed FOV, temporary mouse orbit
  *  - foot: free orbit over the shoulder, gently auto-follows when walking
  * Both are pushed in front of walls with a ray-cast against static geometry.

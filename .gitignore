@@ -10,4 +10,4 @@ __pycache__/
 .idea/
 
 # headless test output that is regenerated on every run
-game/docs/audit/latest/
+game/test-results/

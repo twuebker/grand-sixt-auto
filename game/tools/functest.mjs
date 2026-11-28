@@ -3,10 +3,11 @@
 // audit brief. Drives the real event listeners (KeyboardEvent / MouseEvent / PointerEvent), reads state
 // from window.game, writes functest.json + functest.md. Never opens a window.
 import { chromium } from 'playwright';
+import { chromePath } from './chrome.mjs';
 import fs from 'fs';
-const [,, base = 'http://localhost:5173/', out = 'docs/audit/latest'] = process.argv;
+const [,, base = 'http://localhost:5173/', out = 'test-results/functest'] = process.argv;
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl'] });
+const browser = await chromium.launch({ headless: true, executablePath: chromePath(), args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const errors = [];

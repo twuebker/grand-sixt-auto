@@ -4,12 +4,11 @@
 // 6 s driving down the main street with a lane change. Records avg / max draw calls, triangles, fps and the
 // pixel ratio. Exit code 1 when Low or Medium break the budget (> 100 draws, > 300k tris, pixel ratio > 1.5);
 // High is reported only. fps is reported, not gated: headless GPUs differ too much from phones.
-// Without --url it starts its own Vite dev server. Chromium: $PERF_CHROME, playwright's own build,
-// or the newest one in ~/.cache/ms-playwright.
+// Without --url it starts its own Vite dev server. Chromium: see chrome.mjs.
 import { chromium } from 'playwright';
+import { chromePath } from './chrome.mjs';
 import { createServer } from 'vite';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -20,15 +19,6 @@ const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const tiers = arg('--tiers', 'low,medium,high').split(',');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function chromePath() {
-  if (process.env.PERF_CHROME) return process.env.PERF_CHROME;
-  const own = chromium.executablePath();
-  if (fs.existsSync(own)) return own;
-  const cache = path.join(os.homedir(), '.cache/ms-playwright');
-  const dirs = fs.existsSync(cache) ? fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]) : [];
-  for (const d of dirs) { const p = path.join(cache, d, 'chrome-linux64/chrome'); if (fs.existsSync(p)) return p; }
-  throw new Error('no Chromium found: run `npx playwright install chromium` or set PERF_CHROME');
-}
 
 let server = null;
 let base = arg('--url', null);
@@ -121,7 +111,7 @@ for (const r of rows) {
   console.log(pad(r.tier, 8) + pad(r.view, 22) + pad(r.fps, 7) + pad(`${r.avgDraws}/${r.maxDraws}`, 15)
     + pad(`${Math.round(r.avgTris / 1000)}k/${Math.round(r.maxTris / 1000)}k`, 17) + pad(r.pixelRatio, 6) + r.status + (r.why ? `  (${r.why})` : ''));
 }
-fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-fs.writeFileSync(path.join(root, 'docs/perf-latest.json'), JSON.stringify({ date: new Date().toISOString(), base, budget: BUDGET, rows }, null, 2));
+fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+fs.writeFileSync(path.join(root, 'test-results/perf.json'), JSON.stringify({ date: new Date().toISOString(), base, budget: BUDGET, rows }, null, 2));
 console.log(failed ? '\nFAIL: Low/Medium over the phone budget' : '\nPASS: Low/Medium within the phone budget');
 process.exit(failed ? 1 : 0);

@@ -1,18 +1,17 @@
-# HackaTUM 2026 × Sixt: virtual test drive
+# Grand Sixt Auto: virtual test drive (HackaTUM 2026 × Sixt)
 
-Browser driving game used as a **virtual test drive for Sixt customers**: walk up to a car, get in, and drive a realistic car through a city with traffic and pedestrians. It must look realistic (GTA-like 3D, behind-the-car view) and run smoothly **on phones**. Team of 3, working in parallel (see `CONTRIBUTING.md`).
+Browser driving game used as a **virtual test drive for Sixt customers**: walk up to a car, get in, and drive a realistic car through a city with traffic and pedestrians. It must look realistic (open-world 3D, behind-the-car view) and run smoothly **on phones**. Team of 3, working in parallel (see `CONTRIBUTING.md`).
 
 Current phase: **the base** (driving, entering and exiting cars, world, traffic, pedestrians, look, mobile). The product layer (booking, choices, damage) comes later; don't build it unless asked.
 
 ## Stack (decided; don't relitigate)
 - Vite + TypeScript + **three.js** (WebGL2 `WebGLRenderer`, no WebGPU) + **Rapier** (`@dimforge/rapier3d-compat`)
 - The app lives in `game/`. Run it with `npm --prefix game run dev` (port 5173, also on the LAN for phones). `.claude/launch.json` has the `game` preview config.
-- Background reading: `research/oss-landscape.md` (why this stack), `plan/PLAN.md` (full base-world plan and the browser-playable references in §11).
 
 ## Code layout (one owner per folder, so parallel work doesn't collide)
 `game/src/`: `core/` (config, quality tiers, physics helpers) · `world/` (city, props, lighting) · `car/` · `player/` · `traffic/` · `people/` · `input/` (keyboard and touch) · `camera/` · `main.ts` (loop and wiring only).
 - Keep `main.ts` thin; put new systems in their own folder.
-- Don't edit files another active session owns. Check the brief you were given.
+- Don't edit folders someone else owns (see the table in `CONTRIBUTING.md`).
 
 ## Git (shared repo, 3 people)
 - Read `CONTRIBUTING.md`. Short version: never commit to `main` directly. Work on a branch (`<name>/<topic>`), open a pull request, and merge only when CI is green.
@@ -37,7 +36,7 @@ The base game (drive, enter and exit cars, city, traffic, pedestrians, mobile) m
 ## Done means verified
 Before you say something works:
 - Run `npm --prefix game run typecheck` and `npm --prefix game run build`. Both must pass.
-- Run it in the browser preview. Take screenshots of what changed (chase cam, on foot, cockpit) and save them in `game/docs/`.
+- Run it in the browser preview. Take screenshots of what changed (chase cam, on foot, cockpit) and save them in `game/test-results/` (not committed; attach the important ones to the pull request).
 - Report fps and draw calls (the HUD shows them) on desktop and on the mobile viewport.
 - Say plainly what you did not verify (e.g. a real phone).
 

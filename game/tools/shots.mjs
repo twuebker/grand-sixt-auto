@@ -1,10 +1,11 @@
-// usage: node shots.mjs <url> <outdir> <prefix> [mode=shots|perf]
+// usage: node tools/shots.mjs <url> <outdir> <prefix> [mode=shots|perf]
 // Runs headless by default (set HEADED=1 to watch). Needs playwright + its cached chromium.
 import { chromium } from 'playwright';
+import { chromePath } from './chrome.mjs';
 import fs from 'fs';
 const [,, url, outdir, prefix, mode = 'shots', extra = ''] = process.argv;
 fs.mkdirSync(outdir, { recursive: true });
-const browser = await chromium.launch({ headless: !process.env.HEADED, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required', '--use-angle=gl', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ headless: !process.env.HEADED, executablePath: chromePath(), args: ['--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required', '--use-angle=gl', '--enable-unsafe-swiftshader'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const helpers = `
   window.kd = (c) => window.dispatchEvent(new KeyboardEvent('keydown', {code: c}));

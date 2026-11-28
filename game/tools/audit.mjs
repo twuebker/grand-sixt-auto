@@ -3,10 +3,11 @@
 // measured sizes (player, car, wheels, cones) and every HTTP error during load. Writes JPGs + audit.json.
 // Never opens a window. Needs playwright + its cached chromium (see shots.mjs).
 import { chromium } from 'playwright';
+import { chromePath } from './chrome.mjs';
 import fs from 'fs';
-const [,, url = 'http://localhost:5173/?quality=high', out = 'docs/audit/latest'] = process.argv;
+const [,, url = 'http://localhost:5173/?quality=high', out = 'test-results/audit'] = process.argv;
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl'] });
+const browser = await chromium.launch({ headless: true, executablePath: chromePath(), args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];

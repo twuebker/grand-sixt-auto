@@ -23,7 +23,7 @@ Run every step. Report the results as a short table, and list anything you could
    - Read fps and draw calls on Low and Medium (`?quality=low`, `?quality=medium`).
    - Screenshot it. Then reset the viewport with preset `desktop`.
 5. **Console:** `read_console_messages` with `onlyErrors`. There must be no errors.
-6. **Save the screenshots** to `game/docs/` with descriptive names.
+6. **Save the screenshots** to `game/test-results/` with descriptive names. That folder is not committed; attach the important ones to the pull request.
 
 ## Pass criteria
 | Check | Target |
