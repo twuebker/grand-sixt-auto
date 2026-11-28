@@ -48,7 +48,7 @@ for (const tier of ['low', 'medium', 'high']) {
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
     if (net.cond) await cdp.send('Network.emulateNetworkConditions', net.cond);
     // the page's own Resource Timing: CDP/playwright request events misreport streamed fetches under throttling
-    await page.goto(`${base}?quality=${tier}`, { waitUntil: 'commit' });
+    await page.goto(`${base}?scene=city&quality=${tier}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.game && !document.getElementById('loading'), null, { timeout: 180000, polling: 16 });
     const firstFrameMs = await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(performance.now())))));
     await page.waitForFunction(() => window.game.hero, null, { timeout: 180000, polling: 16 });

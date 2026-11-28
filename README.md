@@ -12,7 +12,7 @@ in the situation you're worried about: rain, night, snow, a narrow old town, a m
 ```bash
 cd game
 npm install
-npm run dev          # http://localhost:5173, also on your LAN IP for phones
+npm run dev          # http://localhost:5173 (opens on the Sixt lot), also on your LAN IP for phones
 ```
 
 For the phone demo, use a production build: `npm run build && npm run preview`.
@@ -40,13 +40,15 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | Flag | Effect |
 |---|---|
 | `?quality=low\|medium\|high` | Locks the graphics tier. Without it, desktops get High and phones Medium or Low. |
-| `?car=<id>` | Drives the car described by `game/public/cars/<id>.json` (e.g. `premium`, `sports`, `transporter`); its physics is derived from the spec sheet. Without it, or with `sedan`, you get today's test sedan. Cars without their own model still show the sedan. |
+| `?car=<id>` | A test drive in the city of the car described by `game/public/cars/<id>.json` (e.g. `premium`, `sports`, `transporter`); its physics is derived from the spec sheet. With `sedan`, today's test sedan. Cars without their own model still show the sedan. |
 | `?esc=normal\|sport\|off` | Stability control mode. Default `normal`; `sport` allows more slide; `off` leaves only ABS. |
 | `?tyre=legacy` | Uses the old Rapier tyre friction instead of the slip-based tyre model, for comparison. |
-| `?scene=lot` | Opens the Sixt lot: the fleet on display. **E** in front of a car shows its card (**← →** browse, **Enter** test drive); **T** opens the advisor chat (simulated for now), which asks about the trip and recommends cars. |
+| (none) / `?scene=lot` | The game opens on the Sixt lot: the fleet on display. **E** in front of a car shows its card (**← →** browse, **Enter** test drive in the city); **T** opens the advisor chat (simulated for now), which asks about the trip and recommends cars. |
+| `?scene=city` | The city without a picked car: on foot next to the test sedan (the old start). For development and the checks in `game/tools/`. |
 | `?env=mountain` | Drives on a snowy mountain road instead of the city (packed-snow grip). Add `&weather=clear` for a dry summer day. The advisor sends Alps and lake trips here (snowy when the forecast has snow); Munich and moving house test-drive in the city. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
 | `?livery=none` | Hides the Sixt logos on the cars. |
+| `?damage=1` | Crash damage: the car you drive dents where it hits something, lamps in the dent break, sparks and shards fly, and a panel shows the damage per side. After a crash from 10 km/h the camera shows the dent and SIXT offers protection (Basic, Smart, All Inclusive; demo prices). Looks only: the car drives the same. Test drives started from the Sixt lot have it on. |
 
 New features are always off by default and switched on by their own flag.
 

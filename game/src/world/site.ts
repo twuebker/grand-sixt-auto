@@ -60,10 +60,16 @@ export const CITY_SITE: Site = {
   streetLife: true,
 };
 
-/** `?scene=lot` opens the Sixt lot, `?env=mountain` the snowy mountain road; anything else (or nothing) the city. */
+/**
+ * Where the game opens. Without flags: the Sixt lot, where the customer picks a car. A test drive (`?car=<id>`) is in
+ * the city, or on the mountain road with `?env=mountain`. `?scene=city` opens the city without a picked car (the old
+ * start: on foot next to the test sedan), for development and the checks in tools/.
+ */
 export function activeSite(): Site {
   const q = new URLSearchParams(location.search);
-  if (q.get('scene') === 'lot') return LOT_SITE;
+  const scene = q.get('scene');
+  if (scene === 'lot') return LOT_SITE;
   if (q.get('env') === 'mountain') return MOUNTAIN_SITE;
-  return CITY_SITE;
+  if (scene === 'city' || q.has('car')) return CITY_SITE;
+  return LOT_SITE;
 }

@@ -103,7 +103,7 @@ async function test(page, area, name, expect, fn, arg) {
 
 // ---------------------------------------------------------------- desktop, keyboard + mouse
 if (ONLY !== 'touch') {
-  const { page, ctx } = await open(base + '?quality=medium');
+  const { page, ctx } = await open(base + '?scene=city&quality=medium');
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
 
   await P('foot', 'W walk', 'player moves forward', async () => { await footStart();
@@ -406,7 +406,7 @@ if (ONLY !== 'touch') {
 
 // ---------------------------------------------------------------- premium preset (?car=premium)
 if (ONLY !== 'touch') {
-  const { page, ctx } = await open(base + '?quality=medium&car=premium');
+  const { page, ctx } = await open(base + '?scene=city&quality=medium&car=premium');
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
   for (const k of ['KeyA', 'KeyD']) await P('handling', `90° junction 35 km/h, ${k === 'KeyA' ? 'left' : 'right'} (premium)`, 'digital keys: no spin (slip < 20°), no plough (R < 18 m)', JUNCTION, k);
   await ctx.close();
@@ -414,7 +414,7 @@ if (ONLY !== 'touch') {
 
 // ---------------------------------------------------------------- phone, touch 375×812
 {
-  const { page, ctx } = await open(base + '?quality=low', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const { page, ctx } = await open(base + '?scene=city&quality=low', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const P = (a, n, e, f, arg) => test(page, a, n, e, f, arg);
   await page.evaluate(() => {
     window.tap = async (sel, ms = 120) => {

@@ -176,5 +176,7 @@ export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mou
   q.delete('weather');
   if (env !== 'city') q.set('env', 'mountain');
   if (env === 'mountain') q.set('weather', 'clear');
+  // a test drive from the lot has crash damage and the protection offer (src/damage/, protectionOffer.ts)
+  q.set('damage', '1');
   location.assign(`${location.pathname}?${q}`);
 }
