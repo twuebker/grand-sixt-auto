@@ -1,4 +1,4 @@
-// node tools/build-fleet.mjs <dir with the extracted Sketchfab downloads>
+// node tools/build-fleet.mjs <dir with the extracted Sketchfab downloads> [--only <id>]
 // Builds the rental fleet: public/assets/fleet/<id>.glb + <id>_lo.glb (parked cars), one pair per vehicle (drivable with ?car=<car file id> and shown on
 // the Sixt lot, ?scene=lot). Sizes are checked by tools/check-models.mjs. The sources are read as data only (licences and credits:
 // CREDITS.md). Every output: metres, +Z forward, ground at y = 0, centred on its footprint, one node 'Body' with one
@@ -17,6 +17,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const [srcDir] = process.argv.slice(2);
+// --only <id>: build that vehicle alone (the others' sources needn't be there)
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 if (!srcDir) { console.error('usage: node tools/build-fleet.mjs <dir with extracted downloads>'); process.exit(2); }
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/assets/fleet');
 
@@ -32,6 +34,15 @@ const FLEET = [
   { id: 'concept_black', car: 'luxury', src: 'luxury_concept_car', decimate: { MA_tire_003: 0.08 }, displayOnly: true }, // display copy of car_luxury
   ...PACK_CARS.map(([id, car], i) => ({ id, car, src: 'lowpoly_car_pack_free', cluster: i })),
   { id: 'pickup_green', car: 'pickup', src: 'vehicle_-_gmc_syclone' },
+  // the fastest car on the lot; the maker's emblems in its interior texture painted out (rectangles: fractions of the
+  // image, and the colour around them)
+  // (its scene also holds a showroom: a turntable, a ground plane and the maker's name as text: only the car is picked)
+  { id: 'hyper_gt', car: 'hyper-gt', src: 'lykan_hypersport_free_low_poly', hiRatio: 0.45, turn: true, // its nose looks -Z
+    pick: ['wheel_lf_0', 'wheel_rf_1', 'wheel_lb_2', 'wheel_rb_3', 'hub_rf_4', 'hub_lf_5', 'hub_lb_6', 'hub_rb_7', 'chassis_8', 'chassis_bt_9', 'light_f_10',
+      'glass_light_11', 'bump_rear_ok_12', 'door_rf_ok_13', 'door_lf_ok_14', 'bonnet_ok_15', 'windscreen_ok_16', 'steering_ok_17', 'dvorright_18',
+      'movspoiler_5_500_19', 'movspoiler2_15_500_20', 'movspoiler_7_500_21', 'light_f.001_23'],
+    drop: ['hub_rf.003'], // the maker's badges and lettering (bonnet, rear, wing, sides, steering wheel, calipers)
+    paintOut: { 'interior.004': [[0.74, 0.03, 0.93, 0.225, '#000000'], [0.765, 0.31, 0.838, 0.392, '#05080c'], [0.005, 0.855, 0.118, 0.912, '#000000']] } },
 ];
 const carsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/cars');
 for (const v of FLEET) v.length = JSON.parse(fs.readFileSync(path.join(carsDir, v.car + '.json'), 'utf8')).specs.lengthMm / 1000;
@@ -40,6 +51,18 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const mul = (m, v, w) => [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w);
 const docs = new Map();
 const load = async (src) => docs.get(src) ?? docs.set(src, await io.read(path.join(srcDir, src, 'scene.gltf'))).get(src);
+
+/** Paints rectangles over a material's texture (e.g. a maker's badge): `rects` per material name, each
+ *  [x0, y0, x1, y1] as fractions of the image and the colour to paint. */
+async function paintOut(doc, rects) {
+  for (const mat of doc.getRoot().listMaterials()) {
+    const list = rects[mat.getName()], tex = mat.getBaseColorTexture();
+    if (!list || !tex) continue;
+    const img = sharp(tex.getImage()), { width: w, height: h } = await img.metadata();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${list.map(([x0, y0, x1, y1, c]) => `<rect x="${x0 * w}" y="${y0 * h}" width="${(x1 - x0) * w}" height="${(y1 - y0) * h}" fill="${c}"/>`).join('')}</svg>`;
+    tex.setImage(await img.composite([{ input: Buffer.from(svg) }]).png().toBuffer()).setMimeType('image/png');
+  }
+}
 
 /** the objects that hold the vehicles: the first level below the importer's wrapper nodes with more than one child */
 function topObjects(doc) {
@@ -109,12 +132,15 @@ fs.mkdirSync(out, { recursive: true });
 const sizes = {};
 await MeshoptSimplifier.ready;
 for (const v of FLEET) {
+  if (only && v.id !== only) continue;
   const src = await load(v.src);
+  if (v.paintOut) await paintOut(src, v.paintOut);
   let nodes = topObjects(src);
   if (v.pick) nodes = nodes.filter((n) => v.pick.includes(n.getName()));
   if (v.cluster !== undefined) nodes = clusters(nodes)[v.cluster];
   if (!nodes?.length) throw new Error(`${v.id}: nothing picked`);
   let parts = nodes.flatMap(bake);
+  if (v.drop) parts = parts.filter((p) => !v.drop.includes(p.mat.getName()));
   // normalise: scale to the real length, centre the footprint, ground at 0, +Z forward
   const b = bounds(parts), len = b.mx[2] - b.mn[2], s = v.length / len, sign = v.turn ? -1 : 1;
   const c = [(b.mn[0] + b.mx[0]) / 2, b.mn[1], (b.mn[2] + b.mx[2]) / 2];

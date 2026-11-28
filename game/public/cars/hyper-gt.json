@@ -1,0 +1,50 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "hyper-gt",
+  "name": "Hyper GT",
+  "category": "car",
+  "class": "sports",
+  "model": {
+    "hi": "fleet/hyper_gt.glb",
+    "lo": "fleet/hyper_gt_lo.glb"
+  },
+  "paints": [
+    "#d0101a",
+    "#111111",
+    "#f2f2f2",
+    "#1f4fd0"
+  ],
+  "specs": {
+    "massKg": 1380,
+    "powerKw": 575,
+    "torqueNm": 960,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 7,
+    "topSpeedKmh": 330,
+    "zeroTo100s": 2.8,
+    "tyreWidthMm": 305,
+    "lengthMm": 4480,
+    "widthMm": 1990,
+    "heightMm": 1170,
+    "wheelbaseMm": 2610,
+    "tyreSize": "305/25 R19",
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    },
+    "trackMm": 1500
+  },
+  "product": {
+    "seats": 2,
+    "doors": 2,
+    "luggageL": 100,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 30,
+    "pricePerDayEur": 490,
+    "blurb": "The fastest car on the lot: 782 PS and 2.8 s to 100 km/h. Hold on to the wheel."
+  },
+  "tuning": {}
+}

@@ -34,7 +34,7 @@ const ENTRY_Z = 13;             // the plaza's open (entrance) edge
 const KERB_H = 0.15;
 /** near the entrance → further in, on each side. Browsing order (← →): a U round the aisle, the left side from the
  *  entrance to the end, then the right side from the end back to the entrance (no jumping across the aisle) */
-const LEFT = ['sports', 'luxury', 'suv', 'pickup-electric', 'box-truck'];
+const LEFT = ['hyper-gt', 'sports', 'luxury', 'suv', 'pickup-electric', 'box-truck']; // the Hyper GT first: the fastest car, nearest the entrance
 const RIGHT = ['motorbike', 'supercar', 'premium', 'pickup', 'transporter'];
 let signZ = -34;
 
