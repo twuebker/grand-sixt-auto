@@ -11,8 +11,10 @@ import * as THREE from 'three';
  */
 const srgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
-/** Repaints vertices `start` … `start + count` of `geo` whose colour is `keyHex`; `toHex` null puts them back. */
-export function repaintVertices(geo: THREE.BufferGeometry, keyHex: string, toHex: string | null, start = 0, count = Infinity): void {
+/** Repaints vertices `start` … `start + count` of `geo` whose colour is `keyHex`; `toHex` null puts them back.
+ *  `below`: only vertices lower than this (m), and flat ones facing up (a bonnet, a boot lid) lower than `flatBelow`:
+ *  for a model whose windows share the body colour (the steep glass and the roof above stay as they are). */
+export function repaintVertices(geo: THREE.BufferGeometry, keyHex: string, toHex: string | null, start = 0, count = Infinity, below = Infinity, flatBelow = below): void {
   const col = geo.getAttribute('color') as THREE.BufferAttribute | undefined;
   if (!col) return;
   const n = Math.min(col.count, start + count);
@@ -20,11 +22,12 @@ export function repaintVertices(geo: THREE.BufferGeometry, keyHex: string, toHex
   const key = new THREE.Color(keyHex); // linear, like glTF vertex colours
   const kr = srgb(key.r) * 255, kg = srgb(key.g) * 255, kb = srgb(key.b) * 255;
   const to = toHex ? new THREE.Color(toHex) : null;
-  const k = col.itemSize;
+  const k = col.itemSize, pos = geo.getAttribute('position'), nrm = geo.getAttribute('normal');
   for (let i = start; i < n; i++) {
     const r = orig[i * k], g = orig[i * k + 1], b = orig[i * k + 2];
     const match = Math.abs(srgb(r) * 255 - kr) < 5 && Math.abs(srgb(g) * 255 - kg) < 5 && Math.abs(srgb(b) * 255 - kb) < 5;
     if (!match) continue;
+    if (below < Infinity) { const y = pos.getY(i); if (y >= below && !(y < flatBelow && nrm && nrm.getY(i) > 0.85)) continue; }
     col.setXYZ(i, to ? to.r : r, to ? to.g : g, to ? to.b : b);
   }
   col.needsUpdate = true;

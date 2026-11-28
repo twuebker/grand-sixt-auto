@@ -160,7 +160,7 @@ export async function buildShowroom(
       for (const r of ranges) {
         if (r.car !== i) continue;
         if (look.paintTexture) { if ((r.mat as THREE.MeshStandardMaterial).map) repaintTexture(r.mat as THREE.MeshStandardMaterial, look.paintKey, hex); }
-        else for (const key of paintKeysOf(look)) repaintVertices(r.geo, key, hex, r.start, r.count);
+        else for (const key of paintKeysOf(look)) repaintVertices(r.geo, key, hex, r.start, r.count, look.paintBelow, look.paintFlatBelow);
       }
     },
   };

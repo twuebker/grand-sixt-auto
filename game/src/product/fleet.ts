@@ -39,8 +39,12 @@ export interface FleetLook {
   paintTexture?: boolean;
   /** more body colours of the model (a body in two shades, e.g. the motorbike's tank and fairing) */
   paintKeys?: string[];
-  /** the body colour key is good for white mode only (the windows share it): no other paints on the card */
+  /** the body colour key is good for white mode only: no other paints on the card */
   whiteOnly?: boolean;
+  /** repaint only below this height (m), and flat surfaces facing up (bonnet, boot lid) below `paintFlatBelow`: the
+   *  model's windows and roof share the body colour */
+  paintBelow?: number;
+  paintFlatBelow?: number;
 }
 
 /** `?white` (anywhere in the address): every vehicle comes in white (with black letters), on the lot and on its test
@@ -59,7 +63,7 @@ export const LINEUP: FleetLook[] = [
   { car: 'transporter', logo: 'black', y: 1.55, z: -1.0, width: 1.95 },
   { car: 'pickup-electric', logo: 'black', y: 0.92, z: 0.55, width: 1.1, paintKey: '#3b3b3b', paintKeys: ['#686868'] },
   { car: 'suv', logo: 'white', y: 0.9, z: 0.2, width: 1.1, paintKey: '#405573' },
-  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb', paintKey: '#000000', whiteOnly: true }, // its display model: body and windows #000000 (tyres #0d0d0d, trim #454545): white mode only; the drivable one has a paint material of its own
+  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb', paintKey: '#000000', paintBelow: 1.02, paintFlatBelow: 1.15, whiteOnly: true }, // its display model: body and windows #000000 (tyres #0d0d0d, trim #454545): repainted below the window line, the glass roof stays black; white mode only; the drivable one has a paint material of its own
   { car: 'supercar', logo: 'white', y: 0.55, z: 0.25, width: 0.95, paintKey: '#c8102e', paintTexture: true },
   { car: 'sports', logo: 'white', y: 0.6, z: 0.25, width: 1.0, paintKey: '#ad5500' },
   { car: 'premium', logo: 'black', y: 0.62, z: 0.3, width: 1.0, paintKey: '#a8a8a8' },
