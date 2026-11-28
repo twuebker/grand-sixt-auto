@@ -5,6 +5,7 @@ import { dent, repair } from './dent';
 import { Debris } from './debris';
 import { DamageHud, ZONES, type Zone } from './damageHud';
 import { CrashFocus } from './crashFocus';
+import { TotalLoss, isTotalLoss } from './totalLoss';
 import { RAPIER } from '../core/physics';
 export type { Zone };
 
@@ -93,19 +94,22 @@ export class DamageSystem {
   private shake = 0;
   private hudOn = false;
   private focus: CrashFocus;
+  private total: TotalLoss;
 
   constructor(scene: THREE.Scene, private world: RAPIER.World, private hooks: DamageHooks) {
     this.debris = new Debris(scene);
     this.focus = new CrashFocus(world);
+    this.total = new TotalLoss(scene);
   }
 
   /** the crash close-up (and what it shows) is on: the game takes no driving input */
-  get busy(): boolean { return this.focus.active; }
+  get busy(): boolean { return this.focus.active || this.total.open; }
 
   /** Once per frame, after the camera has been placed. `car` is the car the player drives, or null on foot. */
   update(dt: number, car: Vehicle | null, camera: THREE.PerspectiveCamera): void {
     this.debris.update(dt);
     this.focus.update(dt, camera);
+    this.total.update(dt, this.focus.active);
     if (this.shake > 0.001) {
       // the follow camera aims afresh every frame, so a small extra turn here never accumulates
       const k = this.shake * this.shake * 0.035;
@@ -204,6 +208,7 @@ export class DamageSystem {
     this.zones[zone] = Math.min(1, this.zones[zone] + speed / 22);
 
     const kmh = speed * 3.6;
+    if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
     if (kmh >= CLOSE_UP_KMH && !this.focus.active) {
       const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
       const offer = this.hooks.offer;

@@ -69,6 +69,8 @@ export class Vehicle {
   private shiftTimer = 0;
   private wheelSpin = [0, 0, 0, 0];
   occupied = false;
+  /** total loss (damage/totalLoss.ts): the engine gives no drive; brakes, steering and the rest work as before */
+  engineDead = false;
   /** null on the legacy path */
   readonly tyres: TyreModel | null;
   readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
@@ -193,7 +195,7 @@ export class Vehicle {
     let drive = 0;
     let brakeF = 0;
     const pedal = this.gearIdx === -1 ? inp.brake : inp.throttle;
-    if (this.shiftTimer <= 0 && pedal > 0.02 && absV < this.spec.tuning.maxSpeed && rpm < this.spec.tuning.redline - 50) {
+    if (!this.engineDead && this.shiftTimer <= 0 && pedal > 0.02 && absV < this.spec.tuning.maxSpeed && rpm < this.spec.tuning.redline - 50) {
       const torque = this.tyres ? curveTorque(this.spec.handling.torqueCurve, rpm) : torqueAt(this.spec.tuning, rpm);
       drive = (torque * ratio * this.spec.tuning.finalDrive * this.spec.tuning.drivetrainEff / this.spec.dims.wheelRadius) * pedal;
       if (this.gearIdx === -1) drive = -drive * 0.6;
