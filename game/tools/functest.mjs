@@ -532,6 +532,7 @@ if (ONLY !== 'touch') {
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i][1], b = rs[j][1]; if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) o.push(rs[i][0] + '/' + rs[j][0]); }
     return [!o.length, `shown: ${rs.map((r) => r[0]).join(' ')}; overlaps: ${o.join(', ') || 'none'}`]; };
   await page.goto(base + '?quality=low&scene=lot'); await ready();
+  await page.tap('.wl-go').catch(() => {}); await sleep(400); // the welcome card (product/welcome.ts)
   // walk toward the display row with the joystick until the "Tap E · <car>" prompt shows
   const walked = await page.evaluate(async () => {
     const joy = document.querySelector('.joy'); const r = joy.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
