@@ -115,6 +115,9 @@ export interface CarSpec {
     escMode: EscMode;
     /** neutral-steer reference for the ESC yaw model: characteristic speed (m/s) */
     escCharSpeed: number;
+    /** road grip vs dry asphalt, set by withGrip (e.g. 0.35–0.55 on snow); omitted = dry. On low grip the drive
+     *  type shows: ASR lets a RWD car's rears spin (oversteer on throttle), FWD a little, AWD stays planted */
+    surface?: number;
   };
   /** driver aids. Data only for now; the logic comes later (car/assists.ts). */
   aids: { abs: boolean; asr: boolean; esc: boolean };
@@ -271,7 +274,7 @@ export function withGrip(spec: CarSpec, k: number): CarSpec {
   return {
     ...spec,
     tyreGrip: { front: spec.tyreGrip.front * k, rear: spec.tyreGrip.rear * k, rearDrift: spec.tyreGrip.rearDrift * k },
-    handling: { ...spec.handling, tyres: { ...spec.handling.tyres, front: tyre(spec.handling.tyres.front), rear: tyre(spec.handling.tyres.rear) } },
+    handling: { ...spec.handling, surface: k, tyres: { ...spec.handling.tyres, front: tyre(spec.handling.tyres.front), rear: tyre(spec.handling.tyres.rear) } },
   };
 }
 

@@ -20,6 +20,12 @@ const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _qs = new THREE.Quaternion();
+/** s from straight to full lock on a key press at low speed */
+const KEY_LOCK_TIME = 0.25;
+/** share of the speed a drift scrubs off that it keeps (fun demo, not realism) */
+const DRIFT_KEEP = 0.6;
+/** rad/s the drift's path swings toward the car's nose */
+const DRIFT_ALIGN = 1.0;
 const _up = new THREE.Vector3(0, 1, 0);
 const _x = new THREE.Vector3(1, 0, 0);
 
@@ -56,6 +62,7 @@ export class Vehicle {
   private upsideDownTime = 0;
   /** last sub-step's velocity, and the direction + seconds left of an impact whose rebound is being absorbed */
   private prevVel = new THREE.Vector3();
+  private prevSpeed = 0;
   private impactN = new THREE.Vector3();
   private impactT = 0;
   private gearIdx = 0;          // index into gears, -1 = reverse
@@ -67,7 +74,7 @@ export class Vehicle {
   readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
   get speed(): number { return this.telemetry.speed; }
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR, opts: VehicleOptions = {}) {
+  constructor(scene: THREE.Scene, private readonly world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR, opts: VehicleOptions = {}) {
     this.telemetry.rpm = spec.tuning.idleRpm;
     this.tyres = opts.legacyTyres ? null : new TyreModel(spec, opts.esc);
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
@@ -152,6 +159,7 @@ export class Vehicle {
     const absV = Math.abs(v);
     const tel = this.telemetry;
     this.absorbRebound(dt);
+    this.keepDriftSpeed(inp, dt);
 
     // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
     if (this.tyres) this.steerNew(dt, inp.steer, absV, inp.handbrake);
@@ -301,7 +309,9 @@ export class Vehicle {
     this.slideSteer = slide >= this.slideSteer ? slide : Math.max(slide, this.slideSteer - dt / 0.8);
     const centre = this.slideSteer * front.angle * THREE.MathUtils.smoothstep(absV, 3, 6);
     const target = THREE.MathUtils.clamp(-steer * lock + centre, -lockStatic, lockStatic);
-    const hand = THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio;
+    // a key can't turn a wheel "a bit faster": at city speeds the full lock must come quickly (≤ 0.25 s), or a
+    // 90° corner is half over before the car turns. The hand-speed limit only slows it if that is quicker still.
+    const hand = Math.max(THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio, lockStatic / KEY_LOCK_TIME);
     let rate = Math.min(hand, Math.max(lock / st.rampTime, 0.05));
     if (steer === 0 || Math.sign(target) !== Math.sign(this.steerAngle)) rate *= 1.5;
     this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate * dt, rate * dt);
@@ -313,6 +323,30 @@ export class Vehicle {
    * one sub-step against the motion, an 18 g+ hit) starts a 0.6 s window in which the speed away from the obstacle is soaked up
    * (the crumple zone), down to a small bounce. Sliding along a wall keeps its speed.
    */
+  /**
+   * Fun over realism: a drift (handbrake just used, or throttle held while sliding past 12°) keeps most of its
+   * speed. A real slide scrubs a lot; here DRIFT_KEEP of the speed lost to the sliding tyres is given back, and
+   * once the lever is down the path swings round toward the nose at DRIFT_ALIGN rad/s (the rears biting back), so the car comes out of
+   * the corner instead of sliding wide. The foot brake and crashes still slow the car as usual.
+   */
+  private keepDriftSpeed(inp: DriveInput, dt: number): void {
+    const lv = this.body.linvel(), speed = Math.hypot(lv.x, lv.z), prev = this.prevSpeed;
+    this.prevSpeed = speed;
+    const t = this.tyres;
+    if (!t || inp.brake > 0 || this.impactT > 0 || speed < 3) return;
+    const slide = Math.abs(t.beta);
+    if (slide < 0.1 || !(t.drifting || (inp.throttle > 0.3 && slide > 0.21))) return;
+    const fwd = this.forward(_w);
+    if (fwd.x * lv.x + fwd.z * lv.z <= 0) return; // going backwards or spun past 90°
+    const k = speed < prev ? (speed + (prev - speed) * DRIFT_KEEP) / speed : 1;
+    const d = Math.atan2(fwd.x, fwd.z) - Math.atan2(lv.x, lv.z);
+    const al = inp.handbrake ? 0 : DRIFT_ALIGN * dt; // while the lever is up the car is meant to rotate freely
+    const rot = THREE.MathUtils.clamp(Math.atan2(Math.sin(d), Math.cos(d)), -al, al);
+    const c = Math.cos(rot) * k, sn = Math.sin(rot) * k; // rotate about +y: x' = x cos + z sin, z' = -x sin + z cos
+    this.body.setLinvel({ x: lv.x * c + lv.z * sn, y: lv.y, z: -lv.x * sn + lv.z * c }, true);
+    this.prevSpeed = speed * k;
+  }
+
   private absorbRebound(dt: number): void {
     const lv = this.body.linvel();
     _w.set(lv.x - this.prevVel.x, 0, lv.z - this.prevVel.z);
@@ -375,7 +409,12 @@ export class Vehicle {
     const t = this.body.translation();
     const fwd = this.forward(new THREE.Vector3());
     const yaw = Math.atan2(fwd.x, fwd.z);
-    this.body.setTranslation({ x: t.x, y: t.y + 1.2, z: t.z }, true);
+    // stand on the ground under the car (not on top of the last reset: spamming R must not stack upward).
+    // The ray starts a little above the car so a body sunk into a kerb or slope still finds the surface.
+    const ray = new RAPIER.Ray({ x: t.x, y: t.y + 2, z: t.z }, { x: 0, y: -1, z: 0 });
+    const hit = this.world.castRay(ray, 50, true, undefined, undefined, undefined, this.body, (c) => !c.isSensor());
+    const ground = hit ? t.y + 2 - hit.timeOfImpact : t.y - this.spec.dims.rideHeight;
+    this.body.setTranslation({ x: t.x, y: ground + this.spec.dims.rideHeight + 0.05, z: t.z }, true);
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
     this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);

@@ -35,3 +35,4 @@ when you add or replace an asset. Put downloads in a temporary folder, never in 
 | `build-fleet.mjs` | The rental fleet (`fleet/*.glb`) from the downloaded Sketchfab packs: one model per car file, scaled to its length, wheels as nodes FL/FR/RL/RR |
 | `build-livery.mjs` | The Sixt logo decals (`livery/sixt_white.webp`, `sixt_black.webp`) from a logo picture |
 | `build-logo-shape.mjs` | The outlines of the 3D Sixt sign on the lot (`livery/sixt_shape.json`) |
+| `build-city-kit.mjs` | The city's buildings, street furniture and trees (`citykit/`) from the Downtown City Kit and basic trees folders: `node tools/build-city-kit.mjs <downtown_city_kit folder> <basic_trees folder>` |

@@ -74,6 +74,8 @@ export class TyreModel {
   private fyFront = 0; // last step's front axle lateral force (for compliance steer)
   /** seconds of drift grace left: full while the handbrake is held, then it runs out over DRIFT_GRACE s */
   private grace = 0;
+  /** the handbrake is held or was let go less than DRIFT_GRACE s ago */
+  get drifting(): boolean { return this.grace > 0; }
 
   constructor(private readonly spec: CarSpec, escMode?: EscMode) {
     this.escMode = escMode ?? spec.handling.escMode;
@@ -179,6 +181,10 @@ export class TyreModel {
     // ---- drive distribution: axle split, then the differential ----
     const drive = inp.drive * (1 - torqueCut);
     const dt0 = h.drivetrain;
+    // low grip (snow): 0 on dry asphalt, 1 at grip 0.35. Rental-car ASR is tuned for the dry; on snow a rear-driven
+    // car's rears break loose under throttle, a front-driven car scrabbles a little, AWD shares the torque over four
+    // tyres and stays planted. Dry (surface undefined or 1) is unchanged
+    const low = THREE.MathUtils.clamp((1 - (h.surface ?? 1)) / 0.65, 0, 1);
     const demand = [0, 0, 0, 0];
     const axle = (a: 0 | 2, total: number) => {
       if (total === 0) return;
@@ -193,8 +199,9 @@ export class TyreModel {
     axle(2, drive * (1 - dt0.frontShare));
     // ASR caps each driven wheel's force (acts like a brake-based diff lock on an open diff)
     const asrK = this.escMode === 'off' || !this.spec.aids.asr ? Infinity : this.escMode === 'sport' || this.grace > 0 ? 1.08 : 0.9;
+    const asrLow = low === 0 ? 0 : dt0.layout === 'RWD' ? 0.6 * low : dt0.layout === 'FWD' ? 0.2 * low : 0;
     for (let i = 0; i < 4; i++) {
-      const lim = asrK * caps[i].x;
+      const lim = (asrK + asrLow) * caps[i].x;
       if (absV > 0.5 && Math.abs(demand[i]) > lim) { demand[i] = Math.sign(demand[i]) * lim; this.lamp.asr = 0.4; }
     }
     // open diff: the axle can only transmit what its weaker wheel holds (equal torque), the rest spins it up
@@ -281,7 +288,9 @@ export class TyreModel {
           // demand above the grip: the wheel spins. Traction falls toward sliding friction and the
           // lateral grip collapses (fully once rolling; at walking pace it is still a launch)
           const e = Math.min(1, (u - 1) / 0.5) * stickW;
-          fx = Math.sign(fx) * cap.x * (1 - (1 - SLIDE) * e);
+          // a spinning tyre polishes snow: less drive left than on asphalt (dry: SLIDE)
+          const slide = low === 0 ? SLIDE : THREE.MathUtils.lerp(SLIDE, 0.55, low);
+          fx = Math.sign(fx) * cap.x * (1 - (1 - slide) * e);
           fy *= SPIN_LAT + (1 - SPIN_LAT) * (1 - stickW);
           w.spinning = stickW > 0.5;
         } else {
