@@ -3,6 +3,7 @@ import { DEFAULT_CAR, type CarSpec, type LiverySpec } from './carSpec';
 import { carFromJson, type CarJson } from './carCatalog';
 import { wheelNode } from './carModel';
 import type { LampSpec } from './lamps';
+import { bikeSpec } from './bike';
 
 /**
  * Car files (public/cars/<id>.json, schema: car.schema.json): one rentable car as real-world data. The full file (with
@@ -43,7 +44,8 @@ export function measureModel(scene: THREE.Object3D) {
   const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
   const body = { halfWidth: size.x / 2 * 0.95, halfLength: size.z / 2, centerZ: (box.min.z + box.max.z) / 2, height: box.max.y };
   const wheel = (name: string) => { const n = wheelNode(scene, name); return n ? new THREE.Box3().setFromObject(n) : null; };
-  const fl = wheel('FL'), rl = wheel('RL');
+  // a motorbike: one wheel per axle on the centre line ('WheelF', 'WheelR', tools/build-motorbike.mjs)
+  const fl = wheel('FL') ?? wheel('WheelF'), rl = wheel('RL') ?? wheel('WheelR');
   if (fl && rl) {
     const c = fl.getCenter(new THREE.Vector3());
     return { ...body, wheels: true, wheelRadius: (fl.max.y - fl.min.y) / 2, wheelX: Math.abs(c.x), wheelZFront: c.z, wheelZRear: rl.getCenter(new THREE.Vector3()).z, wheelCenterY: c.y };
@@ -115,7 +117,7 @@ export function carSpecFromFile(file: CarFile, model: THREE.Object3D, extras: Ca
   // chase camera: always ~0.9 m above the roof, so the road ahead shows over tall vans and trucks; further back for
   // long and tall vehicles
   const chase = { dist: clamp(L * 1.5 + (H - 1.3) * 1.2, 6.8, 13), height: clamp(H + 0.9, 2.0, 5.0), lookUp: clamp(H * 0.8, 1.0, 2.4) };
-  return {
+  const spec: CarSpec = {
     ...phys,
     camera: {
       chase,
@@ -129,4 +131,5 @@ export function carSpecFromFile(file: CarFile, model: THREE.Object3D, extras: Ca
     hollowCabin: extras.hollowCabin,
     driverView: glass ? 'cabin' : 'windscreen',
   };
+  return file.category === 'motorbike' ? bikeSpec(spec, file.specs.powerKw, file.specs.topSpeedKmh) : spec;
 }

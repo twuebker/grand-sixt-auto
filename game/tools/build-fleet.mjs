@@ -37,7 +37,7 @@ const FLEET = [
   // the fastest car on the lot; the maker's emblems in its interior texture painted out (rectangles: fractions of the
   // image, and the colour around them)
   // (its scene also holds a showroom: a turntable, a ground plane and the maker's name as text: only the car is picked)
-  { id: 'hyper_gt', car: 'hyper-gt', src: 'lykan_hypersport_free_low_poly', hiRatio: 0.45, turn: true, // its nose looks -Z
+  { id: 'hyper_gt', car: 'hyper-gt', src: 'lykan_hypersport_free_low_poly', hiRatio: 0.45, turn: true, straighten: true, // its nose looks -Z, its front wheels are modelled steered
     pick: ['wheel_lf_0', 'wheel_rf_1', 'wheel_lb_2', 'wheel_rb_3', 'hub_rf_4', 'hub_lf_5', 'hub_lb_6', 'hub_rb_7', 'chassis_8', 'chassis_bt_9', 'light_f_10',
       'glass_light_11', 'bump_rear_ok_12', 'door_rf_ok_13', 'door_lf_ok_14', 'bonnet_ok_15', 'windscreen_ok_16', 'steering_ok_17', 'dvorright_18',
       'movspoiler_5_500_19', 'movspoiler2_15_500_20', 'movspoiler_7_500_21', 'light_f.001_23'],
@@ -181,6 +181,26 @@ for (const v of FLEET) {
     for (const [key, list] of wheelCorners) {
       const wb = bounds(list);
       wheels[key] = { center: wb.mn.map((v, k) => +((v + wb.mx[k]) / 2).toFixed(4)), radius: +((wb.mx[1] - wb.mn[1]) / 2).toFixed(4), parts: list };
+      // `straighten`: front wheels modelled turned (steered): turn each back about its vertical axis to where it is
+      // narrowest across the car (straight ahead)
+      if (v.straighten && key[0] === 'F') {
+        const c = wheels[key].center, width = (a) => {
+          const cs = Math.cos(a), sn = Math.sin(a);
+          let lo = Infinity, hi = -Infinity;
+          for (const p of list) for (let i = 0; i < p.pos.length; i += 3) { const x = (p.pos[i] - c[0]) * cs + (p.pos[i + 2] - c[2]) * sn; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+          return hi - lo;
+        };
+        let best = 0, bw = width(0);
+        for (let d = -45; d <= 45; d += 0.25) { const w = width((d * Math.PI) / 180); if (w < bw - 1e-4) { bw = w; best = (d * Math.PI) / 180; } }
+        if (Math.abs(best) > 0.005) {
+          const cs = Math.cos(best), sn = Math.sin(best);
+          for (const p of list) for (const arr of [p.pos, p.nrm]) for (let i = 0; i < arr.length; i += 3) {
+            const o = arr === p.pos ? c : [0, 0, 0], x = arr[i] - o[0], z = arr[i + 2] - o[2];
+            arr[i] = o[0] + x * cs + z * sn; arr[i + 2] = o[2] - x * sn + z * cs;
+          }
+          console.log(`${v.id}: ${key} wheel straightened by ${((best * 180) / Math.PI).toFixed(1)}° (${width(0).toFixed(2)} → ${bw.toFixed(2)} m wide)`);
+        }
+      }
     }
   } else body.push(...[...wheelCorners.values()].flat()); // not four clean corners: keep the wheels in the body
 

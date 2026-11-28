@@ -1,6 +1,6 @@
 import { fetchCarFile, type CarFile } from '../car/carFile';
 import { LINEUP } from './fleet';
-import { booking, eur, extrasFor, iso, prices, quote, saveBooking, TIER_NAME, type Booking, type Tier } from './booking';
+import { booking, eur, extrasFor, iso, prices, quote, saveBooking, type Booking } from './booking';
 
 /**
  * Checkout: the booking on one short card. Swap the car, change the dates, pick protection, kilometres and extras,
@@ -83,7 +83,9 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
   const cars = files.filter((f): f is CarFile => !!f);
   let b = booking();
   // defaults: the car on the road (or the last one picked), and the advisor's dates (or a weekend a week from now)
-  const carId = actions.current ?? b.car ?? cars[0]?.id;
+  // (never the first in the lineup, the box truck: the last car looked at or driven, else the popular sedan)
+  const has = (id?: string) => !!id && cars.some((c) => c.id === id);
+  const carId = [actions.current, b.car, 'premium'].find(has) ?? cars[0]?.id;
   if (!b.from || !b.to) {
     const d = new Date(); d.setDate(d.getDate() + 7);
     const e = new Date(d); e.setDate(e.getDate() + 3);
@@ -114,7 +116,7 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
 
   const render = () => {
     const file = cars.find((c) => c.id === b.car) ?? null;
-    const p = prices(file), q = quote(b, file), tier: Tier = b.protection ?? 'basic';
+    const p = prices(file), q = quote(b, file);
     const pill = (on: boolean, data: string, label: string, small: string) => `<button class="${on ? 'on' : ''}" ${data}>${label}<small>${small}</small></button>`;
     card.innerHTML = `
       <img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="SIXT">
@@ -129,7 +131,8 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
         <div class="co-days">${q.days} day${q.days > 1 ? 's' : ''}${q.days >= 7 ? ' · a proper trip 🧳' : q.days <= 2 ? ' · quick getaway' : ''}</div>
       </div>
       <div class="co-sec"><label>Protection</label><div class="co-pills">
-        ${(['basic', 'smart', 'all'] as Tier[]).map((t) => pill(tier === t, `data-tier="${t}"`, TIER_NAME[t], t === 'basic' ? `up to ${eur(p.deductible)}` : `€0 · +${eur(p.tier[t])}/day`)).join('')}
+        ${pill(!b.protection, 'data-prot="0"', 'No protection', `you pay up to ${eur(p.deductible)}`)}
+        ${pill(!!b.protection, 'data-prot="1"', 'Sixt Protection', `€0 deductible · +${eur(p.protection)}/day`)}
       </div></div>
       <div class="co-sec"><label>Kilometres</label><div class="co-pills">
         ${pill(!b.unlimitedKm, 'data-km="0"', `${p.kmPerDay} km/day`, 'included')}
@@ -157,7 +160,7 @@ export async function openCheckout(actions: CheckoutActions): Promise<void> {
   card.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest('button');
     if (!t) return;
-    if (t.dataset.tier) set({ protection: t.dataset.tier as Tier });
+    if (t.dataset.prot) set({ protection: t.dataset.prot === '1' });
     else if (t.dataset.km) set({ unlimitedKm: t.dataset.km === '1' });
     else if (t.dataset.x) set({ extras: { ...b.extras, [t.dataset.x]: !b.extras[t.dataset.x as keyof Booking['extras']] } });
     else if (t.dataset.act === 'details') { details = !details; render(); }

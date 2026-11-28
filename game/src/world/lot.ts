@@ -3,7 +3,7 @@ import { RAPIER } from '../core/physics';
 import { quality } from '../core/config';
 import type { Assets } from '../core/assets';
 import type { Site } from './site';
-import { InstanceCuller } from './instanceCuller';
+import { InstanceCuller, SHADOW_ONLY_LAYER } from './instanceCuller';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
 import { worldUVMaterial } from './materials';
 import { streetLightPole, streetLightHead, treeTrunk, treeCrown } from './city';
@@ -20,14 +20,14 @@ import { isTouch } from '../core/config';
 import { registerLotChat } from '../product/visit';
 import { LOGO, logoMaterial } from '../product/livery';
 import { booking, saveBooking } from '../product/booking';
-import { showWelcome, welcomeOpen } from '../product/welcome';
+import { showWelcome } from '../product/welcome';
 
 /**
  * The Sixt lot, where the game opens: a compact branch forecourt. A paved plaza with an aisle down the middle; the
  * fleet stands on both sides at 45° (herringbone), noses toward the aisle and logo sides toward the entrance, the
  * nice cars near the entrance (on the right the motorbike first) and the vans and trucks further in. At the end the big Sixt sign between flags; on
  * the left the branch building, on the right a welcome totem, planters and benches; hedges and trees around.
- * The player starts at the entrance, a few steps from the first cars; a welcome card explains what to do.
+ * The player starts at the entrance, a few steps from the first cars; the advisor's speech bubble says what to do.
  */
 const AISLE = 4.2;              // half width of the aisle, up to the cars' noses
 const ENTRY_Z = 13;             // the plaza's open (entrance) edge
@@ -124,7 +124,6 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
     box(s * (PLAZA_X + 1.3), 0.55, plazaZ - 3, 0.7, 0.55, (plazaD - 10) / 2);
   }
   scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.85 }), kerbs));
-  addCulled(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.9 }), hedges, { castShadow: !lo }), far);
 
   // ---------- the Sixt branch on the left: white box, glass front to the aisle, an orange band, the logo ----------
   const bx = -PLAZA_X + 4.6, bz = -9, bw = 8, bd = 20, bh = 5.2;
@@ -196,7 +195,88 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   addCulled(makeInstanced(streetLightPole(), metal, lights, { castShadow: true }), far);
   addCulled(makeInstanced(streetLightHead(), metal, lights), far);
 
+  // ---------- the surroundings: a hedge round the grounds (stops the player), a ring of trees and building
+  // silhouettes beyond it, so walking off the plaza doesn't show an empty field (four draws, cheap shapes) ----------
+  const GX = 40, G_FRONT = 32, G_BACK = -60, HEDGE_H = 1.9;
+  const fence = (cx: number, cz: number, sx: number, sz: number) => {
+    hedges.push({ matrix: trs(cx, 0, cz, sx, HEDGE_H, sz), color: new THREE.Color(0x3a6431) });
+    box(cx, HEDGE_H / 2, cz, sx / 2, HEDGE_H / 2, sz / 2);
+  };
+  for (const s of [-1, 1]) fence(s * GX, (G_FRONT + G_BACK) / 2, 1.4, G_FRONT - G_BACK + 1.4);
+  fence(0, G_BACK, GX * 2, 1.4);
+  fence(0, G_FRONT, GX * 2, 1.4);
+  addCulled(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.9 }), hedges, { castShadow: !lo }), far);
+  const outerTrunks: InstanceSpec[] = [], outerCrowns: InstanceSpec[] = [], blocks: InstanceSpec[] = [];
+  const rnd = mulberry(7);
+  const ring = (step: number, inset: number, add: (x: number, z: number) => void) => {
+    for (let x = -GX - inset; x <= GX + inset; x += step) { add(x + rnd() * 2, G_BACK - inset - rnd() * 3); add(x + rnd() * 2, G_FRONT + inset + rnd() * 3); }
+    for (let z = G_BACK - inset; z <= G_FRONT + inset; z += step) { add(-GX - inset - rnd() * 3, z + rnd() * 2); add(GX + inset + rnd() * 3, z + rnd() * 2); }
+  };
+  ring(6.5, 4, (x, z) => {
+    const s = 1.1 + rnd() * 0.6;
+    outerTrunks.push({ matrix: trs(x, 0, z, s, s, s) });
+    outerCrowns.push({ matrix: trs(x, 3.1 * s, z, 1.9 * s, 2.2 * s, 1.9 * s, rnd() * 6), color: new THREE.Color(0x52803a).multiplyScalar(0.75 + rnd() * 0.35) });
+  });
+  const FACADES = [0xc9c3b8, 0xb5b0a8, 0xd8d2c6, 0x9fa4a8, 0xbfae98];
+  ring(17, 34, (x, z) => {
+    const w = 12 + rnd() * 10, d = 10 + rnd() * 8, h = 9 + rnd() * 18;
+    blocks.push({ matrix: trs(x, 0, z, w, h, d, Math.floor(rnd() * 4) * Math.PI / 2), color: new THREE.Color(FACADES[Math.floor(rnd() * FACADES.length)]) });
+  });
+  addCulled(makeInstanced(new THREE.CylinderGeometry(0.12, 0.2, 2.8, 5).translate(0, 1.4, 0), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 }), outerTrunks), far);
+  addCulled(makeInstanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), outerCrowns), far);
+  addCulled(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.9 }), blocks), far + 60);
+
   return { culler, addFurniture: () => { /* no street furniture on the lot */ } };
+}
+
+function mulberry(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Medium tier: the display cars' full meshes (~120k triangles) stop casting shadows; one coarse copy of them
+ *  (vertex clustering on a ~7 cm grid, positions only) casts them instead, on the layer only the sun's shadow camera
+ *  renders. The shadow pass then costs a fraction of the cars' triangles, and the shadows look the same. */
+function cheapCarShadows(group: THREE.Object3D): void {
+  const CELL = 0.07;
+  const keyOf = new Map<string, number>(), out: number[] = [], tris = new Set<string>(), idx: number[] = [];
+  const v = new THREE.Vector3();
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.castShadow || mesh.layers.mask !== 1) return;
+    const pos = mesh.geometry.getAttribute('position'), index = mesh.geometry.getIndex();
+    const n = index ? index.count : pos.count;
+    const cell = (i: number) => {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      const k = `${Math.round(v.x / CELL)},${Math.round(v.y / CELL)},${Math.round(v.z / CELL)}`;
+      let c = keyOf.get(k);
+      if (c === undefined) { c = out.length / 3; keyOf.set(k, c); out.push(v.x, v.y, v.z); }
+      return c;
+    };
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = cell(index ? index.getX(t) : t), b = cell(index ? index.getX(t + 1) : t + 1), c = cell(index ? index.getX(t + 2) : t + 2);
+      if (a === b || b === c || a === c) continue;
+      const k = [a, b, c].sort((p, q) => p - q).join(',');
+      if (tris.has(k)) continue;
+      tris.add(k);
+      idx.push(a, b, c);
+    }
+    mesh.castShadow = false;
+  });
+  if (!idx.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  geo.setIndex(idx);
+  const proxy = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  proxy.castShadow = true;
+  proxy.layers.set(SHADOW_ONLY_LAYER);
+  proxy.name = 'ShowroomShadow';
+  group.parent?.add(proxy);
 }
 
 /** Painted bay lines on the paving (one draw), once the cars stand: one line between two neighbouring cars and one
@@ -296,7 +376,7 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
     label: `${i + 1} / ${cars.length}`,
     onClose: () => game.setPlayerHidden(false),
     paint: canPaint ? {
-      current: booking().paint?.[id] ?? paints[0],
+      current: booking().paint?.[id] ?? defaultPaint(id) ?? paints[0],
       pick: (hex) => {
         showroom?.paint(id, hex === own[0] ? null : hex);
         saveBooking({ paint: { ...booking().paint, [id]: hex } });
@@ -316,6 +396,7 @@ export const LOT_SITE: Site = {
   stream: async (scene, world, renderer, camera) => {
     showroom = await buildShowroom(scene, world, renderer, camera, arrange, () => ({ x: 0, z: Math.min(SIGN_Z, signZ), width: 18 }));
     addPads(scene, showroom.cars);
+    if (quality.tier === 'medium') { const g = scene.getObjectByName('Showroom'); if (g) cheapCarShadows(g); }
     // the colours picked earlier in this visit (white mode: white where none was picked)
     for (const car of showroom.cars) {
       const id = car.file.id, hex = booking().paint?.[id] ?? defaultPaint(id);
@@ -331,6 +412,6 @@ export const LOT_SITE: Site = {
       run: (game) => showCar(showroom!.cars.indexOf(car), game),
     };
   },
-  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false) || welcomeOpen(),
+  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false),
   start: (game) => startAdvisor(game),
 };

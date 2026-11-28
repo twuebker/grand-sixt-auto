@@ -70,7 +70,11 @@ export function addMenu(items: MenuItem[]): void {
     if (on) { document.exitPointerLock?.(); el!.querySelector<HTMLButtonElement>('button')?.focus(); }
   };
   render(items);
-  btn.addEventListener('click', () => show(!open));
+  // a finger toggles on pointerup, not click: a phone can drop the click of the first tap after another card closed
+  // (or after the fullscreen fallback, input/phoneScreen.ts, resizes the page on that tap). The click that follows is skipped.
+  let tapAt = -1e9;
+  btn.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') return; tapAt = performance.now(); show(!open); });
+  btn.addEventListener('click', () => { if (performance.now() - tapAt > 700) show(!open); });
   window.addEventListener('keydown', (e) => {
     if (isTyping(e)) return;
     if (e.code === 'Tab') { e.preventDefault(); show(!open); }

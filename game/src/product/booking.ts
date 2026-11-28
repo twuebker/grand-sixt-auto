@@ -6,10 +6,9 @@ import type { CarFile } from '../car/carFile';
  * so it survives the page loads between the lot and the test drives.
  *
  * Options follow what SIXT offers when booking (sixt.com help centre: protection packages, add-ons, mileage):
- * Basic / Smart / All Inclusive protection, a mileage package or unlimited kilometres, an additional driver, child
+ * one Sixt Protection (€0 deductible; without it the customer pays up to the deductible), a mileage package or unlimited kilometres, an additional driver, child
  * seats, navigation, the refuelling (or recharging) service and winter tyres. All prices here are demo prices.
  */
-export type Tier = 'basic' | 'smart' | 'all';
 export type ExtraId = 'driver' | 'child' | 'gps' | 'refuel' | 'winter';
 
 export interface Booking {
@@ -17,7 +16,8 @@ export interface Booking {
   /** yyyy-mm-dd */
   from?: string;
   to?: string;
-  protection?: Tier;
+  /** Sixt Protection added: €0 deductible */
+  protection?: boolean;
   /** the colour picked per car (car id → hex), from the car file's paints */
   paint?: Record<string, string>;
   unlimitedKm?: boolean;
@@ -46,16 +46,14 @@ export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 export const eur = (n: number) => '€' + Math.round(n).toLocaleString('en-US');
 const round50 = (n: number) => Math.round(n / 50) * 50;
 
-export const TIER_NAME: Record<Tier, string> = { basic: 'Basic', smart: 'Smart', all: 'All Inclusive' };
-
-/** Demo prices for a car: the protection upgrades and unlimited kilometres per day, the Basic deductible, and what a
+/** Demo prices for a car: Sixt Protection and unlimited kilometres per day, the deductible without protection, and what a
  *  crash costs to repair. */
 export function prices(file: CarFile | null) {
   const day = file?.product.pricePerDayEur ?? 70, big = file?.category === 'van' || file?.category === 'truck';
   return {
     day,
     deductible: big ? 1500 : day < 100 ? 1100 : day < 200 ? 1500 : 2500,
-    tier: { basic: 0, smart: Math.round(day * 0.12 + 8), all: Math.round(day * 0.2 + 13) } as Record<Tier, number>,
+    protection: Math.round(day * 0.2 + 13),
     unlimitedKm: Math.round(day * 0.15 + 6),
     /** km a day included without unlimited kilometres */
     kmPerDay: big ? 150 : 250,
@@ -84,8 +82,7 @@ export function quote(b: Booking, file: CarFile | null) {
   const from = b.from ? new Date(b.from) : null, to = b.to ? new Date(b.to) : null;
   const days = from && to ? Math.max(1, Math.round((to.getTime() - from.getTime()) / 86400000)) : 3;
   const lines: { label: string; eur: number }[] = [{ label: `${file?.name ?? 'Car'} · ${days} day${days > 1 ? 's' : ''}`, eur: p.day * days }];
-  const tier = b.protection ?? 'basic';
-  if (tier !== 'basic') lines.push({ label: `${TIER_NAME[tier]} protection`, eur: p.tier[tier] * days });
+  if (b.protection) lines.push({ label: 'Sixt Protection', eur: p.protection * days });
   if (b.unlimitedKm) lines.push({ label: 'Unlimited km', eur: p.unlimitedKm * days });
   for (const x of extrasFor(file, b.from)) if (b.extras[x.id]) lines.push({ label: x.name, eur: (x.perDay ?? 0) * days + (x.once ?? 0) });
   return { days, lines, total: lines.reduce((s, l) => s + l.eur, 0), p };

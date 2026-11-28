@@ -19,6 +19,7 @@ import { booking } from './product/booking';
 import { lookOf } from './product/fleet';
 import { repaintModel } from './product/paint';
 import { Vehicle, type DriveInput } from './car/vehicle';
+import { Bike, buildBikeVisual } from './car/bike';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
 import { Traffic, type Obstacle } from './traffic/traffic';
@@ -56,7 +57,7 @@ async function main() {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   // physics wasm and assets download in parallel
-  setProgress(0.02, `Loading (${quality.tier} quality)…`);
+  setProgress(0.02, 'Loading…');
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
   // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts): the car's physics from its car file (car/carCatalog.ts). A car file
   // with its own 3D model (the Sixt fleet) also brings its geometry, measured from that model (car/carFile.ts).
@@ -94,7 +95,15 @@ async function main() {
   if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
   const { culler, addFurniture, spots } = site.build(scene, world, assets);
   // the day and night cycle with neon city lights (sky/): on for test drives, picked in the menu, ?time= to test
-  const sky = createSky(scene, env, assets, culler, site.id, spots);
+  // its headlight beam lies on the ground under the driven car: a ray straight down, past the car's own body
+  const down = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  const groundUnder = (car: { position(out: THREE.Vector3): THREE.Vector3 }) => {
+    const p = car.position(new THREE.Vector3()), body = (car as { body?: RAPIER.RigidBody }).body;
+    down.origin = { x: p.x, y: p.y + 1, z: p.z };
+    const hit = world.castRay(down, 8, true, undefined, undefined, undefined, body);
+    return hit ? p.y + 1 - hit.timeOfImpact : null;
+  };
+  const sky = createSky(scene, env, assets, culler, site.id, spots, groundUnder);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
   const props = site.streetLife ? new DynamicProps(scene, world) : null;
@@ -115,11 +124,14 @@ async function main() {
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
-  const loVisuals: CarVisual[] = site.cars.map((_, i) => buildLoCar(assets.carLo, colors[i % colors.length]));
+  const loVisuals: CarVisual[] = site.cars.map((_, i) => ACTIVE_CAR.bike ? buildBikeVisual(assets.carLo, ACTIVE_CAR) : buildLoCar(assets.carLo, colors[i % colors.length]));
   const heroColors = new Map<CarVisual, number>();
   // the test-drive car takes the selected spec; parked cars too when they show its model, else they stay sedans
   const parkedSpec = ACTIVE_CAR.models.lo === DEFAULT_CAR.models.lo ? DEFAULT_CAR : ACTIVE_CAR;
-  const vehicles: Vehicle[] = site.cars.map((c, i) => new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i], i === 0 ? ACTIVE_CAR : parkedSpec, vopts));
+  const vehicles: Vehicle[] = site.cars.map((c, i) => {
+    const spec = i === 0 ? ACTIVE_CAR : parkedSpec; // a motorbike (car/bike.ts) has its own riding physics
+    return spec.bike ? new Bike(scene, world, c.pos, c.yaw, loVisuals[i], spec, vopts) : new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i], spec, vopts);
+  });
   vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i % colors.length]));
   const vehicleLo = new Map<Vehicle, CarVisual>(vehicles.map((v) => [v, v.visual]));
   let heroPaint: THREE.MeshPhysicalMaterial | null = null;
@@ -156,7 +168,7 @@ async function main() {
   // screen stays up until these are in (see `streamed` below), so nothing pops in and no placeholder shows
   const streamed: Promise<unknown>[] = [];
   streamed.push(loadHeroModel().then(async (gltf) => {
-    const h = buildHeroCar(gltf, colors[0]);
+    const h = ACTIVE_CAR.bike ? buildBikeVisual(gltf, ACTIVE_CAR) : buildHeroCar(gltf, colors[0]);
     // a model with its own colours takes the picked paint on its body colour (product/paint.ts)
     const look = ownModel ? lookOf(ownModel.id) : undefined;
     // (a vehicle shown on the lot by a model of its own, `display`, drives another one: its paint material takes the colour)
@@ -178,7 +190,7 @@ async function main() {
   // damage system, which detects the hits; off by default
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
   // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
-  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), audio: () => audio.output, onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
+  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), audio: () => audio.output, onHit: crash ? (h) => crash.onHit(h) : undefined, eject: (b, vel) => ejectRider(b, vel) }) : null;
   // running into a traffic car dents the player's car too (the traffic car gives way, traffic/knock.ts)
   if (damage) traffic.knock.onKnock = (_body, speed, point, other) => damage.knock(other, speed, point);
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
@@ -191,6 +203,8 @@ async function main() {
     const aniso = renderer.capabilities.getMaxAnisotropy();
     const look = loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
       player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_sprint.speed);
+      // the player's own avatar rides the motorbikes (shown while riding)
+      for (const v of vehicles) if (v instanceof Bike) v.setRider(tpl.instantiate().root);
       return manifest;
     });
     streamed.push(look.catch(() => player.usePlaceholder())); // the player's look is in before the game shows
@@ -230,7 +244,6 @@ async function main() {
     culler.shadowRadius = quality.shadowRange;
     post.build();
     resize();
-    hud.toast(`Quality → ${tier.toUpperCase()}`);
   };
   const governor = (dt: number) => {
     if (qualityLocked || quality.tier === 'low') return;
@@ -269,6 +282,36 @@ async function main() {
     player.setActive(true, spot, Math.atan2(fwd.x, fwd.z));
     v.occupied = false;
     setDriving(null);
+  };
+
+  // a motorbike down in a crash (damage/): the rider flies off ahead and gets up there, the camera following
+  let landing = 0;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ejectRider = (bike: Bike, vel: THREE.Vector3) => {
+    if (driving !== bike) return;
+    const c = bike.position(new THREE.Vector3());
+    const speed = Math.hypot(vel.x, vel.z);
+    const fwd = speed > 1 ? new THREE.Vector3(vel.x / speed, 0, vel.z / speed) : bike.forward(new THREE.Vector3()).setY(0).normalize();
+    const want = THREE.MathUtils.clamp(speed * 0.35, 2.5, 8);
+    // ahead if there is room (what the bike hit is usually there), else off to a side
+    let to: THREE.Vector3 | null = null;
+    for (const turnBy of [0, 0.7, -0.7, 1.5, -1.5, Math.PI]) {
+      const d = fwd.clone().applyAxisAngle(UP, turnBy);
+      const hit = castStatic(world, c.x, c.y + 0.3, c.z, d.x, 0, d.z, want + 0.6);
+      const dist = hit === null ? want : hit - 0.6;
+      if (dist >= 1.8) { to = c.clone().addScaledVector(d, dist); break; }
+    }
+    to ??= bike.exitPoint(new THREE.Vector3());
+    to.y = Math.max(c.y - 0.5, 0.2);
+    const T = 0.8, yaw = Math.atan2(to.x - c.x, to.z - c.z);
+    bike.throwRider(to, T);
+    bike.occupied = false;
+    setDriving(null);
+    // the player, hidden, glides along under the thrown rider (so the camera follows) and shows on landing
+    player.setActive(true, c.clone().lerp(to, 0.25).setY(to.y), yaw);
+    player.setHidden(true);
+    siteControls.movePlayer(to, yaw, 0, T);
+    landing = T;
   };
 
   // ---------- loop ----------
@@ -323,6 +366,7 @@ async function main() {
     const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
     const s = busy ? idle : input.state;
     glideStep(dt);
+    if (landing > 0 && (landing -= dt) <= 0) player.setHidden(false);
 
     if (s.enter) {
       if (driving) exitVehicle(driving);

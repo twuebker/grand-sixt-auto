@@ -10,7 +10,6 @@ import { radialTexture, glowMaterial, instanced, type Instance } from './glow';
  *  - neon tubes on the shop fronts, roof lines and sign blades (one instanced, unlit mesh, 1 draw call);
  *  - soft additive glows: halos on the walls behind the tubes and pools of neon colour on the pavement (one instanced
  *    mesh, 1 draw call);
- *  - the driven car's headlight beam on the road (1 draw call, only at night).
  * By day the tubes stay as dim coloured glass and the glows are not drawn. The street lamps: streetLights.ts.
  */
 const PALETTE = [0xff2a8a, 0xff2a8a, 0x1ee8ff, 0x1ee8ff, 0xa040ff, 0xff8a1e, 0xff2040, 0x50ff8a];
@@ -18,31 +17,9 @@ const TUBE_HDR = 2.4; // over 1: blooms on High, saturated and bright on Low
 const SIGN_Y = 4.0; // the shop signs' height over the pavement
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** A cone of light, the car at the bottom edge (v = 0), fading out ahead. */
-function beamTexture(): THREE.CanvasTexture {
-  const w = 64, h = 128, cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  const g = cv.getContext('2d')!;
-  const img = g.createImageData(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const v = 1 - y / (h - 1), u = Math.abs(x / (w - 1) * 2 - 1);
-    const half = 0.22 + 0.78 * v;
-    const side = 1 - THREE.MathUtils.smoothstep(u, half * 0.4, half);
-    const a = side * Math.pow(1 - v, 0.9) * THREE.MathUtils.smoothstep(v, 0, 0.15);
-    const i = (y * w + x) * 4;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(a * 255);
-    img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 export class CityNeon {
   private readonly tubeMat: THREE.MeshBasicMaterial;
   private readonly glowMat: THREE.MeshBasicMaterial;
-  private readonly beam: THREE.Mesh;
 
   constructor(scene: THREE.Scene, spots: CitySpots, culler: InstanceCuller) {
     const rnd = mulberry32(777);
@@ -114,27 +91,12 @@ export class CityNeon {
     glowMesh.renderOrder = 3;
     scene.add(glowMesh);
     culler.register(glowMesh, far * 0.8);
-
-    this.beam = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowMaterial(beamTexture(), 'headlight-beam'));
-    this.beam.name = 'HeadlightBeam';
-    this.beam.renderOrder = 3;
-    this.beam.visible = false;
-    scene.add(this.beam);
   }
 
-  /** `night` 0..1 (DayNight.night); `car`: the driven car with its lights on, or null */
-  update(night: number, car: { position: THREE.Vector3; forward: THREE.Vector3 } | null): void {
+  /** `night` 0..1 (DayNight.night) */
+  update(night: number): void {
     this.tubeMat.color.setScalar(0.12 + 0.88 * night);
     this.glowMat.color.setScalar(night);
     this.glowMat.visible = night > 0.02;
-    this.beam.visible = !!car && night > 0.3;
-    if (car && this.beam.visible) {
-      const f = car.forward, len = 26;
-      const yaw = Math.atan2(f.x, f.z);
-      this.beam.position.set(car.position.x + f.x * (len / 2 + 1.2), CURB_H + 0.04, car.position.z + f.z * (len / 2 + 1.2));
-      this.beam.rotation.set(0, yaw + Math.PI, 0);
-      this.beam.scale.set(11, 1, len);
-      (this.beam.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.86, 0.62).multiplyScalar(0.7 * night);
-    }
   }
 }
