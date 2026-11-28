@@ -3,20 +3,21 @@ import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { loCarParts, loMaterials, withLampMap, withPaintMaps, type LoCarParts } from '../car/carModel';
-import { DEFAULT_CAR } from '../car/carSpec';
 import { quality } from '../core/config';
 import { GRID, ROAD_W, mulberry32 } from '../world/layout';
 import { STOP_LINE, type TrafficSignals } from './signals';
 import { Leg, straightLeg, turnLeg, chooseExit, step, inGrid, type Node } from './laneGraph';
+import { SEDAN_VARIANT, bodyMatrix, pickVariant, trafficCollider, wheelMatrix, type TrafficShape, type TrafficVariant } from './variants';
 
-/** Traffic is other people's cars: always the default sedan, whichever car the player test-drives. */
-const CAR = DEFAULT_CAR.dims;
+/** Traffic is other people's cars: the car files without their own model, whichever car the player test-drives. */
+const CAR = SEDAN_VARIANT.dims; // reference size: the instanced model's geometry is the sedan's
 
 // realistic car paint distribution: lots of white / black / silver / grey, a few colours
 const COLORS = [0xe8e8e6, 0x16171a, 0xa9adb3, 0x5d6168, 0xf2f2ee, 0x1f2a44, 0x7a1418, 0x2c2e30, 0xc8ccd0, 0x3b4a3a, 0x8c8f94, 0x0f1012];
 
 interface AICar {
   body: RAPIER.RigidBody;
+  v: TrafficVariant;    // size: body scale, wheel positions and radius, collider
   leg: Leg;
   t: number;            // 0..1 along leg
   node: Node;           // straight: start node; turn: the intersection
@@ -38,14 +39,12 @@ export interface Obstacle { position: THREE.Vector3; radius: number }
 const _m = new THREE.Matrix4();
 const _mw = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
-const _qw = new THREE.Quaternion();
+const _g = new THREE.Matrix4();
+const _c = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
-const _sMirror = new THREE.Vector3(-1, 1, 1);
-const _p2 = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
-const _x = new THREE.Vector3(1, 0, 0);
 
 /** Waypoint traffic on the lane graph. Cars are kinematic Rapier bodies (solid) rendered with 4 InstancedMeshes. */
 export class Traffic {
@@ -55,10 +54,14 @@ export class Traffic {
   private paintMesh!: THREE.InstancedMesh;
   private tyres: THREE.InstancedMesh;
   private rims: THREE.InstancedMesh;
+  /** traffic shapes with their own model: one instanced body + one instanced wheel each */
+  private shapes = new Map<TrafficShape, { body: THREE.InstancedMesh; wheel: THREE.InstancedMesh; n: number }>();
   /** red-light statistics for the function test: cars that stopped for red, and cars that crossed a stop line on red */
   readonly signalStats = { redStops: 0, redRuns: 0 };
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, avoid: THREE.Vector3, carLo: GLTF, private signals: TrafficSignals | null = null) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, avoid: THREE.Vector3, carLo: GLTF, private signals: TrafficSignals | null = null,
+    variants: TrafficVariant[] = [SEDAN_VARIANT]) {
+    const nextVariant = pickVariant(variants, mulberry32(11)); // its own stream: the spawn positions stay as they were
     const COUNT = quality.trafficCount;
     const lo = loCarParts(carLo, CAR) as LoCarParts & { rim: THREE.BufferGeometry };
     const brake = new THREE.MeshStandardMaterial({ color: 0x3a0505, emissive: 0xff1a10, emissiveIntensity: 1.2 });
@@ -77,7 +80,14 @@ export class Traffic {
     this.tyres = new THREE.InstancedMesh(lo.wheel, loMaterials.tyre, COUNT * 4);
     this.rims = new THREE.InstancedMesh(lo.rim, loMaterials.rim, COUNT * 4);
     this.tyres.castShadow = true;
-    for (const m of [...this.parts, this.tyres, this.rims]) {
+    for (const v of variants) {
+      if (!v.shape || this.shapes.has(v.shape)) continue;
+      const body = new THREE.InstancedMesh(v.shape.body, v.shape.material, COUNT);
+      const wheel = new THREE.InstancedMesh(v.shape.wheel, v.shape.material, COUNT * 4);
+      body.castShadow = wheel.castShadow = true;
+      this.shapes.set(v.shape, { body, wheel, n: 0 });
+    }
+    for (const m of this.meshes()) {
       m.frustumCulled = false; // instances spread over the whole city
       m.receiveShadow = true;
       scene.add(m);
@@ -94,19 +104,34 @@ export class Traffic {
       const pos = leg.point(t, new THREE.Vector3());
       if (taken.some((p) => p.distanceTo(pos) < 14) || pos.distanceTo(avoid) < 20) continue;
       taken.push(pos);
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, CAR.rideHeight, pos.z));
-      world.createCollider(RAPIER.ColliderDesc.cuboid(CAR.halfWidth, 0.5, CAR.halfLength).setTranslation(0, 0.0, CAR.centerZ).setFriction(0.5), body);
+      const v = nextVariant();
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, v.dims.rideHeight, pos.z));
+      world.createCollider(trafficCollider(v), body);
       const car: AICar = {
-        body, leg, t, node, dir, onTurn: false, speed: 8, cruise: 10 + this.rnd() * 4, stuck: 0, impatient: 0, beforeLine: false, waitingRed: false,
+        body, v, leg, t, node, dir, onTurn: false, speed: 8, cruise: 10 + this.rnd() * 4, stuck: 0, impatient: 0, beforeLine: false, waitingRed: false,
         pos, fwd: leg.tangent(t, new THREE.Vector3()), wheelSpin: 0,
       };
-      this.paintMesh.setColorAt(this.cars.length, new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]));
+      // own-model shapes keep the model's colours; the colour is still drawn so the random stream stays the same
+      const color = COLORS[Math.floor(this.rnd() * COLORS.length)];
+      if (v.shape) this.shapes.get(v.shape)!.n++;
+      else this.paintMesh.setColorAt(this.cars.length - this.shapeCars(), new THREE.Color(color));
       this.cars.push(car);
     }
-    for (const m of this.parts) m.count = this.cars.length;
-    this.tyres.count = this.rims.count = this.cars.length * 4;
+    const sedans = this.cars.length - this.shapeCars();
+    for (const m of this.parts) m.count = sedans;
+    this.tyres.count = this.rims.count = sedans * 4;
+    for (const s of this.shapes.values()) {
+      s.body.count = s.n; s.wheel.count = s.n * 4;
+      s.body.visible = s.wheel.visible = s.n > 0; // an unused shape costs no draw
+    }
     if (this.paintMesh.instanceColor) this.paintMesh.instanceColor.needsUpdate = true;
   }
+
+  private meshes(): THREE.InstancedMesh[] {
+    return [...this.parts, this.tyres, this.rims, ...[...this.shapes.values()].flatMap((s) => [s.body, s.wheel])];
+  }
+
+  private shapeCars(): number { let n = 0; for (const s of this.shapes.values()) n += s.n; return n; }
 
   /**
    * Advance every car. `obstacles` are things AI must brake for (player car, player on foot).
@@ -123,7 +148,7 @@ export class Traffic {
       let held = false;
       const at = car.onTurn ? null : step(car.node, car.dir);
       if (at && this.signals?.has(at)) {
-        const toLine = remain - (STOP_LINE - ROAD_W / 2) - (CAR.halfLength + CAR.centerZ) - 0.3;
+        const toLine = remain - (STOP_LINE - ROAD_W / 2) - (car.v.dims.halfLength + car.v.dims.centerZ) - 0.3;
         const light = this.signals.state(at, car.dir);
         const before = toLine > -0.2;
         if (car.beforeLine && !before && light === 'red') this.signalStats.redRuns++;
@@ -139,12 +164,12 @@ export class Traffic {
         if (ahead <= 0 || ahead > 16) return;
         const lateral = Math.abs(_d.x * car.fwd.z - _d.z * car.fwd.x);
         if (lateral > 1.6 + r) return;
-        const gap = ahead - CAR.halfLength - r - 1.5;
+        const gap = ahead - car.v.dims.halfLength - r - 1.5;
         limit = Math.min(limit, Math.max(gap, 0) * 1.1);
       };
       for (const o of obstacles) check(o.position, o.radius);
       // impatience only breaks crossing deadlocks at junctions: never drive through a car ahead in the same lane
-      for (const other of this.cars) if (other !== car && (car.impatient <= 0 || other.fwd.dot(car.fwd) > 0.7)) check(other.pos, 1.2);
+      for (const other of this.cars) if (other !== car && (car.impatient <= 0 || other.fwd.dot(car.fwd) > 0.7)) check(other.pos, other.v.dims.halfLength - (CAR.halfLength - 1.2)); // 1.2 for a sedan
 
       // --- speed control ---
       const accel = limit > car.speed ? 5 : 14;
@@ -158,7 +183,7 @@ export class Traffic {
 
       // --- advance along the lane graph ---
       let dist = car.speed * dt;
-      car.wheelSpin += dist / CAR.wheelRadius;
+      car.wheelSpin += dist / car.v.dims.wheelRadius;
       while (dist > 0) {
         const left = (1 - car.t) * car.leg.length;
         if (dist < left) { car.t += dist / car.leg.length; dist = 0; break; }
@@ -169,7 +194,7 @@ export class Traffic {
       car.leg.tangent(car.t, car.fwd);
       const yaw = Math.atan2(car.fwd.x, car.fwd.z);
       _q.setFromAxisAngle(_up, yaw);
-      car.body.setNextKinematicTranslation({ x: car.pos.x, y: CAR.rideHeight, z: car.pos.z });
+      car.body.setNextKinematicTranslation({ x: car.pos.x, y: car.v.dims.rideHeight, z: car.pos.z });
       car.body.setNextKinematicRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w });
     }
   }
@@ -192,24 +217,32 @@ export class Traffic {
 
   /** Write instance matrices; call once per frame. */
   sync(): void {
-    const wp: [number, number][] = [[CAR.wheelX, CAR.wheelZFront], [-CAR.wheelX, CAR.wheelZFront], [CAR.wheelX, CAR.wheelZRear], [-CAR.wheelX, CAR.wheelZRear]];
     contactShadows.setExternalCount(this.cars.length);
+    let sedan = 0;
+    for (const s of this.shapes.values()) s.n = 0;
     this.cars.forEach((car, i) => {
       const yaw = Math.atan2(car.fwd.x, car.fwd.z);
       _q.setFromAxisAngle(_up, yaw);
-      _p.set(car.pos.x, CAR.rideHeight, car.pos.z);
-      _m.compose(_p, _q, _s);
-      for (const m of this.parts) m.setMatrixAt(i, _m);
-      contactShadows.setExternal(i, _m);
-      wp.forEach(([x, z], k) => {
-        _qw.setFromAxisAngle(_x, car.wheelSpin);
-        _mw.compose(_p2.set(x, CAR.wheelCenterY - CAR.rideHeight, z), _qw, x < 0 ? _sMirror : _s);
-        _mw.premultiply(_m);
-        this.tyres.setMatrixAt(i * 4 + k, _mw);
-        this.rims.setMatrixAt(i * 4 + k, _mw);
-      });
+      _g.compose(_p.set(car.pos.x, 0, car.pos.z), _q, _s); // ground frame
+      bodyMatrix(car.v, _g, _m);
+      const shape = car.v.shape && this.shapes.get(car.v.shape);
+      // contact shadow: the body pose in the sedan's body frame (the blob is sized from it), scaled to this car
+      contactShadows.setExternal(i, _c.multiplyMatrices(_g, car.v.shadow));
+      if (shape) {
+        const j = shape.n++;
+        shape.body.setMatrixAt(j, _m);
+        for (let k = 0; k < 4; k++) shape.wheel.setMatrixAt(j * 4 + k, wheelMatrix(car.v, k, car.wheelSpin, _g, _mw));
+        return;
+      }
+      const j = sedan++;
+      for (const m of this.parts) m.setMatrixAt(j, _m);
+      for (let k = 0; k < 4; k++) {
+        wheelMatrix(car.v, k, car.wheelSpin, _g, _mw);
+        this.tyres.setMatrixAt(j * 4 + k, _mw);
+        this.rims.setMatrixAt(j * 4 + k, _mw);
+      }
     });
-    for (const m of [...this.parts, this.tyres, this.rims]) m.instanceMatrix.needsUpdate = true;
+    for (const m of this.meshes()) m.instanceMatrix.needsUpdate = true;
   }
 
   /** Positions of AI cars, for pedestrians / other systems. */

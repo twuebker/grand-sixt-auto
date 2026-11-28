@@ -30,6 +30,9 @@ export class CarAudio {
 
   get started(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
 
+  /** The shared AudioContext and its master bus (mute applies), once the first gesture unlocked it; for one-shot effects. */
+  get output(): { ctx: AudioContext; bus: AudioNode } | null { return this.started ? { ctx: this.ctx!, bus: this.master } : null; }
+
   toggleMute(): void {
     this.muted = !this.muted;
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.6, this.ctx.currentTime, 0.05);

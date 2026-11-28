@@ -30,6 +30,7 @@ export interface QualitySettings {
   fogNear: number;
   fogFar: number;
   trafficCount: number;
+  trafficShapes: number;  // traffic shapes with their own model (SUV, van, pickup: traffic/variants.ts), ~2 draws each
   pedCount: number;
   animatedPeds: number;   // nearest N pedestrians use skinned, animated models
   treeDetail: number;     // icosphere detail of tree crowns
@@ -40,17 +41,17 @@ export interface QualitySettings {
 const TIERS: Record<Tier, Omit<QualitySettings, 'tier' | 'pixelRatio'> & { maxPixelRatio: number }> = {
   low: {
     maxPixelRatio: 1.25, shadowMapSize: 1024, shadowRange: 38, softShadows: false, postfx: 'none', ao: false, bloom: false,
-    textureRes: '1k', normalMaps: false, fogNear: 45, fogFar: 190, trafficCount: 9, pedCount: 18, animatedPeds: 4, treeDetail: 0,
+    textureRes: '1k', normalMaps: false, fogNear: 45, fogFar: 190, trafficCount: 9, trafficShapes: 3, pedCount: 18, animatedPeds: 4, treeDetail: 0,
     envIntensity: 0.9, cameraFar: 420,
   },
   medium: {
     maxPixelRatio: 1.5, shadowMapSize: 1024, shadowRange: 42, softShadows: true, postfx: 'fxaa', ao: false, bloom: false,
-    textureRes: '1k', normalMaps: true, fogNear: 60, fogFar: 260, trafficCount: 12, pedCount: 24, animatedPeds: 6, treeDetail: 0,
+    textureRes: '1k', normalMaps: true, fogNear: 60, fogFar: 260, trafficCount: 12, trafficShapes: 3, pedCount: 24, animatedPeds: 6, treeDetail: 0,
     envIntensity: 1.0, cameraFar: 600,
   },
   high: {
     maxPixelRatio: 2, shadowMapSize: 2048, shadowRange: 70, softShadows: true, postfx: 'full', ao: false, bloom: true,
-    textureRes: '2k', normalMaps: true, fogNear: 90, fogFar: 380, trafficCount: 14, pedCount: 30, animatedPeds: 10, treeDetail: 1,
+    textureRes: '2k', normalMaps: true, fogNear: 90, fogFar: 380, trafficCount: 14, trafficShapes: 3, pedCount: 30, animatedPeds: 10, treeDetail: 1,
     envIntensity: 1.0, cameraFar: 900,
   },
 };
