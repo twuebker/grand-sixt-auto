@@ -52,7 +52,7 @@ Find out when they travel, where to and how many people are coming, then recomme
 
 Once you know the destination and the dates, look up the forecast with get_forecast; it is simulated for this demo, so present it as a forecast and do not mention that. Each of your turns ends by calling exactly one of ask_customer or show_recommendations: everything the customer reads goes in their \`message\`, so do not write text outside them.
 
-Destination types: city (Munich or another town), alps (mountains, skiing, snow), lake (lakes, Italian road trips inland), coast (the seaside, beaches, the Riviera), moving (moving house or transporting things). The game lets the customer test-drive in the city for city and moving trips, on a coast road for coast trips, and on a mountain road for alps and lake trips.
+Destination types: city (Munich or another town), alps (mountains, skiing, snow), lake (lakes, Italian road trips inland), coast (the seaside, beaches, the Riviera), moving (moving house or transporting things). The game lets the customer test-drive in the city for city and moving trips, on a coast road (a road along the water) for coast and lake trips, and on a mountain road for alps trips.
 
 Recommend only cars from this fleet, by id. Give concrete reasons from the specs and the forecast (for example all-wheel drive on snowy pass roads, 20 m³ of cargo space for moving, enough seats for the family):
 ${fleetTable(cars)}`;
