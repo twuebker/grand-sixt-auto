@@ -32,7 +32,7 @@ when you add or replace an asset. Put downloads in a temporary folder, never in 
 | `build-textures.mjs` | City texture atlases |
 | `build-sky.mjs` | Sky background and sun direction from an HDR image |
 | `build-luxury-car.mjs` | The luxury coupé (`car_luxury/`), scaled to `cars/luxury.json` |
-| `build-fleet.mjs` | The rental fleet (`fleet/*.glb`) from the downloaded Sketchfab packs: one model per car file, scaled to its length, wheels as nodes FL/FR/RL/RR |
+| `build-fleet.mjs` | The rental fleet (`fleet/*.glb`) from the downloaded Sketchfab packs: one model per car file, scaled to its length, wheels as nodes FL/FR/RL/RR. `--only <id>` builds one vehicle (e.g. `--only hyper_gt`) |
 | `build-livery.mjs` | The Sixt logo decals (`livery/sixt_white.webp`, `sixt_black.webp`) from a logo picture |
 | `build-motorbike.mjs` | The motorbike on the lot (`fleet/motorbike.glb`, nodes Body, WheelF, WheelR) from the "Motor for seal" folder: `node tools/build-motorbike.mjs <folder>` |
 | `build-logo-shape.mjs` | The outlines of the 3D Sixt sign on the lot (`livery/sixt_shape.json`) |
