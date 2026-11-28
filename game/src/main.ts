@@ -60,7 +60,7 @@ async function main() {
   if (ownModel) flagSearch.delete('car');
   const [world, assets, handling, carVariants] = await Promise.all([
     createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(`?${flagSearch}`),
-    trafficVariants(), // traffic: the car files without their own model, in their own sizes
+    trafficVariants(activeSite().streetLife ? quality.trafficShapes : 0), // traffic cars in their own sizes and shapes (none off the city)
   ]);
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
