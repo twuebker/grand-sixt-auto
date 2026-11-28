@@ -23,6 +23,9 @@
     "lengthMm": 4500,
     "widthMm": 1820,
     "heightMm": 1390,
+    "wheelbaseMm": 2700,
+    "trackMm": 1560,
+    "tyreSize": "225/45 R18",
     "aids": {
       "abs": true,
       "traction": true,

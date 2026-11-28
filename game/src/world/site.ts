@@ -6,6 +6,13 @@ import { buildCity } from './city';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './layout';
 import { LOT_SITE } from './lot';
 
+/** What a site may do to the game while running one of its actions. */
+export interface SiteControls {
+  /** put the player on foot at `position`, turned to `yaw`, with the camera looking the same way turned by
+   *  `lookOffset` rad (negative: to the right, so what the player faces shows left of the middle) */
+  movePlayer(position: THREE.Vector3, yaw: number, lookOffset?: number): void;
+}
+
 /** What a place to drive gives the game. main.ts only talks to the world through this. */
 export interface Site {
   id: 'city' | 'lot';
@@ -21,7 +28,7 @@ export interface Site {
   /** extra content streamed in after the first frame (the lot's display cars and sign) */
   stream?(scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer, camera: THREE.Camera): Promise<void>;
   /** something the player on foot can do here (shown as the prompt, run with E), e.g. look at a car on the lot */
-  nearby?(position: THREE.Vector3): { label: string; run(): void } | null;
+  nearby?(position: THREE.Vector3): { label: string; run(game: SiteControls): void } | null;
   /** a menu of the site is open: the game ignores movement and E meanwhile */
   busy?(): boolean;
 }

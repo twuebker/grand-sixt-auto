@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import type { CarVisual } from './carModel';
-import { ACTIVE_CAR, torqueAt, type CarSpec } from './carSpec';
+import { DEFAULT_CAR, curveTorque, torqueAt, type CarSpec, type EscMode } from './carSpec';
+import { TyreModel } from './tyres';
 
 /** Driving input for one physics step. */
 export interface DriveInput {
@@ -11,8 +12,8 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
-/** Kept for existing imports: the active car's tuning. Per-car values live in `CarSpec` (carSpec.ts). */
-export const TUNING = ACTIVE_CAR.tuning;
+/** Kept for existing imports: the default car's tuning. Per-car values live in `CarSpec` (carSpec.ts). */
+export const TUNING = DEFAULT_CAR.tuning;
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -30,6 +31,17 @@ export interface Telemetry {
   brake: number;
   slip: number;        // 0..1 tyre squeal amount
   grounded: boolean;
+  /** driver-aid lamps (new tyre model only): true while ABS / ASR / ESC intervene */
+  abs?: boolean; asr?: boolean; esc?: boolean;
+  /** body slip angle, rad (new tyre model only) */
+  beta?: number;
+}
+
+export interface VehicleOptions {
+  /** override the spec's ESC/ASR mode */
+  esc?: EscMode;
+  /** use Rapier's built-in wheel friction (the pre-handling model) instead of car/tyres.ts */
+  legacyTyres?: boolean;
 }
 
 export class Vehicle {
@@ -43,23 +55,29 @@ export class Vehicle {
   private shiftTimer = 0;
   private wheelSpin = [0, 0, 0, 0];
   occupied = false;
+  /** null on the legacy path */
+  readonly tyres: TyreModel | null;
   readonly telemetry: Telemetry = { speed: 0, rpm: 0, gear: 'N', throttle: 0, brake: 0, slip: 0, grounded: true };
   get speed(): number { return this.telemetry.speed; }
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = ACTIVE_CAR) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, pos: THREE.Vector3, yaw: number, visual: CarVisual, readonly spec: CarSpec = DEFAULT_CAR, opts: VehicleOptions = {}) {
     this.telemetry.rpm = spec.tuning.idleRpm;
+    this.tyres = opts.legacyTyres ? null : new TyreModel(spec, opts.esc);
     const q = new THREE.Quaternion().setFromAxisAngle(_up, yaw);
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(pos.x, pos.y + this.spec.dims.rideHeight, pos.z)
         .setRotation(q)
-        .setLinearDamping(0.02)
-        .setAngularDamping(0.4)
+        // legacy: damping stood in for drag and tyre yaw damping. New model: aero drag and the tyres do it
+        .setLinearDamping(this.tyres ? 0 : 0.02)
+        .setAngularDamping(this.tyres ? 0.1 : 0.4)
         .setCanSleep(false)
         .setCcdEnabled(true), // 12 m/s = 20 cm per step: without CCD the bumper tunnels over 50 cm cones
     );
     const m = this.spec.tuning.mass;
-    const w = this.spec.dims.halfWidth * 2, h = 1.1, l = this.spec.dims.halfLength * 2;
+    // moments of inertia of a solid box; the real body size when the spec has one (catalog cars on the sedan model)
+    const size = this.spec.handling.chassis.size;
+    const w = size ? size.width : this.spec.dims.halfWidth * 2, h = size ? size.height * 0.82 : 1.1, l = size ? size.length : this.spec.dims.halfLength * 2;
     // lower body box carries all the mass
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, 0.27, this.spec.dims.halfLength - 0.05)
@@ -87,8 +105,9 @@ export class Vehicle {
       this.controller.setWheelSuspensionRelaxation(i, this.spec.tuning.suspRelaxation);
       this.controller.setWheelMaxSuspensionTravel(i, this.spec.tuning.maxTravel);
       this.controller.setWheelMaxSuspensionForce(i, 200000);
-      this.controller.setWheelFrictionSlip(i, i < 2 ? this.spec.tyreGrip.front : this.spec.tyreGrip.rear);
-      this.controller.setWheelSideFrictionStiffness(i, this.spec.tuning.sideFrictionStiffness);
+      // new model: Rapier only does suspension and contacts, car/tyres.ts applies every tyre force
+      this.controller.setWheelFrictionSlip(i, this.tyres ? 0 : i < 2 ? this.spec.tyreGrip.front : this.spec.tyreGrip.rear);
+      this.controller.setWheelSideFrictionStiffness(i, this.tyres ? 0 : this.spec.tuning.sideFrictionStiffness);
     });
 
     this.visual = visual;
@@ -113,10 +132,13 @@ export class Vehicle {
     const tel = this.telemetry;
 
     // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
-    const lock = this.spec.tuning.steerLock / (1 + absV * this.spec.tuning.steerSpeedFalloff);
-    const target = -inp.steer * lock;
-    const rate = (inp.steer === 0 ? this.spec.tuning.steerReturn : this.spec.tuning.steerRate) * dt;
-    this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate, rate);
+    if (this.tyres) this.steerNew(dt, inp.steer, absV);
+    else {
+      const lock = this.spec.tuning.steerLock / (1 + absV * this.spec.tuning.steerSpeedFalloff);
+      const target = -inp.steer * lock;
+      const rate = (inp.steer === 0 ? this.spec.tuning.steerReturn : this.spec.tuning.steerRate) * dt;
+      this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate, rate);
+    }
     c.setWheelSteering(0, this.steerAngle);
     c.setWheelSteering(1, this.steerAngle);
 
@@ -142,12 +164,26 @@ export class Vehicle {
     let brakeF = 0;
     const pedal = this.gearIdx === -1 ? inp.brake : inp.throttle;
     if (this.shiftTimer <= 0 && pedal > 0.02 && absV < this.spec.tuning.maxSpeed && rpm < this.spec.tuning.redline - 50) {
-      drive = (torqueAt(this.spec.tuning, rpm) * ratio * this.spec.tuning.finalDrive * this.spec.tuning.drivetrainEff / this.spec.dims.wheelRadius) * pedal;
+      const torque = this.tyres ? curveTorque(this.spec.handling.torqueCurve, rpm) : torqueAt(this.spec.tuning, rpm);
+      drive = (torque * ratio * this.spec.tuning.finalDrive * this.spec.tuning.drivetrainEff / this.spec.dims.wheelRadius) * pedal;
       if (this.gearIdx === -1) drive = -drive * 0.6;
     }
     if (this.gearIdx >= 0 && inp.brake > 0.02) brakeF = this.spec.tuning.brakeForce * inp.brake;
     if (this.gearIdx === -1 && inp.throttle > 0.02) brakeF = this.spec.tuning.brakeForce * inp.throttle;
     const coast = pedal <= 0.02 ? this.spec.tuning.engineBrake * (rpm / this.spec.tuning.redline) + this.spec.tuning.rollingResistance : this.spec.tuning.rollingResistance;
+    if (this.tyres) {
+      for (let i = 0; i < 4; i++) { c.setWheelEngineForce(i, 0); c.setWheelBrake(i, 0); }
+      c.updateVehicle(dt);
+      // service brakes and drive never fight: braking cuts the drive, like the legacy path
+      this.tyres.apply(c, this.body, dt, {
+        steer: this.steerAngle,
+        drive: brakeF > 0 || inp.handbrake ? 0 : drive,
+        brake: brakeF,
+        handbrake: inp.handbrake ? this.spec.handling.handbrakeForce : 0,
+        coast: drive === 0 ? coast : this.spec.tuning.rollingResistance,
+        brakeBiasFront: this.spec.tuning.brakeBiasFront,
+      });
+    } else {
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
       const share = front ? this.spec.tuning.frontDriveShare / 2 : (1 - this.spec.tuning.frontDriveShare) / 2;
@@ -166,6 +202,7 @@ export class Vehicle {
     }
 
     c.updateVehicle(dt);
+    }
 
     // ---- body: roll/pitch spring + damping, light downforce ----
     let grounded = 0;
@@ -199,12 +236,42 @@ export class Vehicle {
     tel.gear = this.gearIdx === -1 ? 'R' : absV < 0.3 && inp.throttle < 0.05 ? 'N' : this.gearIdx + 1;
     tel.throttle = pedal;
     tel.brake = this.gearIdx === -1 ? inp.throttle : inp.brake;
+    if (this.tyres) {
+      slip = this.tyres.slip;
+      tel.abs = this.tyres.lamp.abs > 0; tel.asr = this.tyres.lamp.asr > 0; tel.esc = this.tyres.lamp.esc > 0;
+      tel.beta = this.tyres.beta;
+    }
     tel.slip = grounded >= 2 ? slip : 0;
     tel.grounded = grounded >= 2;
 
     // ---- auto-recover when flipped ----
     this.upsideDownTime = up.y < 0.3 && absV < 2 ? this.upsideDownTime + dt : 0;
     if (this.upsideDownTime > 2.5) this.flipUpright();
+  }
+
+  /**
+   * Steering for the new tyre model. Keyboard and touch are on/off, so a key press asks for a
+   * road-wheel angle, not a wheel position:
+   *  - Lock: the static lock, or at speed the angle whose steady-state turn just reaches
+   *    `limitG` lateral g plus the front tyres' peak slip angle (δ = L·a/v² + α_peak). A full key
+   *    press therefore uses the tyres' grip but does not ask for more than they have. This is an
+   *    input aid (like speed-dependent steering in console racing games); it adds no grip.
+   *  - Rate: limited by the steering ratio and a fast hand (`handSpeedDeg`) at low speed, and by
+   *    `rampTime` (press → full angle) at speed, so a tap gives a small, smooth correction.
+   *  - Release: the wheel self-centres 1.5× faster (the tyres' aligning torque).
+   */
+  private steerNew(dt: number, steer: number, absV: number): void {
+    const st = this.spec.handling.steering;
+    const L = this.spec.dims.wheelZFront - this.spec.dims.wheelZRear;
+    const lockStatic = THREE.MathUtils.degToRad(st.lockDeg);
+    const alphaPeak = THREE.MathUtils.degToRad(this.spec.handling.tyres.front.peakSlipDeg);
+    const v2 = Math.max(absV * absV, 1);
+    const lock = Math.min(lockStatic, (L * st.limitG * 9.81) / v2 + alphaPeak);
+    const target = -steer * lock;
+    const hand = THREE.MathUtils.degToRad(st.handSpeedDeg) / st.ratio;
+    let rate = Math.min(hand, Math.max(lock / st.rampTime, 0.05));
+    if (steer === 0 || Math.sign(target) !== Math.sign(this.steerAngle)) rate *= 1.5;
+    this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate * dt, rate * dt);
   }
 
   /** Copy physics state to the visual. */
@@ -226,7 +293,7 @@ export class Vehicle {
     }
     if (vis.steering) {
       // ~14:1 steering ratio, rotate about the column (local Y of the steering node)
-      vis.steering.node.quaternion.copy(vis.steering.base).multiply(_qs.setFromAxisAngle(_up, -this.steerAngle * 14 * 0.5));
+      vis.steering.node.quaternion.copy(vis.steering.base).multiply(_qs.setFromAxisAngle(_up, -this.steerAngle * (this.tyres ? this.spec.handling.steering.ratio : 14) * 0.5));
     }
     const tel = this.telemetry;
     vis.setLights(this.occupied ? tel.brake : 0, this.occupied, tel.gear === 'R');

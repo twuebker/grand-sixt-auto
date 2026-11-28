@@ -23,6 +23,9 @@
     "lengthMm": 4280,
     "widthMm": 1790,
     "heightMm": 1450,
+    "wheelbaseMm": 2640,
+    "trackMm": 1545,
+    "tyreSize": "205/55 R16",
     "aids": {
       "abs": true,
       "traction": true,

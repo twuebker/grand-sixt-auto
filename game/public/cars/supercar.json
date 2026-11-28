@@ -24,6 +24,9 @@
     "lengthMm": 4700,
     "widthMm": 2000,
     "heightMm": 1100,
+    "wheelbaseMm": 2603,
+    "trackMm": 1626,
+    "tyreSize": "325/30 R19",
     "aids": {
       "abs": true,
       "traction": true,

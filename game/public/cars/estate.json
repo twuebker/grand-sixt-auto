@@ -23,6 +23,9 @@
     "lengthMm": 4700,
     "widthMm": 1830,
     "heightMm": 1480,
+    "wheelbaseMm": 2790,
+    "trackMm": 1570,
+    "tyreSize": "215/55 R17",
     "aids": {
       "abs": true,
       "traction": true,

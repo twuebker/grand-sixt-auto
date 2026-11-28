@@ -28,6 +28,9 @@
     "lengthMm": 4650,
     "widthMm": 1880,
     "heightMm": 1850,
+    "wheelbaseMm": 2771,
+    "trackMm": 1553,
+    "tyreSize": "235/60 R18",
     "aids": {
       "abs": true,
       "traction": true,

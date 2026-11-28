@@ -23,6 +23,9 @@
     "lengthMm": 3700,
     "widthMm": 1680,
     "heightMm": 1480,
+    "wheelbaseMm": 2450,
+    "trackMm": 1450,
+    "tyreSize": "175/65 R15",
     "aids": {
       "abs": true,
       "traction": true,

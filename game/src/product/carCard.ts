@@ -3,7 +3,8 @@ import type { CarFile } from '../car/carFile';
 /**
  * The car card of the Sixt lot: walk up to a car, press E (or tap E), and its data sheet slides in: name and class,
  * the three numbers people care about (power, 0–100, top speed), the details, the daily price and "Test drive".
- * Keyboard: Enter = test drive, Esc or E = close. Everything comes from the car file (public/cars/<id>.json).
+ * Keyboard: ← / → (or A / D) = the car to the left / right, Enter = test drive, Esc or E = close. Opening the card
+ * releases the mouse (pointer lock), so the buttons can be clicked. Everything comes from the car file.
  */
 const CSS = `
 .cc-wrap { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; align-items: center; padding: 24px;
@@ -17,6 +18,11 @@ const CSS = `
 .cc-head { padding: 20px 22px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .cc-brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .cc-brand img { height: 22px; }
+.cc-nav { display: flex; align-items: center; gap: 6px; color: #8a8a8a; font-size: 12px; }
+.cc-nav button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06);
+  color: #eee; font-size: 16px; cursor: pointer; line-height: 1; }
+.cc-nav button:hover:not([disabled]) { border-color: #ff5f00; color: #ff5f00; }
+.cc-nav button[disabled] { opacity: .3; cursor: default; }
 .cc-x { background: none; border: 0; color: #aaa; font-size: 22px; cursor: pointer; line-height: 1; padding: 4px 6px; }
 .cc-name { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
 .cc-tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
@@ -53,10 +59,14 @@ const FUEL: Record<CarFile['product']['fuel'], string> = { petrol: 'Petrol', die
 const DRIVE: Record<CarFile['specs']['drivetrain'], string> = { fwd: 'Front-wheel', rwd: 'Rear-wheel', awd: 'All-wheel' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Browsing to the neighbouring cars from the card (absent at the ends of the row). */
+export interface CardNav { prev?: () => void; next?: () => void; label?: string }
+
 export class CarCard {
   private wrap: HTMLDivElement;
   private file: CarFile | null = null;
   private onDrive: ((file: CarFile) => void) | null = null;
+  private nav: CardNav = {};
   private closedAt = -1e9;
 
   constructor() {
@@ -74,6 +84,8 @@ export class CarCard {
       if (!this.isOpen) return;
       if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); this.close(); }
       else if (e.code === 'Enter') { e.preventDefault(); this.drive(); }
+      else if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && !e.repeat) { e.preventDefault(); this.nav.prev?.(); }
+      else if ((e.code === 'ArrowRight' || e.code === 'KeyD') && !e.repeat) { e.preventDefault(); this.nav.next?.(); }
     });
   }
 
@@ -81,9 +93,12 @@ export class CarCard {
   /** open, or closed a moment ago: the E that closed the card must not reach the game and open it again */
   get blocking(): boolean { return this.isOpen || performance.now() - this.closedAt < 300; }
 
-  open(file: CarFile, onDrive: (file: CarFile) => void): void {
+  open(file: CarFile, onDrive: (file: CarFile) => void, nav: CardNav = {}): void {
     this.file = file;
     this.onDrive = onDrive;
+    this.nav = nav;
+    // the game holds the mouse (pointer lock) for looking around: give it back for the card
+    if (document.pointerLockElement) document.exitPointerLock();
     const s = file.specs, p = file.product, ev = p.fuel === 'electric';
     const ps = Math.round(s.powerKw * 1.36);
     const rows: [string, string][] = [
@@ -99,7 +114,8 @@ export class CarCard {
     this.wrap.innerHTML = `
       <div class="cc" role="dialog" aria-label="${esc(file.name)}">
         <div class="cc-head">
-          <div class="cc-brand"><img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="Sixt"><button class="cc-x" aria-label="Close">×</button></div>
+          <div class="cc-brand"><img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="Sixt">
+            <div class="cc-nav"><button class="cc-prev" aria-label="Car to the left"${nav.prev ? '' : ' disabled'}>‹</button>${nav.label ? `<span>${esc(nav.label)}</span>` : ''}<button class="cc-next" aria-label="Car to the right"${nav.next ? '' : ' disabled'}>›</button><button class="cc-x" aria-label="Close">×</button></div></div>
           <h2 class="cc-name">${esc(file.name)}</h2>
           <div class="cc-tags"><span class="cc-tag o">${esc(file.class)}</span>${file.acriss ? `<span class="cc-tag">${esc(file.acriss)}</span>` : ''}<span class="cc-tag">${esc(file.category)}</span></div>
         </div>
@@ -117,16 +133,19 @@ export class CarCard {
           <div class="cc-price"><b>€${p.pricePerDayEur}</b><span>per day · demo price</span></div>
           <button class="cc-go">Test drive in the city →</button>
         </div>
-        <div class="cc-keys">Enter: test drive · Esc / E: close</div>
+        <div class="cc-keys">← →: other cars · Enter: test drive · Esc / E: close</div>
       </div>`;
     this.wrap.querySelector('.cc-x')!.addEventListener('click', () => this.close());
     this.wrap.querySelector('.cc-go')!.addEventListener('click', () => this.drive());
+    this.wrap.querySelector('.cc-prev')!.addEventListener('click', () => this.nav.prev?.());
+    this.wrap.querySelector('.cc-next')!.addEventListener('click', () => this.nav.next?.());
     requestAnimationFrame(() => this.wrap.classList.add('open'));
   }
 
   close(): void {
     this.wrap.classList.remove('open');
     this.file = null;
+    this.nav = {};
     this.closedAt = performance.now();
   }
 

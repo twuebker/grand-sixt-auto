@@ -7,6 +7,8 @@
 //   4. the size of the car file: length within 3 %, height within 8 %, width within 8 % (measured below half the height,
 //      where the body is widest without the mirrors; widthMm is without mirrors)
 //   5. +Z forward, +Y up, metres: the front wheels at +Z, the left wheels at +X
+//   6. the wheels where the car file says: wheelbaseMm and trackMm within 1 %, and the radius of tyreSize within 10 mm
+//      (the physics reads these numbers; see public/cars/README.md)
 // Prints one line per model and the wheel numbers the physics reads; exit code 1 when a model fails.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -65,6 +67,14 @@ for (const file of files) {
       const { FL, FR, RL, RR } = wheels;
       if (!(FL.b.c[2] > RL.b.c[2] && FR.b.c[2] > RR.b.c[2])) problems.push('front wheels not at +Z');
       if (!(FL.b.c[0] > FR.b.c[0] && RL.b.c[0] > RR.b.c[0])) problems.push('left wheels not at +X');
+      const sp = car.specs, wb = (FL.b.c[2] - RL.b.c[2]) * 1000, tr = (FL.b.c[0] - FR.b.c[0]) * 1000;
+      if (sp.wheelbaseMm && Math.abs(wb - sp.wheelbaseMm) / sp.wheelbaseMm > 0.01) problems.push(`wheelbase ${wb.toFixed(0)} mm vs wheelbaseMm ${sp.wheelbaseMm}`);
+      if (sp.trackMm && Math.abs(tr - sp.trackMm) / sp.trackMm > 0.01) problems.push(`track ${tr.toFixed(0)} mm vs trackMm ${sp.trackMm}`);
+      const t = /^(\d{3})\/(\d{2}) R(\d{2})C?$/.exec(sp.tyreSize ?? '');
+      if (t) {
+        const r = (+t[3] * 25.4) / 2 + (+t[1] * +t[2]) / 100;
+        if (Math.abs(FL.r * 1000 - r) > 10) problems.push(`wheel radius ${(FL.r * 1000).toFixed(0)} mm vs ${r.toFixed(0)} mm from tyreSize ${sp.tyreSize}`);
+      }
     }
     const s = car.specs, L = all.size[2], H = all.mx[1], W = bounds(scene, H / 2).size[0];
     if (Math.abs(L * 1000 - s.lengthMm) / s.lengthMm > 0.03) problems.push(`length ${f2(L)} m vs ${s.lengthMm} mm`);

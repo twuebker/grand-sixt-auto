@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { quality, isTouch, settingsFor, qualityLocked, type Tier } from './core/config';
-import { createPhysicsWorld, castStatic } from './core/physics';
+import { createPhysicsWorld, castStatic, RAPIER } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
@@ -10,7 +10,9 @@ import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
 import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar } from './car/carSpec';
 import { fetchCarFile, carSpecFromFile } from './car/carFile';
+import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
+import { addBackToLot } from './product/backToLot';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -46,12 +48,19 @@ async function main() {
   // physics wasm and assets download in parallel
   setProgress(0.02, `Loading (${quality.tier} quality)…`);
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
-  // ?car=<id>: drive the car of public/cars/<id>.json (e.g. picked on the Sixt lot); without it, the built-in sedan
+  // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts): the car's physics from its car file (car/carCatalog.ts). A car file
+  // with its own 3D model (the Sixt fleet) also brings its geometry, measured from that model (car/carFile.ts).
   const carId = new URLSearchParams(location.search).get('car');
-  const carFile = carId ? await fetchCarFile(carId).catch((e) => { console.warn(e); return null; }) : null;
-  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer, carFile?.model?.lo ?? DEFAULT_CAR.models.lo)]);
-  if (carFile) setActiveCar(carSpecFromFile(carFile, assets.carLo.scene, carExtras(carFile.id)));
-  performance.mark('critical-assets-loaded'); // tools/loadprofile.mjs splits the waterfall here
+  const carFile = carId && carId !== DEFAULT_CAR.id ? await fetchCarFile(carId).catch((e) => { console.warn(e); return null; }) : null;
+  const ownModel = carFile?.model && carFile.model.hi !== DEFAULT_CAR.models.hi ? carFile : null;
+  const [world, assets, handling] = await Promise.all([
+    createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(),
+  ]);
+  if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
+  // a test drive of a car from the Sixt lot: a way back to pick another one
+  if (ownModel && activeSite().id === 'city') addBackToLot();
+  else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
+  performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
 
@@ -72,13 +81,17 @@ async function main() {
   const playerSpawn = site.player;
 
   // one hero (full detail) visual follows whichever car the player drives; others use the LOD model
-  const colors = ACTIVE_CAR.paints ?? [0x2a4466, 0xa7acb2, 0x7a1418]; // default: hero dark blue metallic; parked: silver, deep red
+  const vopts = { esc: handling.esc, legacyTyres: handling.legacy };
+  // hero: the car's own colour (default dark blue metallic); parked: silver, deep red
+  const colors = ACTIVE_CAR.paints ?? [ACTIVE_CAR.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418];
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
   const loVisuals: CarVisual[] = site.cars.map((_, i) => buildLoCar(assets.carLo, colors[i % colors.length]));
   const heroColors = new Map<CarVisual, number>();
-  const vehicles: Vehicle[] = site.cars.map((c, i) => new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i]));
+  // the test-drive car takes the selected spec; parked cars too when they show its model, else they stay sedans
+  const parkedSpec = ACTIVE_CAR.models.lo === DEFAULT_CAR.models.lo ? DEFAULT_CAR : ACTIVE_CAR;
+  const vehicles: Vehicle[] = site.cars.map((c, i) => new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i], i === 0 ? ACTIVE_CAR : parkedSpec, vopts));
   vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i % colors.length]));
   const vehicleLo = new Map<Vehicle, CarVisual>(vehicles.map((v) => [v, v.visual]));
   let heroPaint: THREE.MeshPhysicalMaterial | null = null;
@@ -214,6 +227,9 @@ async function main() {
   document.getElementById('loading')?.classList.add('done');
   setTimeout(() => document.getElementById('loading')?.remove(), 450);
 
+  const siteControls = {
+    movePlayer: (p: THREE.Vector3, yaw: number, lookOffset = 0) => { player.setActive(true, p, yaw); cam.setYaw(yaw + lookOffset); },
+  };
   // while a menu of the site is open (the car card on the lot) the player stands still
   const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lookX: 0, lookY: 0 };
 
@@ -232,7 +248,7 @@ async function main() {
           v.occupied = true;
           giveHero(v);
           setDriving(v);
-        } else site.nearby?.(player.position(tmp))?.run();
+        } else site.nearby?.(player.position(tmp))?.run(siteControls);
       }
     }
     if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
@@ -304,7 +320,7 @@ async function main() {
 
   Object.assign(window, {
     game: {
-      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE,
+      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },

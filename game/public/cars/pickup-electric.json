@@ -24,6 +24,9 @@
     "lengthMm": 5680,
     "widthMm": 2100,
     "heightMm": 1830,
+    "wheelbaseMm": 3725,
+    "trackMm": 1681,
+    "tyreSize": "285/60 R22",
     "aids": {
       "abs": true,
       "traction": true,

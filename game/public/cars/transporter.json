@@ -27,6 +27,9 @@
     "lengthMm": 5900,
     "widthMm": 2200,
     "heightMm": 2700,
+    "wheelbaseMm": 3739,
+    "trackMm": 1907,
+    "tyreSize": "215/65 R18C",
     "aids": {
       "abs": true,
       "traction": true,

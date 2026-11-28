@@ -9,6 +9,8 @@ import { worldUVMaterial } from './materials';
 import { streetLightPole, streetLightHead } from './city';
 import { buildShowroom, SHOWROOM_BAYS, type Showroom, type ShowroomRow } from '../product/showroom';
 import { CarCard, testDrive } from '../product/carCard';
+import type { DisplayCar } from '../product/showroom';
+import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
 
 /**
@@ -94,6 +96,31 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
 let showroom: Showroom | null = null;
 let card: CarCard | null = null;
 
+/** Where to stand to look at a display car: three-quarters from the front, on its logo side (the side facing the
+ *  aisle), and the heading that faces the car. */
+function viewpoint(car: DisplayCar): { position: THREE.Vector3; yaw: number } {
+  const side = car.position.x > 0 ? -1 : 1; // left half of the row shows its left (+X) sides, the right half its right
+  const fwd = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
+  const sideways = new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)).multiplyScalar(side);
+  const dir = fwd.multiplyScalar(Math.cos(0.6)).add(sideways.multiplyScalar(Math.sin(0.6))).normalize();
+  const position = car.position.clone().addScaledVector(dir, car.half.z + 2.2).setY(0.2);
+  return { position, yaw: Math.atan2(-dir.x, -dir.z) };
+}
+
+/** Show car i of the row: walk the player there and open (or update) its card, with ← / → to the neighbours. */
+function showCar(i: number, game: SiteControls): void {
+  if (!showroom) return;
+  const cars = showroom.cars, car = cars[i];
+  const v = viewpoint(car);
+  // desktop: the card covers the right of the screen, so look a little to the right and the car shows on the left
+  game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32);
+  (card ??= new CarCard()).open(car.file, testDrive, {
+    prev: i > 0 ? () => showCar(i - 1, game) : undefined,
+    next: i < cars.length - 1 ? () => showCar(i + 1, game) : undefined,
+    label: `${i + 1} / ${cars.length}`,
+  });
+}
+
 export const LOT_SITE: Site = {
   id: 'lot',
   build: buildLot,
@@ -108,7 +135,7 @@ export const LOT_SITE: Site = {
     if (!car) return null;
     return {
       label: `${isTouch ? 'Tap E' : 'Press E'} · ${car.file.name}`,
-      run: () => (card ??= new CarCard()).open(car.file, testDrive),
+      run: (game) => showCar(showroom!.cars.indexOf(car), game),
     };
   },
   busy: () => card?.blocking ?? false,

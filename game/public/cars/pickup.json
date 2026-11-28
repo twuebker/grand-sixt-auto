@@ -24,6 +24,9 @@
     "lengthMm": 4600,
     "widthMm": 1800,
     "heightMm": 1540,
+    "wheelbaseMm": 2762,
+    "trackMm": 1521,
+    "tyreSize": "245/60 R16",
     "aids": {
       "abs": true,
       "traction": true,

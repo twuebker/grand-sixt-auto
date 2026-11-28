@@ -27,6 +27,9 @@
     "lengthMm": 5200,
     "widthMm": 1950,
     "heightMm": 1490,
+    "wheelbaseMm": 3250,
+    "trackMm": 1562,
+    "tyreSize": "255/60 R23",
     "aids": {
       "abs": true,
       "traction": true,

@@ -28,6 +28,9 @@
     "lengthMm": 4500,
     "widthMm": 1900,
     "heightMm": 1300,
+    "wheelbaseMm": 2637,
+    "trackMm": 1501,
+    "tyreSize": "295/35 R18",
     "aids": {
       "abs": true,
       "traction": true,

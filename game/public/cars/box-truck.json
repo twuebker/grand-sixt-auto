@@ -24,6 +24,9 @@
     "lengthMm": 7000,
     "widthMm": 2200,
     "heightMm": 2700,
+    "wheelbaseMm": 4493,
+    "trackMm": 1598,
+    "tyreSize": "215/55 R15C",
     "aids": {
       "abs": true,
       "traction": true,
