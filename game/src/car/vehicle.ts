@@ -81,13 +81,20 @@ export class Vehicle {
     const w = size ? size.width : this.spec.dims.halfWidth * 2, h = size ? size.height * 0.82 : 1.1, l = size ? size.length : this.spec.dims.halfLength * 2;
     // collider heights: the sedan's, or the spec-sheet car's scaled ones (car/carCatalog.ts)
     const bd = this.spec.dims.body ?? { lowY: -0.12, lowHalfH: 0.27, cabY: 0.35, cabHalfH: 0.2, cabHalfL: 1.15, cabZ: -0.05 };
+    // centre of mass along the car: the new tyre model splits the static load by `weightFront`, so the body's
+    // centre of mass must sit at that split too (a = (1 − wf)·L behind the front axle). A centre of mass
+    // midway between the axles with a 61:39 load split asked the lightly loaded rears for half the
+    // cornering force: they let go first and the economy sedan spun on a full steering press.
+    // Legacy (?tyre=legacy) keeps the position it was tuned on.
+    const wf = this.spec.handling.chassis.weightFront;
+    const comZ = this.tyres ? this.spec.dims.wheelZRear + wf * (this.spec.dims.wheelZFront - this.spec.dims.wheelZRear) : 0.05;
     // lower body box carries all the mass
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, bd.lowHalfH, this.spec.dims.halfLength - 0.05)
         .setTranslation(0, bd.lowY, this.spec.dims.centerZ)
         .setFriction(0.35)
         .setRestitution(0.05)
-        .setMassProperties(m, { x: 0, y: this.spec.tuning.comHeight - bd.lowY, z: -this.spec.dims.centerZ + 0.05 },
+        .setMassProperties(m, { x: 0, y: this.spec.tuning.comHeight - bd.lowY, z: comZ - this.spec.dims.centerZ },
           { x: (m / 12) * (h * h + l * l), y: (m / 12) * (w * w + l * l), z: (m / 12) * (w * w + h * h) }, { x: 0, y: 0, z: 0, w: 1 }),
       this.body,
     );
@@ -103,9 +110,12 @@ export class Vehicle {
     ];
     positions.forEach(([x, z], i) => {
       this.controller.addWheel({ x, y: this.spec.tuning.connectionY, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, this.spec.tuning.suspRest, this.spec.dims.wheelRadius);
-      this.controller.setWheelSuspensionStiffness(i, this.spec.tuning.suspStiffness);
-      this.controller.setWheelSuspensionCompression(i, this.spec.tuning.suspCompression);
-      this.controller.setWheelSuspensionRelaxation(i, this.spec.tuning.suspRelaxation);
+      // springs and dampers per axle in proportion to the static load, so both axles settle by the same
+      // amount (no nose-down stance) and keep the same ride frequency. Legacy: equal on all four
+      const k = this.tyres ? 2 * (i < 2 ? wf : 1 - wf) : 1;
+      this.controller.setWheelSuspensionStiffness(i, this.spec.tuning.suspStiffness * k);
+      this.controller.setWheelSuspensionCompression(i, this.spec.tuning.suspCompression * k);
+      this.controller.setWheelSuspensionRelaxation(i, this.spec.tuning.suspRelaxation * k);
       this.controller.setWheelMaxSuspensionTravel(i, this.spec.tuning.maxTravel);
       this.controller.setWheelMaxSuspensionForce(i, 200000);
       // new model: Rapier only does suspension and contacts, car/tyres.ts applies every tyre force

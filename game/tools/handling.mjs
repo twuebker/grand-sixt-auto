@@ -8,7 +8,9 @@
 //            the understeer gradient K = d(δ − L/R)/d(a_y) in deg/g (> 0 understeer, < 0 oversteer)
 //  junction  digital key input: 35 km/h, lift off, hold full left/right until 85° turned, then release and
 //            accelerate out at 35 % or 100 % (a keyboard W) throttle.
-//            spin = body slip > 20° or overshoot > 130°, plough = path radius > 18 m
+//            spin = a rear tyre slides (slip angle > 12°) or overshoot > 130°, plough = path radius > 18 m.
+//            maxBetaDeg is reported but not judged: at R ≈ 5 m the body slip at the centre of mass is
+//            ~atan(b / R) ≈ 15–20° from geometry alone, with the tyres gripping
 //  exit      R = 30 m at 50 km/h, then full throttle with the steering held for 1.2 s, then a
 //            driver catches the slide with counter-steer (steer toward the slide). max body slip
 import { chromium } from 'playwright';
@@ -141,19 +143,22 @@ if (tests.includes('skidpad')) results.skidpad = await page.evaluate(() => {
 // ---------- junction (digital) ----------
 for (const [dir, exitT] of [['left', 0.35], ['right', 0.35], ['left', 1], ['right', 1]]) if (tests.includes('junction')) results[`junction_${dir}_exit${exitT * 100}`] = await page.evaluate(([dir, exitT]) => {
   const H = window.H, sgn = dir === 'left' ? -1 : 1;
-  let yaw0 = null, maxBeta = 0, phase = 0, tRel = 0, minR = Infinity, rSum = 0, rN = 0; const path = [];
+  let yaw0 = null, maxBeta = 0, maxRear = 0, phase = 0, tRel = 0, minR = Infinity, rSum = 0, rN = 0; const path = [];
   const ctrl = (dt, s, t) => {
     if (yaw0 === null) yaw0 = s.yaw;
     const turned = -sgn * H.wrapAng(s.yaw - yaw0); // + in the asked direction
     maxBeta = Math.max(maxBeta, Math.abs(s.beta));
+    const w = window.game.driving.tyres?.wheels;
+    if (w) maxRear = Math.max(maxRear, Math.abs(w[2].slipAngle), Math.abs(w[3].slipAngle));
     path.push([s.x, s.z]);
     if (phase === 0 && t > 0.3) phase = 1;
     if (phase === 1 && Math.abs(s.r) > 0.05) { const R = Math.abs(s.v / s.r); rSum += R; rN++; minR = Math.min(minR, R); }
     if (phase === 1 && turned >= 85 * Math.PI / 180) { phase = 2; tRel = t; }
     const fin = (why) => {
-      const spin = maxBeta > 20 * Math.PI / 180 || turned > 130 * Math.PI / 180;
+      // legacy (no tyre model): no slip angles, judge by body slip as before
+      const spin = (w ? maxRear > 12 * Math.PI / 180 : maxBeta > 20 * Math.PI / 180) || turned > 130 * Math.PI / 180;
       const avgR = rN ? rSum / rN : Infinity, plough = avgR > 18 || why === 'timeout';
-      ctrl.result = { pass: !spin && !plough && turned > 70 * Math.PI / 180, turnedDeg: Math.round(turned * 180 / Math.PI), maxBetaDeg: +(maxBeta * 180 / Math.PI).toFixed(1), avgRadius: +avgR.toFixed(1), minRadius: +minR.toFixed(1), exitKmh: Math.round(s.v * 3.6), spin, plough, why };
+      ctrl.result = { pass: !spin && !plough && turned > 70 * Math.PI / 180, turnedDeg: Math.round(turned * 180 / Math.PI), maxBetaDeg: +(maxBeta * 180 / Math.PI).toFixed(1), maxRearSlipDeg: +(maxRear * 180 / Math.PI).toFixed(1), avgRadius: +avgR.toFixed(1), minRadius: +minR.toFixed(1), exitKmh: Math.round(s.v * 3.6), spin, plough, why };
       return 'done';
     };
     if (phase === 2 && t - tRel > 2) return fin('ok');
