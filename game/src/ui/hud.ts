@@ -25,6 +25,8 @@ export class Hud {
     this.fps = mk('hud-fps');
     this.toastEl = mk('hud-toast');
     if (isTouch) document.body.classList.add('touch');
+    // on a phone the fps · draws line is a developer tool: shown only with ?debug (the perf tools read window.game.stats)
+    if (new URLSearchParams(location.search).has('debug')) document.body.classList.add('debug');
   }
 
   setMode(driving: boolean, camName: string): void {

@@ -267,6 +267,7 @@ async function main() {
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
+    input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
     const busy = site.busy?.() ?? false;
     const s = busy ? idle : input.state;

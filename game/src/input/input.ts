@@ -66,6 +66,11 @@ export class Input {
     if (isTouch) this.touch = new TouchControls(this.state);
   }
 
+  /** Driving state for the touch controls (steering curve, hold-to-exit at speed). Call every frame. */
+  setDriveContext(driving: boolean, speedMs: number): void {
+    this.touch?.setDriveContext(driving, speedMs);
+  }
+
   setOnFoot(onFoot: boolean): void {
     document.body.classList.toggle('on-foot', onFoot);
   }
