@@ -27,7 +27,7 @@ export interface QualitySettings {
   fogNear: number;
   fogFar: number;
   trafficCount: number;
-  trafficShapes: number;  // traffic shapes with their own model (SUV, van, pickup: traffic/variants.ts), ~2 draws each
+  trafficShapes: number;  // traffic shapes built in code (SUV, van, pickup: traffic/shapes.ts), ~3 draws each
   pedCount: number;
   animatedPeds: number;   // nearest N pedestrians use skinned, animated models
   treeDetail: number;     // icosphere detail of tree crowns
