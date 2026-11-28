@@ -231,7 +231,7 @@ export const MOUNTAIN_SITE: Site = {
   get cameraYaw() { return begin().yaw; },
   streetLife: false,
   grip: SNOWY ? 0.45 : undefined, // packed snow, winter tyres; dry asphalt on a clear day
-  // now and then a car: half the coast's traffic on one long road
+  // now and then a car on one long road
   ambient: ({ scene, world, trafficLo, variants, avoid }) => {
     const n = net();
     return makeAmbient(scene, world, n.graph, n.junctionOf, trafficLo, variants, avoid, { trafficShare: 0.5, paths: [], walkers: 0 });

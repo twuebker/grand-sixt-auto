@@ -13,14 +13,16 @@ import type { CarFile } from '../car/carFile';
  */
 
 export type Destination = 'city' | 'alps' | 'lake' | 'coast' | 'moving';
-/** Where the test drive happens: the city, the mountain road (snowy when the forecast says snow), the coast road. */
-export type TestEnv = 'city' | 'mountain' | 'snowy-mountain' | 'coast';
+/** Where the test drive happens: the city, the mountain road (snowy when the forecast says snow), the highway (the
+ *  open road; with traffic=jam in rush hour). */
+export type TestEnv = 'city' | 'mountain' | 'snowy-mountain' | 'highway' | 'highway-jam';
 
-/** The test drive follows the trip: moving house and Munich drive in the city, the seaside and the lakes on the coast
- *  road (roads along the water), the Alps on the mountain road, with snow on it when the forecast has snow. */
+/** The test drive follows the trip: moving house and Munich drive in the city, the seaside and the lakes on the
+ *  highway's open road (the long drive there), the Alps on the mountain road, with snow on it when the forecast has
+ *  snow. */
 export function testEnvFor(trip: Trip, w: Weather): TestEnv {
   if (trip.destination === 'city' || trip.destination === 'moving') return 'city';
-  if (trip.destination === 'coast' || trip.destination === 'lake') return 'coast';
+  if (trip.destination === 'coast' || trip.destination === 'lake') return 'highway';
   return w.snow ? 'snowy-mountain' : 'mountain';
 }
 
@@ -248,7 +250,7 @@ export class MockAdvisor implements Advisor {
     const where = trip.destination === 'moving' ? 'Munich' : trip.place;
     return {
       text: `Forecast for ${where}, ${fmt(trip.from)}–${fmt(trip.to)} (simulated): ${weather.summary}, ${weather.tempMin} to ${weather.tempMax} °C; ${weather.roads}. `
-        + `Here is what I'd take, and you can try each one ${{ city: 'in the city', mountain: 'on a mountain road', 'snowy-mountain': 'on a snowy mountain road', coast: 'on a coast road' }[testEnvFor(trip, weather)]} first:`,
+        + `Here is what I'd take, and you can try each one ${{ city: 'in the city', mountain: 'on a mountain road', 'snowy-mountain': 'on a snowy mountain road', highway: 'on the highway', 'highway-jam': 'in a highway jam' }[testEnvFor(trip, weather)]} first:`,
       ask: null, trip, weather, picks, chips: ['Start over'],
     };
   }

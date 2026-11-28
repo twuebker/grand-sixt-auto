@@ -6,7 +6,7 @@ import { buildCity } from './city';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './layout';
 import { LOT_SITE } from './lot';
 import { MOUNTAIN_SITE } from './mountain';
-import { COAST_SITE } from '../scenic/coast';
+import { HIGHWAY_SITE } from '../scenic/highway';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { TrafficVariant } from '../traffic/variants';
 import type { Ambient } from '../scenic/ambient';
@@ -23,7 +23,7 @@ export interface SiteControls {
 
 /** What a place to drive gives the game. main.ts only talks to the world through this. */
 export interface Site {
-  id: 'city' | 'lot' | 'mountain' | 'coast';
+  id: 'city' | 'lot' | 'mountain' | 'highway';
   /** static ground, buildings, markings + colliders */
   build(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void };
   /** drivable cars (ground position, heading). The first is the test-drive car. */
@@ -67,7 +67,8 @@ export const CITY_SITE: Site = {
 
 /**
  * Where the game opens. Without flags: the Sixt lot, where the customer picks a car. A test drive (`?car=<id>`) is in
- * the city, or on the mountain road with `?env=mountain`. `?scene=city` opens the city without a picked car (the old
+ * the city, on the mountain road with `?env=mountain`, or on the highway with `?env=highway` (`&traffic=jam`: rush hour;
+ * old `?env=coast` links lead there too). `?scene=city` opens the city without a picked car (the old
  * start: on foot next to the test sedan), for development and the checks in tools/.
  */
 export function activeSite(): Site {
@@ -75,7 +76,7 @@ export function activeSite(): Site {
   const scene = q.get('scene');
   if (scene === 'lot') return LOT_SITE;
   if (q.get('env') === 'mountain') return MOUNTAIN_SITE;
-  if (q.get('env') === 'coast') return COAST_SITE;
+  if (q.get('env') === 'highway' || q.get('env') === 'coast') return HIGHWAY_SITE;
   if (scene === 'city' || q.has('car')) return CITY_SITE;
   return LOT_SITE;
 }

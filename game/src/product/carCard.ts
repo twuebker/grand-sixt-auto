@@ -1,3 +1,4 @@
+import type { TestEnv } from '../advisor/advisor';
 import type { CarFile } from '../car/carFile';
 import { isTyping } from '../input/input';
 
@@ -184,17 +185,34 @@ export function testDrive(file: CarFile): void {
   testDriveIn(file.id, 'city');
 }
 
-/** Leave for a test drive of car `carId` in the city, on the mountain road (`?env=mountain&weather=clear`) or on the
- *  snowy mountain road (`?env=mountain`). */
-export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mountain' | 'coast'): void {
+/** The test-drive routes, as the menu offers them. */
+export const ROUTES: { env: TestEnv; label: string; hint: string; icon: string }[] = [
+  { env: 'city', label: 'City', hint: 'Streets, lights, traffic', icon: '🏙️' },
+  { env: 'highway', label: 'Highway · open road', hint: 'Few cars: room to go fast', icon: '🛣️' },
+  { env: 'highway-jam', label: 'Highway · rush hour', hint: 'Stop and go before roadworks', icon: '🚧' },
+  { env: 'mountain', label: 'Mountain pass', hint: 'Hairpins on a summer day', icon: '⛰️' },
+  { env: 'snowy-mountain', label: 'Snowy mountain pass', hint: 'Packed snow, winter grip', icon: '❄️' },
+];
+
+/** the route of the test drive on now (null on the lot) */
+export function currentRoute(): TestEnv | null {
+  const q = new URLSearchParams(location.search), env = q.get('env');
+  if (env === 'mountain') return q.get('weather') === 'clear' ? 'mountain' : 'snowy-mountain';
+  if (env === 'highway' || env === 'coast') return q.get('traffic') === 'jam' ? 'highway-jam' : 'highway';
+  return q.has('car') || q.get('scene') === 'city' ? 'city' : null;
+}
+
+/** Leave for a test drive of car `carId` on a route: the city, the mountain road (`?env=mountain&weather=clear`), the
+ *  snowy mountain road (`?env=mountain`), the highway (`?env=highway`) or the highway in rush hour (`&traffic=jam`). */
+export function testDriveIn(carId: string, env: TestEnv): void {
   const q = new URLSearchParams(location.search);
   q.delete('scene');
   q.set('car', carId);
-  q.delete('env');
-  q.delete('weather');
-  if (env === 'coast') q.set('env', 'coast');
+  for (const k of ['env', 'weather', 'traffic']) q.delete(k);
+  if (env === 'highway' || env === 'highway-jam') q.set('env', 'highway');
   else if (env !== 'city') q.set('env', 'mountain');
   if (env === 'mountain') q.set('weather', 'clear');
+  if (env === 'highway-jam') q.set('traffic', 'jam');
   // a test drive from the lot has crash damage and the protection offer (src/damage/, protectionOffer.ts)
   q.set('damage', '1');
   location.assign(`${location.pathname}?${q}`);

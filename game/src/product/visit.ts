@@ -6,8 +6,8 @@ import { LINEUP } from './fleet';
 import { addMenu, menuOpen, type MenuItem } from './menu';
 import { checkoutOpen, openCheckout } from './checkout';
 import { backToLot, bindBackKey } from './backToLot';
-import { testDriveIn } from './carCard';
-import { saveBooking } from './booking';
+import { currentRoute, ROUTES, testDriveIn } from './carCard';
+import { booking, saveBooking } from './booking';
 
 /**
  * The customer's visit around the game: one menu (pick another car, ask the SIXT advisor, checkout), the same on the
@@ -41,6 +41,10 @@ export function startVisit(site: string, carId: string | null): void {
   };
   const items: MenuItem[] = [
     ...(onLot ? [] : [{ id: 'lot', icon: '🚗', label: 'Pick another car', hint: 'Back to the SIXT lot · B', run: () => backToLot() }]),
+    // the routes: the car of this test drive (on the lot: the one picked last, else the premium sedan)
+    { id: 'route', icon: '🗺️', label: 'Test-drive route', hint: ROUTES.find((r) => r.env === currentRoute())?.label ?? 'City, highway, mountain pass',
+      items: ROUTES.map((r) => ({ id: `route-${r.env}`, icon: r.icon, label: r.label, hint: r.hint, on: r.env === currentRoute(),
+        run: () => testDriveIn(carId ?? booking().car ?? 'premium', r.env) })) },
     { id: 'chat', icon: '💬', label: 'Ask SIXT AI', hint: 'Trips, dates, the right car', run: chat },
     { id: 'checkout', icon: '🛒', label: 'Checkout', hint: carId ? 'Book this one' : 'Book your pick', run: () => void openCheckout({ current: carId ?? undefined, testDrive: (id) => testDriveIn(id, 'city'), toLot: () => backToLot() }) },
   ];

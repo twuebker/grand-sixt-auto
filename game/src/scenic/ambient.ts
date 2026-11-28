@@ -40,8 +40,18 @@ const _s1 = new THREE.Vector3(1, 1, 1), _v = new THREE.Vector3(), _w = new THREE
 interface Car {
   v: TrafficVariant; body: RAPIER.RigidBody;
   lane: RoadLane; s: number; speed: number; cruise: number; next: RoadLane | null;
-  pos: THREE.Vector3; dir: THREE.Vector3; spin: number;
+  pos: THREE.Vector3; dir: THREE.Vector3; spin: number; color: THREE.Color;
 }
+
+/**
+ * A standing queue (a traffic jam): `perLane` cars `spacing` m apart on each of `lanes`, back from the lane's end
+ * (where it meets a bottleneck: a lane with a low speed limit). A car that drives onto a lane named in `recycle` (past
+ * the bottleneck) is moved to the lane given there, as near its end (the queue) as the player can't see, and drives up
+ * to the queue's tail from there like any arriving car: the queue never drains.
+ */
+export interface Queue { lanes: string[]; perLane: number; spacing: number; recycle: Record<string, string> }
+/** cars further than this from the player aren't drawn (they're in the fog) */
+const DRAW_DIST = () => quality.fogFar + 30;
 
 /** Lanes with their running lengths, for "where is s metres along". */
 class LaneIndex {
@@ -50,8 +60,10 @@ class LaneIndex {
     let c = this.cum.get(l.id);
     if (!c) { c = [0]; for (let i = 1; i < l.points.length; i++) c.push(c[i - 1] + l.points[i].distanceTo(l.points[i - 1])); this.cum.set(l.id, c); }
     s = Math.min(Math.max(s, 0), c[c.length - 1]);
-    let i = 1;
-    while (i < c.length - 1 && c[i] < s) i++;
+    // the first point at or past s (binary search: a highway lane is thousands of points long)
+    let lo = 1, hi = c.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (c[m] < s) lo = m + 1; else hi = m; }
+    const i = lo;
     const a = l.points[i - 1], b = l.points[i], u = (s - c[i - 1]) / Math.max(c[i] - c[i - 1], 1e-6);
     pos.lerpVectors(a, b, u);
     dir.subVectors(b, a).normalize();
@@ -71,9 +83,13 @@ export class GraphTraffic {
   /** traffic shapes built in code (traffic/shapes.ts): an instanced paint and dark part each; their wheels are the
    *  sedan's (tyres / rims hold every car's wheels), as in the city's traffic */
   private shapes = new Map<TrafficShape, { paint: THREE.InstancedMesh; dark: THREE.InstancedMesh; n: number }>();
+  /** where the player was last step (cars far from it aren't drawn), null before the first step */
+  private focus: THREE.Vector3 | null = null;
 
   constructor(scene: THREE.Scene, world: RAPIER.World, private graph: RoadGraph, private junctionOf: Map<string, string>,
-    carLo: GLTF, variants: TrafficVariant[], count: number, avoid: THREE.Vector3) {
+    carLo: GLTF, variants: TrafficVariant[], count: number, avoid: THREE.Vector3, private queue?: Queue) {
+    const queued = queue ? queue.lanes.length * queue.perLane : 0;
+    const capacity = count + queued;
     const nextVariant = pickVariant(variants.length ? variants : [SEDAN_VARIANT], mulberry32(12));
     // the same instanced sedan parts and own-model shapes as the city's traffic (traffic/traffic.ts)
     const lo = loCarParts(carLo, CAR) as LoCarParts & { rim: THREE.BufferGeometry };
@@ -83,54 +99,65 @@ export class GraphTraffic {
     for (const p of lo.body) {
       const mat = p.slot === 'paint' ? withPaintMaps(paint, p.material) : p.slot === 'glass' ? loMaterials.glass
         : p.slot === 'brake' ? withLampMap(brake, p.material) : p.slot === 'head' ? withLampMap(head, p.material) : p.material;
-      const m = new THREE.InstancedMesh(p.geometry, mat, Math.max(1, count));
+      const m = new THREE.InstancedMesh(p.geometry, mat, Math.max(1, capacity));
       m.castShadow = p.slot === 'paint';
       if (p.slot === 'paint') this.paintMesh = m;
       this.parts.push(m);
     }
-    this.tyres = new THREE.InstancedMesh(lo.wheel, loMaterials.tyre, Math.max(1, count) * 4);
-    this.rims = new THREE.InstancedMesh(lo.rim, loMaterials.rim, Math.max(1, count) * 4);
+    this.tyres = new THREE.InstancedMesh(simpleTyre(lo.wheel), loMaterials.tyre, Math.max(1, capacity) * 4);
+    this.rims = new THREE.InstancedMesh(lo.rim, loMaterials.rim, Math.max(1, capacity) * 4);
     const shapePaint = new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.27, envMapIntensity: 1.5 });
     const shapeDark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.4, envMapIntensity: 1.5 });
     for (const v of variants) {
       if (!v.shape || this.shapes.has(v.shape)) continue;
-      const paint = new THREE.InstancedMesh(v.shape.paint, shapePaint, Math.max(1, count));
-      const dark = new THREE.InstancedMesh(v.shape.dark, shapeDark, Math.max(1, count));
+      const paint = new THREE.InstancedMesh(v.shape.paint, shapePaint, Math.max(1, capacity));
+      const dark = new THREE.InstancedMesh(v.shape.dark, shapeDark, Math.max(1, capacity));
       paint.castShadow = true;
       this.shapes.set(v.shape, { paint, dark, n: 0 });
     }
     for (const m of this.meshes()) { m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 
-    // spread the cars over the roads (not inside junctions), apart from each other and from the player
+    const add = (lane: RoadLane, s: number) => {
+      const pos = new THREE.Vector3(), dir = new THREE.Vector3();
+      this.lanes.at(lane, s, pos, dir);
+      const v = nextVariant();
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + v.dims.rideHeight, pos.z));
+      world.createCollider(trafficCollider(v), body);
+      this.cars.push({ v, body, lane, s, speed: 0, cruise: 0.8 + this.rnd() * 0.25, next: null, pos, dir, spin: 0,
+        color: new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]) });
+    };
+    // the queue: back from each queue lane's end, close together
+    if (queue) for (const id of queue.lanes) {
+      const lane = graph.lanes.find((l) => l.id === id);
+      if (!lane) continue;
+      for (let k = 0; k < queue.perLane; k++) { const s = lane.length - 4 - k * queue.spacing; if (s < 3) break; add(lane, s); }
+    }
+    // spread the others over the roads (not inside junctions), apart from each other and from the player
     const roadLanes = graph.lanes.filter((l) => l.kind === 'road' && l.length > 25);
     const total = roadLanes.reduce((a, l) => a + l.length, 0);
-    for (let tries = 0; this.cars.length < count && tries < 400; tries++) {
+    for (let tries = 0; this.cars.length < capacity && tries < 400; tries++) {
       let pick = this.rnd() * total, lane = roadLanes[0];
       for (const l of roadLanes) { if (pick < l.length) { lane = l; break; } pick -= l.length; }
       const s = 6 + this.rnd() * Math.max(1, lane.length - 12);
       const pos = new THREE.Vector3(), dir = new THREE.Vector3();
       this.lanes.at(lane, s, pos, dir);
       if (pos.distanceTo(avoid) < 30 || this.cars.some((c) => c.pos.distanceTo(pos) < 18)) continue;
-      const v = nextVariant();
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + v.dims.rideHeight, pos.z));
-      world.createCollider(trafficCollider(v), body);
-      const car: Car = { v, body, lane, s, speed: 0, cruise: 0.8 + this.rnd() * 0.25, next: null, pos, dir, spin: 0 };
-      this.cars.push(car);
+      add(lane, s);
     }
-    let sedans = 0;
-    for (const c of this.cars) {
-      const color = new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]);
-      if (c.v.shape) { const sh = this.shapes.get(c.v.shape)!; sh.paint.setColorAt(sh.n++, color); } else this.paintMesh.setColorAt(sedans++, color);
+  }
+
+  /** a car past the bottleneck back upstream of its queue (see Queue), where the player can't see it appear */
+  private recycle(car: Car): void {
+    const to = this.queue?.recycle[car.lane.id];
+    const lane = to ? this.graph.lanes.find((l) => l.id === to) : undefined;
+    if (!lane) return;
+    for (let s = lane.length - 20; s > 5; s -= 20) {
+      this.lanes.at(lane, s, _w, _v);
+      if (this.focus && _w.distanceTo(this.focus) < 250) continue; // the player would see it appear
+      if (this.cars.some((o) => o !== car && o.lane === lane && Math.abs(o.s - s) < 16)) continue;
+      car.lane = lane; car.s = s; car.speed = lane.speedLimit * 0.8; car.next = null;
+      return;
     }
-    for (const m of this.parts) { m.count = sedans; m.visible = sedans > 0; }
-    this.tyres.count = this.rims.count = this.cars.length * 4;
-    this.tyres.visible = this.rims.visible = this.cars.length > 0;
-    for (const sh of this.shapes.values()) {
-      sh.paint.count = sh.dark.count = sh.n;
-      sh.paint.visible = sh.dark.visible = sh.n > 0;
-      if (sh.paint.instanceColor) sh.paint.instanceColor.needsUpdate = true;
-    }
-    if (this.paintMesh.instanceColor) this.paintMesh.instanceColor.needsUpdate = true;
   }
 
   private meshes(): THREE.InstancedMesh[] {
@@ -145,6 +172,7 @@ export class GraphTraffic {
   }
 
   step(h: number, player: Mover | null): void {
+    if (player) (this.focus ??= new THREE.Vector3()).copy(player.pos);
     for (const car of this.cars) {
       const L = car.lane;
       car.next ??= this.choose(L);
@@ -189,6 +217,7 @@ export class GraphTraffic {
         car.next = null;
         const entered = this.junctionOf.get(car.lane.id);
         if (entered) this.inside.set(entered, car);
+        if (this.queue) this.recycle(car);
         car.next = this.choose(car.lane);
       }
       this.lanes.at(car.lane, car.s, car.pos, car.dir);
@@ -211,9 +240,11 @@ export class GraphTraffic {
   }
 
   sync(): void {
-    let sedan = 0;
+    let sedan = 0, k = 0;
     for (const s of this.shapes.values()) s.n = 0;
-    this.cars.forEach((car, i) => {
+    const far = DRAW_DIST();
+    for (const car of this.cars) {
+      if (this.focus && car.pos.distanceTo(this.focus) > far) continue; // in the fog: not drawn
       _e.set(-Math.asin(THREE.MathUtils.clamp(car.dir.y, -1, 1)), Math.atan2(car.dir.x, car.dir.z), 0);
       _g.compose(car.pos, _q.setFromEuler(_e), _s1); // ground frame
       bodyMatrix(car.v, _g, _m);
@@ -222,18 +253,43 @@ export class GraphTraffic {
         const j = shape.n++;
         shape.paint.setMatrixAt(j, _m);
         shape.dark.setMatrixAt(j, _m);
+        shape.paint.setColorAt(j, car.color);
       } else {
         const j = sedan++;
         for (const m of this.parts) m.setMatrixAt(j, _m);
+        this.paintMesh.setColorAt(j, car.color);
       }
-      for (let k = 0; k < 4; k++) {
-        wheelMatrix(car.v, k, car.spin, _g, _mw);
-        this.tyres.setMatrixAt(i * 4 + k, _mw);
-        this.rims.setMatrixAt(i * 4 + k, _mw);
+      for (let w = 0; w < 4; w++) {
+        wheelMatrix(car.v, w, car.spin, _g, _mw);
+        this.tyres.setMatrixAt(k * 4 + w, _mw);
+        this.rims.setMatrixAt(k * 4 + w, _mw);
       }
-    });
+      k++;
+    }
+    for (const m of this.parts) { m.count = sedan; m.visible = sedan > 0; }
+    this.tyres.count = this.rims.count = k * 4;
+    this.tyres.visible = this.rims.visible = k > 0;
+    for (const sh of this.shapes.values()) {
+      sh.paint.count = sh.dark.count = sh.n;
+      sh.paint.visible = sh.dark.visible = sh.n > 0;
+      if (sh.paint.instanceColor) sh.paint.instanceColor.needsUpdate = true;
+    }
+    if (this.paintMesh.instanceColor) this.paintMesh.instanceColor.needsUpdate = true;
     for (const m of this.meshes()) m.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** The sedan's tyre as a plain 14-sided cylinder of the same size and axis (~56 triangles instead of ~580): a queue of
+ *  traffic shows a hundred of them, and from the driver's seat they look the same. */
+function simpleTyre(wheel: THREE.BufferGeometry): THREE.BufferGeometry {
+  wheel.computeBoundingBox();
+  const bb = wheel.boundingBox!, size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  // the axle runs along the thinnest side
+  const axis = size.x <= size.y && size.x <= size.z ? 'x' : size.y <= size.z ? 'y' : 'z';
+  const r = (axis === 'x' ? Math.max(size.y, size.z) : axis === 'y' ? Math.max(size.x, size.z) : Math.max(size.x, size.y)) / 2;
+  const g = new THREE.CylinderGeometry(r, r, size[axis], 14, 1);
+  if (axis === 'x') g.rotateZ(Math.PI / 2); else if (axis === 'z') g.rotateX(Math.PI / 2);
+  return g.translate(c.x, c.y, c.z);
 }
 
 interface Walker extends PedView { path: number; s: number; way: 1 | -1; pace: number; side: number; downFor: number }
@@ -287,9 +343,9 @@ export class Walkers {
 /** The usual pair, for a site: its traffic (6 / 8 / 10 cars on Low / Medium / High, scaled by `trafficShare`) and its
  *  walkers. Not quality.trafficCount: main.ts sets that to 0 off the city (the city's own traffic). */
 export function makeAmbient(scene: THREE.Scene, world: RAPIER.World, graph: RoadGraph, junctionOf: Map<string, string>,
-  carLo: GLTF, variants: TrafficVariant[], avoid: THREE.Vector3, opts: { trafficShare: number; paths: THREE.Vector3[][]; walkers: number }): Ambient {
+  carLo: GLTF, variants: TrafficVariant[], avoid: THREE.Vector3, opts: { trafficShare: number; paths: THREE.Vector3[][]; walkers: number; queue?: Queue }): Ambient {
   const base = quality.tier === 'low' ? 6 : quality.tier === 'medium' ? 8 : 10;
-  const traffic = new GraphTraffic(scene, world, graph, junctionOf, carLo, variants, Math.round(base * opts.trafficShare), avoid);
+  const traffic = new GraphTraffic(scene, world, graph, junctionOf, carLo, variants, Math.round(base * opts.trafficShare), avoid, opts.queue);
   const people = new Walkers(opts.paths, opts.paths.length ? opts.walkers : 0);
   return {
     step: (h, p) => traffic.step(h, p),

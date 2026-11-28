@@ -289,7 +289,7 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   (card ??= new CarCard()).open(car.file, (f) => testDriveIn(f.id, env), {
     prev: i > 0 ? () => showCar(i - 1, game, env) : undefined,
     next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
-    driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road', coast: 'Test drive on the coast road' }[env],
+    driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road', highway: 'Test drive on the highway', 'highway-jam': 'Test drive in a highway jam' }[env],
     label: `${i + 1} / ${cars.length}`,
     onClose: () => game.setPlayerHidden(false),
     paint: canPaint ? {
