@@ -2,7 +2,7 @@ import { CAR_PRESETS, DEFAULT_CAR, type CarSpec, type EscMode } from './carSpec'
 
 /**
  * URL flags for the handling model (all optional; no flags = the economy car on the new tyre model):
- *  - `?car=economy`         the economy preset (the default)
+ *  - `?car=premium`         premium RWD sport sedan for the test-drive car (default `economy`)
  *  - `?esc=normal|sport|off` override the car's ESC/ASR mode (ABS always stays on, as in real cars)
  *  - `?tyre=legacy`          fall back to Rapier's built-in wheel friction (the pre-handling model)
  */

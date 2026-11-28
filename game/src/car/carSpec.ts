@@ -223,4 +223,53 @@ export function torqueAt(t: CarSpec['tuning'], rpm: number): number {
   return t.peakTorque * Math.max(t.torqueFloor, 1 - t.torqueFalloff * x * x);
 }
 
-export const CAR_PRESETS: Record<string, CarSpec> = { economy: DEFAULT_CAR, sedan: DEFAULT_CAR };
+/**
+ * Premium sport sedan (generic, no brand): 3.0 l turbo 250 kW / 500 Nm, RWD with a limited-slip
+ * diff, 50:50, staggered 245/40 R18 + 275/35 R18 performance tyres, quicker steering, stiffer
+ * anti-roll bars, ESC in sport mode. Same body and model as the economy car for now (darker paint).
+ */
+export const PREMIUM_CAR: CarSpec = {
+  ...DEFAULT_CAR,
+  id: 'premium',
+  name: 'Premium sport sedan',
+  paint: 0x1b1e23, // graphite metallic
+  tuning: {
+    ...DEFAULT_CAR.tuning,
+    mass: 1640,
+    peakTorque: 500, torquePeakRpm: 3200, // legacy path only
+    gears: [5.0, 3.2, 2.14, 1.72, 1.31, 1.0, 0.82, 0.64],
+    finalDrive: 2.93,
+    drivetrainEff: 0.88,
+    redline: 7000,
+    shiftUpRpm: 6600,
+    shiftDownRpm: 2200,
+    shiftTime: 0.15,
+    brakeForce: 18800,       // 4-piston front calipers: ~1.17 g, ABS-limited by the tyres
+    brakeBiasFront: 0.6,
+    engineBrake: 1200,
+    steerLock: 0.63,
+    suspStiffness: 32,
+    suspCompression: 3.2,
+    suspRelaxation: 4.0,
+    rollStiffness: 7.5,
+    rollDamping: 2.2,
+    maxSpeed: 69.4,          // 250 km/h limiter
+  },
+  handling: {
+    drivetrain: { layout: 'RWD', frontShare: 0, diff: 'lsd', lsdBias: 2.2 },
+    torqueCurve: [[800, 280], [1600, 500], [4800, 500], [5500, 434], [6500, 350], [7000, 300]], // 250 kW at 5500
+    chassis: { weightFront: 0.5, cgHeight: 0.5, rollDistFront: 0.58, rollCentre: 0.07, dragArea: 0.59, complianceSteerDeg: 0.3 },
+    tyres: {
+      front: { widthMm: 245, mu: 1.1, muLong: 1.25, peakSlipDeg: 5.5 },
+      rear: { widthMm: 275, mu: 1.13, muLong: 1.28, peakSlipDeg: 6 },
+      loadSensitivity: 0.11,
+      stiffnessLoadExp: 0.45,
+    },
+    steering: { ratio: 13, lockDeg: 36, limitG: 1.0, rampTime: 0.18, handSpeedDeg: 760 },
+    handbrakeForce: 9000,
+    escMode: 'sport',
+    escCharSpeed: 24,
+  },
+};
+
+export const CAR_PRESETS: Record<string, CarSpec> = { economy: DEFAULT_CAR, sedan: DEFAULT_CAR, premium: PREMIUM_CAR };
