@@ -1,0 +1,8 @@
+{
+  "name": "Sixt Test Drive",
+  "short_name": "Sixt Test Drive",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#1b2230",
+  "theme_color": "#1b2230"
+}

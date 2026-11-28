@@ -1,4 +1,5 @@
 import type { InputState } from './input';
+import { setupPhoneScreen } from './phoneScreen';
 
 const DEADZONE = 0.08;
 
@@ -37,6 +38,7 @@ export class TouchControls {
   }
 
   constructor(state: InputState) {
+    setupPhoneScreen();
     const root = document.createElement('div');
     root.className = 'touch-ui';
     root.innerHTML = `
