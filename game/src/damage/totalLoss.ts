@@ -143,13 +143,13 @@ class Smoke {
 const CSS = `
 .tl-back{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;
   background:rgba(10,10,12,.25);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:tl-in .6s ease-out}
-.tl-card{max-width:300px;width:100%;background:rgba(22,23,26,.92);color:#f2f2f2;border-radius:12px;padding:16px 16px 14px;
+.tl-card{max-width:440px;width:100%;background:rgba(22,23,26,.92);color:#f2f2f2;border-radius:14px;padding:24px 24px 20px;
   box-shadow:0 8px 28px rgba(0,0,0,.35);text-align:center}
-.tl-card h2{margin:0 0 4px;font-size:18px;font-weight:700}
-.tl-card p{margin:0 0 4px;color:#b8b8b8;font-size:13px;line-height:1.35}
+.tl-card h2{margin:0 0 8px;font-size:30px;font-weight:700}
+.tl-card p{margin:0 0 6px;color:#d0d0d0;font-size:20px;line-height:1.35}
 .tl-card p b{color:#ff7a00}
 .tl-btns{display:flex;flex-direction:column;gap:6px;margin-top:12px}
-.tl-btns button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:8px;padding:10px;cursor:pointer}
+.tl-btns button{font:inherit;font-size:20px;font-weight:600;border:0;border-radius:10px;padding:14px;cursor:pointer}
 .tl-go{background:#ff7a00;color:#111}.tl-lot{background:#2a2c31;color:#eee}
 @keyframes tl-in{from{opacity:0}to{opacity:1}}
 .tl-title{position:fixed;left:0;right:0;top:50%;z-index:59;transform:translateY(-50%);text-align:center;pointer-events:none;
