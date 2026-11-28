@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "about": "Building grammar for the Quaternius Downtown City MegaKit, read off the 3 artist-made examples (data/buildings/examples/*.json, recovered in Phase 1). Explained with images in docs/buildings/grammar.md. 'seenIn' lists the examples a rule comes from: 3 = certain, 1 = a guess at variety.",
+  "examples": {
+    "L": "Building_Large_2",
+    "M": "Building_Medium_2_001",
+    "S": "Building_Small_1"
+  },
+
+  "grid": {
+    "module": 2,
+    "wideModule": 4,
+    "floor": 3,
+    "pieceFrame": "Facade pieces: local x across the facade (a 2 m piece spans -1..1, a 4 m piece -2..2), y up from the piece's floor, outer face at z = 0, building interior toward -z. rotationY 0 faces +Z, 90 +X, 180 -Z, 270 -X.",
+    "buildingFrame": "Front facade in the plane z = 0 facing +Z; footprint x in [x0, x0 + width], z in [-depth, 0]. Piece centres sit on module centres (x0 + 1, x0 + 3, ...); everything snaps to 1 m in x/z and to the row heights in y.",
+    "seenIn": ["L", "M", "S"],
+    "quirks": "M's side and back modules are offset 4 cm from the front (artist imprecision); the generator uses exact modules."
+  },
+
+  "stack": {
+    "about": "Bottom to top. Every row runs around the whole building at the same height, so belts and cornices line up on all facades (all 3 examples).",
+    "layers": [
+      { "layer": "ground", "rule": "taller than an upper floor: 4 m (S: 1 m plinth + 3 m) or 6 m (L, M: two 3 m rows, the upper one a mezzanine / transom row). Own piece family (FirstFloor / Metal_FirstFloor / Trim_FirstFloor).", "seenIn": ["L", "M", "S"] },
+      { "layer": "belt", "rule": "a cornice-profile band at the top of the ground floor, mounted 1 m below the ground-floor top (L, M: full 1 m cornice; S: Cornice_Metal_Center squashed to 0.54 m). L, S: all sides; M: front only.", "seenIn": ["L", "M", "S"] },
+      { "layer": "middle", "rule": "n identical 3 m floors; windows stacked in vertical lines on decorated facades, plain wall on plain facades. n = 3 (S) or 6 (L, M).", "seenIn": ["L", "M", "S"] },
+      { "layer": "midChange", "rule": "the window piece may change once going up (M: Brick_Window_Trim on floors 1-3, Brick_Window_Trim_Single on 4-5), same rhythm.", "seenIn": ["M"] },
+      { "layer": "topBelt", "rule": "a squashed cornice band (0.54 m) at the bottom of the top floor.", "seenIn": ["L", "S"] },
+      { "layer": "top", "rule": "the top floor (3 m) uses a different, lighter piece than the middle floors: L Metal_FullWindow (2 m modules, continuous glazing), M Brick_HalfTrim attic band, S Brick_Inset_Window_Curved_Small.", "seenIn": ["L", "M", "S"] },
+      { "layer": "cornice", "rule": "1 m cornice at the wall top (y = top - 1 ... top), on all 4 facades: <style>_L on the first module, _Center in between, _R on the last module of each facade (L/R seen from outside).", "seenIn": ["L", "M", "S"] },
+      { "layer": "roof", "rule": "flat asphalt roof inside the cornice, ~0.1 m below the wall top. The examples use one custom quad; the generator tiles Roof_4x4 (local y -0.2) placed at y = wallTop + 0.1, plus Roof_2x2 strips for odd widths.", "seenIn": ["L", "M", "S"] }
+    ]
+  },
+
+  "pieceStretch": {
+    "about": "Individual pieces may be stretched or scaled the way the artist did (never whole buildings). Same format as the recovered JSON: scale = [sx, sy, sz] in piece space; stretch = { from: [a, b], by } moves vertices with y >= b by `by`, keeps y <= a, interpolates in between.",
+    "rules": [
+      { "piece": "Brick_Corner_Plain", "stretch": { "from": [1, 3] }, "use": "plain back corner from the ground-floor top to under the cornice in one piece: by = height - 3", "seenIn": ["L", "M"] },
+      { "piece": "Cornice_Metal_Center", "stretch": { "from": [0.115, 0.6], "by": -0.46 }, "use": "belt course 0.54 m (also _L/_R for the belt ends)", "seenIn": ["L", "S"] },
+      { "piece": "Trim_Column_Bottom|Trim_Column_Top", "scale": [0.975, 1, 1], "use": "corner columns of a trim-style 6 m ground floor", "seenIn": ["M"] }
+    ]
+  },
+
+  "door": {
+    "rule": "exactly one entrance, on the front, in the middle module (u = 0 in all 3 examples). The door frame belongs to the style; the door leaf goes into it (Door_1/2/3, 1 m wide, set back 0.1-0.12 m).",
+    "frames": { "metal": "DoorFrame_Wooden", "trim": "DoorFrame_Trim", "brick": "DoorFrame_Metal_Single" },
+    "leafSetback": { "DoorFrame_Wooden": -0.12, "DoorFrame_Trim": -0.12, "DoorFrame_Metal_Single": -0.1 },
+    "raisedEntrance": { "rule": "S: the ground floor starts with a 1 m plinth; the door sits at y = 1 with Stairs_Entrance_Concrete + Stairs_Rails_Metal in front (outside z > 0).", "seenIn": ["S"] },
+    "seenIn": ["L", "M", "S"]
+  },
+
+  "windows": {
+    "interiors": "every window's MI_FakeInterior is swapped for one of MI_FakeInterior_1..4, varied window by window (seen in all 3). Keep MI_Glass one shared material: it becomes the emissive / lit-window material later.",
+    "seenIn": ["L", "M", "S"]
+  },
+
+  "plainFacade": {
+    "rule": "facades that don't face a street are plain: Brick_Plain_3 on the first floor above the ground floor (wear near the street), Brick_Plain_3_noWear above. They keep every row (belts, cornice) so the outline stays continuous.",
+    "groundFloor": "L: plain brick on plain sides (ground floor not wrapped); M, S: the ground-floor family wraps all 4 sides (Trim_FirstFloor_Wall / Metal_FirstFloor_Wall).",
+    "wearFirstFloor": { "seenIn": ["M"] },
+    "seenIn": ["L", "M", "S"]
+  },
+
+  "styles": {
+    "metal": {
+      "source": "L",
+      "look": "steel-frame loft: wide 4 m metal windows between brick piers, dark metal shopfront, metal cornices",
+      "widthModules": "facades in 4 m steps (2 modules); L: 20 x 16 m",
+      "ground": {
+        "height": 6,
+        "rows": [
+          { "y": 0, "decorated": ["Metal_FirstFloor_Wall", "Metal_FirstFloor_Window"], "plain": "Brick_Plain_3", "rule": "shop bays = 2 x Metal_FirstFloor_Window (4 m), walls between; door module in the middle" },
+          { "y": 3, "decorated": ["Metal_Plain_3", "Metal_Window_Half"], "plain": "Brick_Plain_3", "rule": "Metal_Window_Half above each shop window (transom), Metal_Plain_3 above walls and the door" }
+        ],
+        "corners": "Metal_Column_Bottom (y 0) + Metal_Column_Top (y 3) at all 4 corners; Metal_Column_Small_Bottom/Top between the bays of a decorated side facade (every 4 m)"
+      },
+      "belt": { "y": "groundTop - 1", "pieces": ["Cornice_Metal_L", "Cornice_Metal_Center", "Cornice_Metal_R"], "sides": "all" },
+      "middle": { "decorated": "Metal_Window", "width": 4, "plain": "Brick_Plain_3_noWear" },
+      "topBelt": { "piece": "Cornice_Metal_Center", "stretch": { "from": [0.115, 0.6], "by": -0.46 }, "sides": "all, inner modules" },
+      "top": { "decorated": "Metal_FullWindow", "width": 2, "plain": "Brick_Plain_3_noWear" },
+      "cornice": ["Cornice_Metal_L", "Cornice_Metal_Center", "Cornice_Metal_R"],
+      "backCorners": "Brick_Corner_Plain, stretched from the ground floor to the top",
+      "pieces": ["Metal_FirstFloor_Wall", "Metal_FirstFloor_Window", "Metal_Plain_3", "Metal_Window_Half", "Metal_Window", "Metal_FullWindow", "Metal_Column_Bottom", "Metal_Column_Top", "Metal_Column_Small_Bottom", "Metal_Column_Small_Top", "Cornice_Metal_L", "Cornice_Metal_Center", "Cornice_Metal_R", "Brick_Plain_3", "Brick_Plain_3_noWear", "Brick_Corner_Plain", "DoorFrame_Wooden"]
+    },
+    "trim": {
+      "source": "M",
+      "look": "classic stone-trim: beige stone ground floor with shop windows, brick upper floors with stone pilasters and framed windows, deep stone cornice",
+      "widthModules": "an odd number of 2 m modules: pier, window, pier, ..., pier (M: 7 modules = 14 m, 12 m deep)",
+      "ground": {
+        "height": 6,
+        "rows": [
+          { "y": 0, "decorated": ["Trim_FirstFloor_Window_001"], "plain": "Trim_FirstFloor_Wall", "rule": "shop window in every module, door in the middle" },
+          { "y": 3, "decorated": ["Trim_Plain_3", "Trim_Window"], "plain": "Trim_Plain_3", "rule": "Trim_Plain_3 on the end modules, Trim_Window in between; Trim_Wall_Guard on every module of this row" }
+        ],
+        "corners": "Trim_Column_Bottom (y 0) + Trim_Column_Top (y 3), scaled 0.975 in x, at the 2 front corners"
+      },
+      "belt": { "y": "groundTop - 1", "pieces": ["Cornice_Trim_Center"], "sides": "front only" },
+      "middle": {
+        "decorated": "piers (odd modules: Brick_Plain_3 + Brick_HalfColumn_Bottom/Center/Top as pilaster, Bottom on the first floor, Top on the top floor) and windows (even modules)",
+        "windows": ["Brick_Window_Trim", "Brick_Window_Trim_Single"],
+        "rule": "Brick_Window_Trim on the lower half of the middle floors, Brick_Window_Trim_Single above",
+        "plain": "Brick_Plain_3 (first floor), Brick_Plain_3_noWear above"
+      },
+      "top": { "decorated": "Brick_HalfTrim in every module (attic band) + Brick_HalfColumn_Top on the piers", "plain": "Brick_Plain_3_noWear" },
+      "cornice": ["Cornice_Trim_L", "Cornice_Trim_Center", "Cornice_Trim_R"],
+      "frontCorners": "Brick_Column_TrimBricks stacked from the ground-floor top to the top (rotation 0 on the left corner, 90 on the right)",
+      "backCorners": "Brick_Corner_Plain from the ground-floor top to the top (stretched)",
+      "pieces": ["Trim_FirstFloor_Window_001", "Trim_FirstFloor_Wall", "Trim_Plain_3", "Trim_Window", "Trim_Wall_Guard", "Trim_Column_Bottom", "Trim_Column_Top", "Cornice_Trim_L", "Cornice_Trim_Center", "Cornice_Trim_R", "Brick_Plain_3", "Brick_Plain_3_noWear", "Brick_HalfColumn_Bottom", "Brick_HalfColumn_Center", "Brick_HalfColumn_Top", "Brick_Window_Trim", "Brick_Window_Trim_Single", "Brick_HalfTrim", "Brick_Column_TrimBricks", "Brick_Corner_Plain", "DoorFrame_Trim"]
+    },
+    "brick": {
+      "source": "S",
+      "look": "brick warehouse / walk-up: dark metal ground floor on a stone plinth, big arched double windows, pale-brick corner pilasters, metal cornice",
+      "widthModules": "facades in 4 m steps (S: 12 x 12 m)",
+      "ground": {
+        "height": 4,
+        "rows": [
+          { "y": 0, "height": 1, "all": "Metal_FirstFloor_Wall_1", "rule": "1 m plinth on all sides; the door module gets Stairs_Entrance_Concrete + Stairs_Rails_Metal instead" },
+          { "y": 1, "all": "Metal_FirstFloor_Wall", "rule": "solid metal ground floor on all sides; DoorFrame_Metal_Single in the door module (raised entrance)" }
+        ]
+      },
+      "belt": { "y": "groundTop", "piece": "Cornice_Metal_Center", "stretch": { "from": [0.115, 0.6], "by": -0.46 }, "sides": "all" },
+      "middle": { "decorated": "Brick_Window_CurvedDouble", "width": 4, "plain": "Brick_Plain_3_noWear" },
+      "topBelt": { "note": "S has a hand-edited 0.4 m band here; the generator uses the regular squashed belt" },
+      "top": { "decorated": "Brick_Inset_Window_Curved_Small", "width": 4, "plain": "Brick_Plain_3_noWear" },
+      "cornice": ["Cornice_Metal_L", "Cornice_Metal_Center", "Cornice_Metal_R"],
+      "corners": "all 4 corners, full height: Brick_CornerColumn_Bottom (y 0, 3 m), Brick_CornerColumn_Center (3 m each), one Brick_CornerColumn_Center_Half (2 m) to make up the height, Brick_CornerColumn_Top + Brick_CornerColumn_Cap at top - 3. Center_Half's file carries a -90° node rotation, so its rotationY is 90° less than its neighbours'.",
+      "pieces": ["Metal_FirstFloor_Wall_1", "Metal_FirstFloor_Wall", "Stairs_Entrance_Concrete", "Stairs_Rails_Metal", "DoorFrame_Metal_Single", "Cornice_Metal_L", "Cornice_Metal_Center", "Cornice_Metal_R", "Brick_Window_CurvedDouble", "Brick_Inset_Window_Curved_Small", "Brick_Plain_3", "Brick_Plain_3_noWear", "Brick_CornerColumn_Bottom", "Brick_CornerColumn_Center", "Brick_CornerColumn_Center_Half", "Brick_CornerColumn_Top", "Brick_CornerColumn_Cap"]
+    }
+  },
+
+  "facades": {
+    "rule": "one style per building, so one style per facade; the plain pieces (Brick_Plain_3, Brick_Corner_Plain) are shared by all styles. Decorated = faces a street.",
+    "frontOnly": { "seenIn": ["M", "S"] },
+    "corner": {
+      "seenIn": ["L"],
+      "evidence": "L is decorated on the front (+Z) and its left side (-X): windows on every floor and shop bays on both, plain brick on right and back. The corner between them gets the metal corner columns; the cornice runs around with an _L/_R pair meeting at the corner.",
+      "proposal": "see docs/buildings/grammar.md 'Corner buildings'"
+    }
+  },
+
+  "groundFloorTypes": {
+    "about": "Phase 4 needs shop / lobby / bar. What the examples support:",
+    "shop": { "pieces": "metal: Metal_FirstFloor_Window bays; trim: Trim_FirstFloor_Window_001 in every module", "seenIn": ["L", "M"] },
+    "lobby": { "pieces": "brick: solid Metal_FirstFloor_Wall with a raised entrance (stairs)", "seenIn": ["S"] },
+    "bar": { "pieces": "not in the examples. Proposal: the shop pieces with Trim_FirstFloor_Window_Columns / dark interiors, plus a sign later (lighting phase)", "seenIn": [] }
+  },
+
+  "cityFit": {
+    "lots": "tile cell 24 m. A building cell grows into a neighbouring straight road by (12 - roadHalfWidth - sidewalk): +1.5 m per street (12 m), +1 m (boulevard), +6.7 m (7 m lane). Downtown corner cell: 25.5-27 m; mid-block: 2 x 12 m frontage, 24-25.5 m deep; small town: ~12 x 12 m houses.",
+    "fits": {
+      "24": "12 modules: metal and brick exact (6 x 4 m); trim 11 modules = 22 m (+1 m each side) or 13 = 26 m in a lot grown on both sides",
+      "12": "6 modules: metal and brick exact (3 x 4 m); trim 5 modules = 10 m (1 m alley each side)",
+      "depth24": "12 modules for all styles (plain sides are 2 m modules)"
+    },
+    "recommendation": "(a) size buildings in whole modules to the lot, never stretch them; leftover <= 2 m becomes setback / alley. The 24 m cell is already 12 modules, so (b) (changing the cell) is not needed. Decision is yours."
+  }
+}

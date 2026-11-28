@@ -78,6 +78,9 @@ export function worldUVMaterial(
   return mat;
 }
 
+/** 0 by day, 1 at night: lit windows on the building facades. Only the time of day (?time=, sky/) changes it. */
+export const facadeNight = { value: 0 };
+
 /** World size (m) of each facade-atlas tile: office bands, glass tower, brick, plaster. */
 export const FACADE_TILE_SIZE = [26, 30, 13.6, 13.6];
 /** How much the per-building instance colour tints each tile. */
@@ -98,6 +101,7 @@ export function facadeMaterial(assets: Assets): THREE.MeshStandardMaterial {
     metalness: 1,
   });
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uNight = facadeNight;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aFacade;\nvarying float vFacIdx;\nvarying vec3 vFac;')
       .replace(
@@ -116,6 +120,7 @@ export function facadeMaterial(assets: Assets): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>
         varying float vFacIdx;
         varying vec3 vFac;
+        uniform float uNight;
         const float TILE[4] = float[4](${FACADE_TILE_SIZE.map((v) => v.toFixed(2)).join(',')});
         const float TINT[4] = float[4](${FACADE_TINT.map((v) => v.toFixed(2)).join(',')});`)
       .replace(
@@ -153,8 +158,28 @@ export function facadeMaterial(assets: Assets): THREE.MeshStandardMaterial {
             normal = normalize(tbn * mapN);
           }
         #endif`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // at night: some windows lit (warm or cool), ground-floor shops glowing. Glass = metallic parts of the atlas
+        if (uNight > 0.001 && !isRoof) {
+          vec2 wcell = floor(vec2(vFac.x / 1.7, vFac.y / 3.4));
+          float wr = fract(sin(dot(wcell, vec2(12.9898, 78.233)) + vFacIdx * 7.13) * 43758.5453);
+          float glass = smoothstep(0.35, 0.75, metalnessFactor);
+          float lit = step(0.7, wr) * glass;
+          vec3 wcol = mix(vec3(1.0, 0.66, 0.36), vec3(0.6, 0.72, 1.0), step(0.9, wr));
+          vec3 em = wcol * lit * (0.45 + wr * 0.5);
+          // shops: every other shop window lit, in a warm or a neon tint
+          if (vFac.y > 0.8 && vFac.y < 3.8) {
+            float sr = fract(sin(floor(vFac.x / 6.0) * 91.7 + vFacIdx * 3.1) * 43758.5453);
+            vec3 scol = sr < 0.5 ? vec3(1.0, 0.7, 0.45) : (sr < 0.75 ? vec3(1.0, 0.3, 0.7) : vec3(0.3, 0.85, 1.0));
+            em = scol * glass * step(0.35, sr) * 0.7;
+          }
+          totalEmissiveRadiance += em * uNight;
+        }`,
       );
   };
-  mat.customProgramCacheKey = () => 'facade-atlas-v2';
+  mat.customProgramCacheKey = () => 'facade-atlas-v3';
   return mat;
 }

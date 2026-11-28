@@ -16,7 +16,16 @@ const BUILDING_TINTS = [0xffffff, 0xf2e6d4, 0xe8d2bc, 0xd9e0e6, 0xcfd6c8, 0xf0dc
 
 /** Builds the static city (ground, roads, kerbs, sidewalks, buildings, lights, trees) + colliders. The furniture
  *  models stream in later: `addFurniture` places them (their colliders already exist). */
-export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void } {
+/** Where the city's buildings and street lamps are, for night lighting (sky/neon.ts). */
+export interface CitySpots {
+  /** street-block buildings (footprint, height); the skyline ring outside the city is left out */
+  buildings: { x0: number; x1: number; z0: number; z1: number; h: number }[];
+  /** street lamps: the luminaire over the road (x, y, z) */
+  lamps: THREE.Vector3[];
+}
+
+export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void; spots: CitySpots } {
+  const spots: CitySpots = { buildings: [], lamps: [] };
   const culler = new InstanceCuller();
   culler.shadowRadius = quality.shadowRange;
   const far = quality.fogFar + 20;
@@ -124,7 +133,7 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     const color = BUILDING_TINTS[Math.floor(rnd() * BUILDING_TINTS.length)];
     buildings.push({ matrix: trs(cx, 0, cz, w, h, d), color }); facadeIdx.push(kind);
     ledges.push({ matrix: trs(cx, h, cz, w + 0.3, 0.45, d + 0.3), color: 0x8a8884 });
-    if (collide) box(cx, h / 2, cz, w / 2, h / 2, d / 2);
+    if (collide) { box(cx, h / 2, cz, w / 2, h / 2, d / 2); spots.buildings.push({ x0, x1, z0, z1, h }); }
     if (kind < 2 && h > 34 && rnd() < 0.6) {
       const h2 = h * (0.25 + rnd() * 0.35);
       buildings.push({ matrix: trs(cx, h, cz, w * 0.62, h2, d * 0.62), color }); facadeIdx.push(kind);
@@ -172,6 +181,7 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     heads.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     lamps.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     cyl(x, CURB_H + 3.5, z, 3.5, 0.13);
+    spots.lamps.push(new THREE.Vector3(x + dirX * 1.75, CURB_H + 7.05, z + dirZ * 1.75));
   };
   const addTree = (x: number, z: number, scale = 1) => {
     trunks.push({ matrix: trs(x, CURB_H, z, scale, scale, scale, rnd() * 6) });
@@ -246,7 +256,7 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     box(x, 0.55, z, sx / 2, 2, sz / 2);
   }
   scene.add(makeInstanced(unitBox, concreteMat, barrier, { castShadow: true }));
-  return { culler, addFurniture };
+  return { culler, addFurniture, spots };
 }
 
 function firstMesh(root: THREE.Object3D): THREE.Mesh | null {

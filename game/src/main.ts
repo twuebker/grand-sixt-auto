@@ -6,6 +6,7 @@ import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
 import { activeSite, type SiteControls } from './world/site';
 import { InstanceCuller } from './world/instanceCuller';
+import { createSky } from './sky';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
 import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
@@ -88,7 +89,9 @@ async function main() {
   if (site.grip) setActiveCar(withGrip(ACTIVE_CAR, site.grip));
   // no road network off the city: no traffic, pedestrians, traffic lights or road props
   if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
-  const { culler, addFurniture } = site.build(scene, world, assets);
+  const { culler, addFurniture, spots } = site.build(scene, world, assets);
+  // ?time=: day and night cycle with neon city lights (sky/); off by default
+  const sky = createSky(scene, env, assets, culler, spots);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
   const props = site.streetLife ? new DynamicProps(scene, world) : null;
@@ -395,6 +398,7 @@ async function main() {
     cam.update(dt, s, target);
     site.update?.(dt, cam.camera);
     damage?.update(dt, driving, cam.camera);
+    sky?.update(realDt, driving);
     env.follow(focus);
     audio.update(driving ? (driving as Vehicle).telemetry : null);
     crash?.update();
@@ -416,7 +420,7 @@ async function main() {
   Object.assign(window, {
     game: {
       scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage, crash,
-      site: site.id, ambient,
+      site: site.id, ambient, sky,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
