@@ -19,7 +19,7 @@ const SODIUM = new THREE.Color(1.0, 0.62, 0.3); // high-pressure sodium: the war
 // the real lights a little redder: dim orange light turns olive through the tone mapping otherwise
 const SODIUM_LIGHT = new THREE.Color(1.0, 0.4, 0.26);
 const LENS_HDR = 4.0; // the lens: well over 1, the brightest thing in the street (blooms on High)
-const POOL = 1.1; // the painted pool's brightness
+const POOL = 1.3; // the painted pool's brightness
 /** real lights per tier, and over which distance from the camera they fade out (m) */
 const REAL: Record<Tier, { n: number; from: number; to: number }> = {
   low: { n: 0, from: 0, to: 0 }, medium: { n: 2, from: 7, to: 13 }, high: { n: 6, from: 15, to: 25 },
@@ -47,8 +47,9 @@ export class StreetLights {
       // local z: along the arm. The lens face sits just under the model's lens.
       lens.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(l.x, l.y - 0.025, l.z), q, new THREE.Vector3(0.3, 0.03, 0.62)), c: SODIUM.clone().lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(LENS_HDR) });
       glare.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(l.x, l.y - 0.06, l.z), flat, new THREE.Vector3(1.5, 2.1, 1)), c: SODIUM.clone().multiplyScalar(1.2) });
-      // the pool: a little out over the road, 18 m across the street, 13 m along it
-      pools.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(l.x + l.dx * 1.2, CURB_H + 0.02, l.z + l.dz * 1.2), flat, new THREE.Vector3(13, 18, 1)), c: SODIUM.clone().multiplyScalar(POOL) });
+      // the pool: right under the lens, 15 m across the street, 12 m along it; bright under the lamp and fading out
+      // well before the middle of the road, so the pools of the lamps on both sides stay apart
+      pools.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(l.x + l.dx * 0.5, CURB_H + 0.02, l.z + l.dz * 0.5), flat, new THREE.Vector3(12, 15, 1)), c: SODIUM.clone().multiplyScalar(POOL) });
     }
     this.lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const lensMesh = instanced(new THREE.BoxGeometry(1, 1, 1), this.lensMat, lens);
@@ -57,7 +58,7 @@ export class StreetLights {
     const glareMesh = instanced(new THREE.PlaneGeometry(1, 1), this.glareMat, glare);
     glareMesh.name = 'LampGlare';
     glareMesh.renderOrder = 4;
-    this.poolMat = glowMaterial(radialTexture(1.1), 'lamp-pool');
+    this.poolMat = glowMaterial(radialTexture(2.2), 'lamp-pool');
     this.pools = instanced(new THREE.PlaneGeometry(1, 1), this.poolMat, pools);
     this.pools.name = 'LampPools';
     this.pools.renderOrder = 3;

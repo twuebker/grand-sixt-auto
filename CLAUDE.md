@@ -25,9 +25,8 @@ Current phase: **the base** (driving, entering and exiting cars, world, traffic,
 
 ## Protect the base
 The base game (drive, enter and exit cars, city, traffic, pedestrians, mobile) must always keep working. Any feature beyond it, such as environment and route selection, weather or seasons:
-- is **off by default** and turned on with a URL flag or a config value (e.g. `?env=mountain`). With no flags, the base behaves exactly as before.
 - plugs in through an interface (e.g. an `EnvironmentConfig` the world reads). It doesn't scatter conditionals through the existing systems.
-- passes `verify-game` **twice**: once in default mode, to prove the base hasn't regressed, and once with the feature on.
+- passes `verify-game` **twice**: once with the feature on, and once with it off, to prove the base hasn't regressed.
 - gets built on its own branch or worktree, not on top of half-finished base work.
 
 ## Done means verified
