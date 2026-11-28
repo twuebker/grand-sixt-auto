@@ -1,12 +1,11 @@
 import { isTouch } from '../core/config';
 
 /**
- * The hello on the Sixt lot, once per visit (sessionStorage): a small speech bubble from the advisor's button ("Ask
+ * The hello on the Sixt lot, every time the lot opens: a small speech bubble from the advisor's button ("Ask
  * the Sixt advisor"; on a phone the menu button), the advisor talking: pick a car, or ask. It doesn't stop the game; it waits until the
  * opening logo, the loading screen and the phone's start screen are gone, and leaves by itself after a while, on
  * its ×, or as soon as the player does something with the cars (E, ←/→, T).
  */
-const KEY = 'sixt.welcomed';
 /** shown for this long (ms) */
 const STAY = 11000;
 const CSS = `
@@ -30,7 +29,6 @@ const CSS = `
 @keyframes wb-wiggle { 30% { transform: rotate(-3deg); } 60% { transform: rotate(2deg); } }`;
 
 export function showWelcome(actions: { chat(): void }): void {
-  try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, '1'); } catch { /* private mode: show it */ }
   // after the opening logo, the loading screen and the phone's "Tap to start"
   const wait = setInterval(() => {
     if (document.getElementById('intro') || document.getElementById('loading') || document.querySelector('.start-screen')) return;
