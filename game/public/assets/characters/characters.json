@@ -1,0 +1,134 @@
+{
+  "avatars": [
+    {
+      "id": "business_female_01",
+      "sex": "f",
+      "height": 1.74,
+      "tris": 8966,
+      "lodTris": 4034,
+      "player": false
+    },
+    {
+      "id": "business_male_02",
+      "sex": "m",
+      "height": 1.823,
+      "tris": 7448,
+      "lodTris": 3350,
+      "player": false
+    },
+    {
+      "id": "construction_male_07",
+      "sex": "m",
+      "height": 1.839,
+      "tris": 8058,
+      "lodTris": 3625,
+      "player": false
+    },
+    {
+      "id": "female_adult_05",
+      "sex": "f",
+      "height": 1.736,
+      "tris": 8288,
+      "lodTris": 3729,
+      "player": false
+    },
+    {
+      "id": "female_adult_08",
+      "sex": "f",
+      "height": 1.735,
+      "tris": 8276,
+      "lodTris": 3723,
+      "player": false
+    },
+    {
+      "id": "female_adult_12",
+      "sex": "f",
+      "height": 1.727,
+      "tris": 8774,
+      "lodTris": 3947,
+      "player": false
+    },
+    {
+      "id": "female_adult_14",
+      "sex": "f",
+      "height": 1.744,
+      "tris": 8724,
+      "lodTris": 3925,
+      "player": false
+    },
+    {
+      "id": "male_adult_04",
+      "sex": "m",
+      "height": 1.869,
+      "tris": 8684,
+      "lodTris": 3906,
+      "player": false
+    },
+    {
+      "id": "male_adult_08",
+      "sex": "m",
+      "height": 1.826,
+      "tris": 7364,
+      "lodTris": 3313,
+      "player": true
+    },
+    {
+      "id": "male_adult_12",
+      "sex": "m",
+      "height": 1.807,
+      "tris": 6722,
+      "lodTris": 3024,
+      "player": false
+    },
+    {
+      "id": "male_adult_13",
+      "sex": "m",
+      "height": 1.806,
+      "tris": 6710,
+      "lodTris": 3019,
+      "player": false
+    },
+    {
+      "id": "male_adult_17",
+      "sex": "m",
+      "height": 1.812,
+      "tris": 7084,
+      "lodTris": 3186,
+      "player": false
+    }
+  ],
+  "clips": {
+    "m_idle": {
+      "speed": 0,
+      "duration": 11.667
+    },
+    "m_look": {
+      "speed": 0,
+      "duration": 4.633
+    },
+    "m_walk": {
+      "speed": 1.012,
+      "duration": 1.2
+    },
+    "m_run": {
+      "speed": 2.88,
+      "duration": 0.733
+    },
+    "f_idle": {
+      "speed": 0,
+      "duration": 15.533
+    },
+    "f_look": {
+      "speed": 0,
+      "duration": 4.467
+    },
+    "f_walk": {
+      "speed": 1.214,
+      "duration": 1.2
+    },
+    "f_run": {
+      "speed": 2.765,
+      "duration": 0.767
+    }
+  }
+}
