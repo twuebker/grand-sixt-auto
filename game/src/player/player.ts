@@ -157,6 +157,10 @@ export class Player {
 
   /** Hide the figure while it keeps its place and collider (e.g. while a menu shows a car). Stays hidden across
    *  setActive (a scripted move re-places the player every frame) until setHidden(false). */
+  /** the blocky figure is only a fallback, shown when no character could be loaded (main.ts) */
+  private placeholder = false;
+  usePlaceholder(): void { this.placeholder = true; this.applyVisibility(); }
+
   private hidden = false;
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
@@ -166,7 +170,7 @@ export class Player {
   /** Exactly one look is shown: the Rocketbox character, else the glTF model, else the blocky figure. */
   private applyVisibility(): void {
     const show = this.active && !this.hidden;
-    this.figure.root.visible = show && !this.model && !this.character;
+    this.figure.root.visible = show && this.placeholder && !this.model && !this.character;
     if (this.model) this.model.root.visible = show;
     if (this.character) this.character.ch.root.visible = show;
   }

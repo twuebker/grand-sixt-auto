@@ -29,6 +29,8 @@ export interface Ambient {
   walk(dt: number, car: Mover | null, onHit: () => void): void;
   /** the people, for the animated crowd (people/) */
   peds(): PedView[];
+  /** where traffic car `i` will be `d` metres further along its path (for tests: tools, window.game.ambient) */
+  ahead(i: number, d: number): THREE.Vector3 | null;
 }
 
 const COLORS = [0xf2f2f2, 0x1b1d22, 0x8d939b, 0x2c4b7a, 0x7a1d1d, 0x3d5a44, 0xc9b28a, 0x5d6470, 0xd65a2a, 0x2f8f9d];
@@ -158,9 +160,16 @@ export class GraphTraffic {
       const holder = j ? this.inside.get(j) : undefined;
       if (holder && holder !== car && L.kind === 'road') gap = Math.min(gap, rem - 1);
       if (player) {
-        _v.subVectors(player.pos, car.pos);
-        const ahead = _v.dot(car.dir), lateral = Math.abs(_v.x * car.dir.z - _v.z * car.dir.x);
-        if (ahead > 0 && ahead < 30 && lateral < 2.6 && Math.abs(_v.y) < 4) gap = Math.min(gap, ahead - car.v.dims.halfLength - 2.5);
+        // the player (stopped, crawling or on foot) anywhere on the path this car is about to drive: along its lane and
+        // on into the next one, so a bend doesn't hide them (a straight look ahead missed a car stopped in a curve)
+        for (let d = 0; d <= 36; d += 2.5) {
+          const onNext = car.s + d > L.length;
+          this.lanes.at(onNext ? car.next : L, onNext ? car.s + d - L.length : car.s + d, _w, _v);
+          if (Math.hypot(player.pos.x - _w.x, player.pos.z - _w.z) < 2.7 && Math.abs(player.pos.y - _w.y) < 3) {
+            gap = Math.min(gap, d - car.v.dims.halfLength - 3);
+            break;
+          }
+        }
       }
       // speed: the lane's limit (slower through junctions, gentler on the next lane's bends) and what the gap allows
       let target = L.speedLimit * car.cruise;
@@ -190,6 +199,15 @@ export class GraphTraffic {
       car.body.setNextKinematicTranslation(_w);
       car.body.setNextKinematicRotation(_q);
     }
+  }
+
+  /** where car `i` will be `d` m further along its lane (and the next one) */
+  ahead(i: number, d: number): THREE.Vector3 | null {
+    const car = this.cars[i];
+    if (!car) return null;
+    const L = car.lane, next = car.next ?? L, onNext = car.s + d > L.length, p = new THREE.Vector3();
+    this.lanes.at(onNext ? next : L, onNext ? car.s + d - L.length : car.s + d, p, _v);
+    return p;
   }
 
   sync(): void {
@@ -278,5 +296,6 @@ export function makeAmbient(scene: THREE.Scene, world: RAPIER.World, graph: Road
     sync: () => traffic.sync(),
     walk: (dt, car, onHit) => people.walk(dt, car, onHit),
     peds: () => people.peds(),
+    ahead: (i, d) => traffic.ahead(i, d),
   };
 }
