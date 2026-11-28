@@ -9,7 +9,7 @@
 | `tex/sidewalk_*` | ambientCG Concrete034 + slab joints | ambientCG | CC0 | resized, ORM packed, joints added, WebP |
 | `tex/facade_*` | ambientCG Facade006, Facade001, Bricks101, PaintedPlaster017 | ambientCG | CC0 | 2×2 atlas, windows added, WebP |
 | `sky/sky_*.jpg`, `sky/sky.json` | Poly Haven `kloofendal_48d_partly_cloudy_puresky` | Poly Haven | CC0 | baked to LDR, sun direction and colours extracted |
-| `peds/*.glb` | Quaternius Animated Men / Women (via poly.pizza) | Quaternius | CC0 | only the Walk and Idle clips kept |
+| `peds/*.glb` | Quaternius Animated Men / Women (via poly.pizza) | Quaternius | CC0 | only the Walk and Idle clips kept; at runtime the parts are merged into one mesh, clothing is recoloured, and a Run cycle is derived from Walk |
 | `props/bench.glb`, `trash_can.glb`, `hydrant.glb` | Poly Haven painted_wooden_bench, metal_trash_can, fire_hydrant | Poly Haven | CC0 | decimated |
 
 Car attribution, as required by CC-BY 4.0 (credit line exactly as the licence asks):
@@ -25,3 +25,4 @@ Everything else (buildings, roads, trees, street lights, cones, the on-foot figu
 [three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) `@dimforge/rapier3d-compat` (Apache-2.0), [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib), [n8ao](https://github.com/N8python/n8ao) (CC0), [Vite](https://vite.dev) (MIT).
 
 Design ideas (no code) from Sketchbook (swift502) for car entry and the chase cam, and from the three.js example `physics_rapier_vehicle_controller`.
+Behaviour ideas (no code, no assets) for the player and pedestrians from Delt06/gta-like-public (a Unity project with no licence: nothing copied).

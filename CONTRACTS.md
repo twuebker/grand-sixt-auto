@@ -94,9 +94,32 @@ interface GameEvents {
   crash:       { carId: string; speed: number };  // driving: impact above a threshold (m/s)
   offerClosed: { accepted: boolean };             // crashOffer: insurance offer answered
   bookingDone: { carId: string };                 // booking finished
+  playerEnteredCar: { carId: string };            // seated after walking to the door (any state)
+  playerExitedCar:  { carId: string };            // stepped out next to the car
 }
 // showroom --carSelected--> driving --crash--> crashOffer --offerClosed--> driving
 // driving --(end of drive / "Book")--> booking
 ```
+
+Implemented in `game/src/core/events.ts` (`events.on(name, fn)` / `events.emit(name, payload)`). `crash` also
+carries `what?: 'pedestrian' | 'world'`; bumping a pedestrian fires it (they stumble, fall and get back up,
+nobody gets hurt).
+
+## 5. Player and pedestrians (owner: Base game) — new
+
+Reusable by the showroom and any other page:
+```ts
+import { createPlayer } from 'player/player';
+const player = createPlayer({ scene, world, spawn: pose, model? });  // model: a GLTF from loadPedestrianModels()
+player.update(dt, input.state, cam.viewYaw);   // per physics substep (Rapier character controller)
+player.sync(dt);                               // after the physics step
+player.enterVehicle(vehicle, () => { /* seated: hand control to the car */ });
+player.exitVehicle(vehicle): Pose;             // first free spot: driver door, passenger door, behind, front
+player.state: 'foot' | 'entering' | 'inCar' | 'exiting'
+```
+Pedestrians walk a `WalkNetwork` (`people/walkNetwork.ts`): sidewalk polylines plus links. The grid city
+and any `RoadGraph` + `groundAt` have builders; a map can also hand over its own paths (see
+NOTES-for-world.md). `new Pedestrians(scene, network, { count?, crossings? })`, `setModels(gltfs)`,
+`update(dt, focus, camera, hitters, playerOnFoot)`, `obstacles(out)` for traffic, `scare(pos, radius)` for a honk.
 
 The AI chat goes through `game/src/advisor/` and a server-side proxy. **No API key in client code.**
