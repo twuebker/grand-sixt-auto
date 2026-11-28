@@ -122,7 +122,7 @@ export class DamageSystem {
       if (car) { this.lastCar = car; this.remember(car); this.quiet = 0.4; }
     }
     const shown = !!car && this.damaged();
-    if (shown !== this.hudOn || shown) { this.hud.show(shown ? this.zones : null); this.hudOn = shown; }
+    if (shown !== this.hudOn || shown) { this.hud.show(shown ? this.zones : null, this.total.active); this.hudOn = shown; }
     if (!car) return;
 
     this.lightKnocks(car);
@@ -211,14 +211,14 @@ export class DamageSystem {
     if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
     if (kmh >= CLOSE_UP_KMH && !this.focus.active) {
       const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
-      const offer = this.hooks.offer;
+      const offer = this.total.active ? undefined : this.hooks.offer; // a total loss gets its own screen instead
       this.focus.start(car, _c.clone(), _j.clone(), offer ? () => offer(info) : null);
     }
     const strength = Math.min(1, speed / 12);
     this.shake = Math.min(1, this.shake + strength);
     this.hooks.sound(strength);
     // short: the toast is big; the panel shows the details
-    this.hooks.toast(broken ? (zone === 'front' ? 'CRASH! Headlight broken' : zone === 'rear' ? 'CRASH! Tail light broken' : 'CRASH! Light broken') : `CRASH! ${ZONE_NAME[zone]}`);
+    if (!this.total.active) this.hooks.toast(broken ? (zone === 'front' ? 'CRASH! Headlight broken' : zone === 'rear' ? 'CRASH! Tail light broken' : 'CRASH! Light broken') : `CRASH! ${ZONE_NAME[zone]}`);
 
     // particles in the world, thrown back toward what was hit
     vis.group.updateMatrixWorld(true);

@@ -20,7 +20,7 @@ export class DamageHud {
   font: 600 10px system-ui, sans-serif; letter-spacing: .06em; pointer-events: none; }
 .dmg.on { display: flex; }
 .dmg svg { width: 34px; height: 58px; }
-.dmg b { font-size: 12px; letter-spacing: 0; }
+.dmg b { font-size: 12px; letter-spacing: 0; white-space: pre-line; text-align: center; line-height: 1.15; }
 .dmg path, .dmg rect { transition: fill .3s; }
 /* phones: below the touch E button and its HOLD label (style.css .tbtn-enter) */
 body.touch .dmg { top: 124px; right: 14px; }`;
@@ -46,14 +46,16 @@ body.touch .dmg { top: 124px; right: 14px; }`;
   }
 
   /** null hides it */
-  show(zones: Record<Zone, number> | null): void {
-    const key = zones ? ZONES.map((z) => zones[z].toFixed(3)).join() : '';
+  show(zones: Record<Zone, number> | null, totalLoss = false): void {
+    const key = zones ? ZONES.map((z) => zones[z].toFixed(3)).join() + totalLoss : '';
     if (key === this.last) return; // called every frame: touch the DOM only on a change
     this.last = key;
     this.el.classList.toggle('on', !!zones);
     if (!zones) return;
     for (const z of ZONES) this.parts[z].setAttribute('fill', colour(zones[z]));
-    this.pct.textContent = `${Math.round((ZONES.reduce((s, z) => s + zones[z], 0) / 4) * 100)}%`;
+    // a total loss is 100%, whatever the sides add up to (damage/totalLoss.ts)
+    this.pct.textContent = totalLoss ? '100%\nTOTAL LOSS' : `${Math.round((ZONES.reduce((s, z) => s + zones[z], 0) / 4) * 100)}%`;
+    this.pct.style.color = totalLoss ? '#ff4d3d' : '';
   }
 }
 

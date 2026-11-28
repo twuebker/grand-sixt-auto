@@ -17,7 +17,8 @@ export function isTotalLoss(kmh: number, zones: Record<Zone, number>): boolean {
   return kmh >= TOTAL_KMH || Math.max(...v) >= TOTAL_ZONE || v.reduce((a, b) => a + b, 0) >= TOTAL_SUM;
 }
 
-const MAX = 32, LIFE = 3.2, EVERY = LIFE / 30;
+/** puffs alive at once, seconds each, metres per second up */
+const MAX = 56, LIFE = 4.2, EVERY = LIFE / 52, RISE = 1.5;
 const WIND = new THREE.Vector3(0.7, 0, 0.35);
 const _p = new THREE.Vector3(), _s = new THREE.Vector2();
 
@@ -28,7 +29,8 @@ function puffTexture(): THREE.Texture {
   const g = c.getContext('2d')!;
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)');
-  r.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+  r.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  r.addColorStop(0.75, 'rgba(255,255,255,0.3)');
   r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 64, 64);
@@ -37,7 +39,7 @@ function puffTexture(): THREE.Texture {
   return t;
 }
 
-/** Black smoke: ~30 puffs from a fixed pool, one draw call, rising, growing, fading and drifting with the wind. */
+/** Black smoke: a thick column of ~50 puffs from a fixed pool, one draw call, rising, growing, fading and drifting with the wind. */
 class Smoke {
   readonly points: THREE.Points;
   private pos = new Float32Array(MAX * 3);
@@ -69,7 +71,7 @@ class Smoke {
         void main() {
           float a = texture2D(map, gl_PointCoord).a * vA;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(vec3(0.06, 0.06, 0.065), a);
+          gl_FragColor = vec4(vec3(0.03, 0.03, 0.035), a);
         }`,
       transparent: true, depthWrite: false,
     });
@@ -90,7 +92,7 @@ class Smoke {
         this.timer += EVERY;
         const i = this.next; this.next = (i + 1) % MAX;
         this.pos.set([from.x + (Math.random() - 0.5) * 0.4, from.y, from.z + (Math.random() - 0.5) * 0.4], i * 3);
-        this.vel.set([carVel.x * 0.5 + (Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.5, carVel.z * 0.5 + (Math.random() - 0.5) * 0.3], i * 3);
+        this.vel.set([carVel.x * 0.5 + (Math.random() - 0.5) * 0.3, RISE + Math.random() * 0.6, carVel.z * 0.5 + (Math.random() - 0.5) * 0.3], i * 3);
         this.age[i] = 0;
       }
     }
@@ -101,10 +103,10 @@ class Smoke {
       alive++;
       const k = i * 3, t = a / LIFE;
       // slows down to the wind's speed, keeps rising
-      for (let j = 0; j < 3; j++) this.vel[k + j] = (j === 1 ? 0.9 : WIND.getComponent(j)) + (this.vel[k + j] - (j === 1 ? 0.9 : WIND.getComponent(j))) * drag;
+      for (let j = 0; j < 3; j++) this.vel[k + j] = (j === 1 ? RISE : WIND.getComponent(j)) + (this.vel[k + j] - (j === 1 ? RISE : WIND.getComponent(j))) * drag;
       for (let j = 0; j < 3; j++) this.pos[k + j] += this.vel[k + j] * dt;
-      this.size[i] = 0.5 + t * 2.3;
-      this.alpha[i] = Math.min(1, a * 4) * (1 - t) * 0.75;
+      this.size[i] = 0.9 + Math.sqrt(t) * 3.6;
+      this.alpha[i] = Math.min(1, a * 5) * Math.pow(1 - t, 0.8) * 0.72;
     }
     const g = this.points.geometry;
     g.getAttribute('position').needsUpdate = true;
@@ -125,13 +127,27 @@ const CSS = `
 .tl-btns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .tl-btns button{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:10px;padding:12px;cursor:pointer}
 .tl-go{background:#ff7a00;color:#111}.tl-lot{background:#2a2c31;color:#eee}
-@keyframes tl-in{from{opacity:0}to{opacity:1}}`;
+@keyframes tl-in{from{opacity:0}to{opacity:1}}
+.tl-banner{position:fixed;left:0;right:0;top:22%;z-index:61;text-align:center;pointer-events:none;color:#fff;
+  font:900 clamp(40px,11vw,88px)/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.04em;
+  text-shadow:0 3px 18px rgba(0,0,0,.7);animation:tl-pop .35s cubic-bezier(.2,1.6,.4,1)}
+.tl-banner span{display:inline-block;padding:10px 22px;background:#d8261b;border-radius:10px}
+.tl-banner small{display:block;margin-top:10px;font-size:clamp(15px,4vw,22px);font-weight:700;letter-spacing:.02em}
+@keyframes tl-pop{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}`;
+
+function addCss(): void {
+  if (document.getElementById('tl-css')) return;
+  const st = document.createElement('style');
+  st.id = 'tl-css'; st.textContent = CSS;
+  document.head.appendChild(st);
+}
 
 export class TotalLoss {
   private car: Vehicle | null = null;
   private smoke: Smoke;
   private shown = false;
   private overlay: HTMLElement | null = null;
+  private banner: HTMLElement | null = null;
 
   constructor(scene: THREE.Scene) { this.smoke = new Smoke(scene); }
 
@@ -144,6 +160,16 @@ export class TotalLoss {
     if (this.car) return;
     this.car = car;
     car.engineDead = true;
+    // at once (just after the hit): a big TOTAL LOSS banner, until the overlay with the buttons comes
+    setTimeout(() => {
+      if (this.overlay) return;
+      addCss();
+      const b = document.createElement('div');
+      b.className = 'tl-banner';
+      b.innerHTML = '<span>TOTAL LOSS</span><small>The engine is dead</small>';
+      document.body.appendChild(b);
+      this.banner = b;
+    }, 300);
   }
 
   /** Once per frame. `closeUp`: the crash close-up is still on (the overlay waits for it). */
@@ -161,11 +187,9 @@ export class TotalLoss {
   }
 
   private show(): void {
-    if (!document.getElementById('tl-css')) {
-      const st = document.createElement('style');
-      st.id = 'tl-css'; st.textContent = CSS;
-      document.head.appendChild(st);
-    }
+    addCss();
+    this.banner?.remove();
+    this.banner = null;
     const el = document.createElement('div');
     el.className = 'tl-back';
     el.innerHTML = `<div class="tl-card" role="dialog" aria-label="Total loss">
