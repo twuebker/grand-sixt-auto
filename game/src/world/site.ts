@@ -6,6 +6,10 @@ import { buildCity } from './city';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './layout';
 import { LOT_SITE } from './lot';
 import { MOUNTAIN_SITE } from './mountain';
+import { COAST_SITE } from '../scenic/coast';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { TrafficVariant } from '../traffic/variants';
+import type { Ambient } from '../scenic/ambient';
 
 /** What a site may do to the game while running one of its actions. */
 export interface SiteControls {
@@ -19,7 +23,7 @@ export interface SiteControls {
 
 /** What a place to drive gives the game. main.ts only talks to the world through this. */
 export interface Site {
-  id: 'city' | 'lot' | 'mountain';
+  id: 'city' | 'lot' | 'mountain' | 'coast';
   /** static ground, buildings, markings + colliders */
   build(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void };
   /** drivable cars (ground position, heading). The first is the test-drive car. */
@@ -39,6 +43,9 @@ export interface Site {
   grip?: number;
   /** called once, when the game runs: the site may keep the controls for its own UI (e.g. the advisor chat) */
   start?(game: SiteControls): void;
+  /** a site off the city grid with cars and people of its own (scenic/ambient.ts): made after build(), once the
+   *  traffic car types are loaded; `avoid`: keep the cars away from here at the start (the test-drive car) */
+  ambient?(ctx: { scene: THREE.Scene; world: RAPIER.World; trafficLo: GLTF; variants: TrafficVariant[]; avoid: THREE.Vector3 }): Ambient;
   /** per frame, after the camera moved (e.g. falling snow around the camera) */
   update?(dt: number, camera: THREE.Camera): void;
 }
@@ -70,6 +77,7 @@ export function activeSite(): Site {
   const scene = q.get('scene');
   if (scene === 'lot') return LOT_SITE;
   if (q.get('env') === 'mountain') return MOUNTAIN_SITE;
+  if (q.get('env') === 'coast') return COAST_SITE;
   if (scene === 'city' || q.has('car')) return CITY_SITE;
   return LOT_SITE;
 }
