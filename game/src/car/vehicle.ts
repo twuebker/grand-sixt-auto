@@ -54,6 +54,10 @@ export class Vehicle {
   /** 0–1: how far the steering lock is measured from the front axle's travel (a slide) instead of the body, see steerNew. */
   private slideSteer = 0;
   private upsideDownTime = 0;
+  /** last sub-step's velocity, and the direction + seconds left of an impact whose rebound is being absorbed */
+  private prevVel = new THREE.Vector3();
+  private impactN = new THREE.Vector3();
+  private impactT = 0;
   private gearIdx = 0;          // index into gears, -1 = reverse
   private shiftTimer = 0;
   private wheelSpin = [0, 0, 0, 0];
@@ -147,6 +151,7 @@ export class Vehicle {
     const v = c.currentVehicleSpeed();
     const absV = Math.abs(v);
     const tel = this.telemetry;
+    this.absorbRebound(dt);
 
     // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
     if (this.tyres) this.steerNew(dt, inp.steer, absV, inp.handbrake);
@@ -187,7 +192,10 @@ export class Vehicle {
     }
     if (this.gearIdx >= 0 && inp.brake > 0.02) brakeF = this.spec.tuning.brakeForce * inp.brake;
     if (this.gearIdx === -1 && inp.throttle > 0.02) brakeF = this.spec.tuning.brakeForce * inp.throttle;
-    const coast = pedal <= 0.02 ? this.spec.tuning.engineBrake * (rpm / this.spec.tuning.redline) + this.spec.tuning.rollingResistance : this.spec.tuning.rollingResistance;
+    // off the gas the engine drags the car in gear (fuel cut): already strong at low revs, more near the redline.
+    // Below walking pace the converter slips and only the tyres' rolling resistance is left
+    const engineDrag = this.spec.tuning.engineBrake * (0.8 + rpm / this.spec.tuning.redline) * THREE.MathUtils.smoothstep(absV, 1, 4);
+    const coast = pedal <= 0.02 ? engineDrag + this.spec.tuning.rollingResistance : this.spec.tuning.rollingResistance;
     if (this.tyres) {
       for (let i = 0; i < 4; i++) { c.setWheelEngineForce(i, 0); c.setWheelBrake(i, 0); }
       c.updateVehicle(dt);
@@ -297,6 +305,27 @@ export class Vehicle {
     let rate = Math.min(hand, Math.max(lock / st.rampTime, 0.05));
     if (steer === 0 || Math.sign(target) !== Math.sign(this.steerAngle)) rate *= 1.5;
     this.steerAngle += THREE.MathUtils.clamp(target - this.steerAngle, -rate * dt, rate * dt);
+  }
+
+  /**
+   * A crash: the body box only has a tiny restitution, but Rapier pushes the overlapping boxes apart over the
+   * next steps, which threw the car several metres back after a fast hit. A sudden velocity change (> 3 m/s in
+   * one sub-step against the motion, an 18 g+ hit) starts a 0.6 s window in which the speed away from the obstacle is soaked up
+   * (the crumple zone), down to a small bounce. Sliding along a wall keeps its speed.
+   */
+  private absorbRebound(dt: number): void {
+    const lv = this.body.linvel();
+    _w.set(lv.x - this.prevVel.x, 0, lv.z - this.prevVel.z);
+    const against = _w.x * this.prevVel.x + _w.z * this.prevVel.z < 0; // it slowed the car (not a reset or a test placing it)
+    this.prevVel.set(lv.x, lv.y, lv.z);
+    if (_w.length() > 3 && against) { this.impactN.copy(_w).normalize(); this.impactT = 0.6; }
+    if (this.impactT <= 0) return;
+    this.impactT -= dt;
+    const vn = lv.x * this.impactN.x + lv.z * this.impactN.z;
+    if (vn <= 0.5) return;
+    const cut = (vn - 0.5) * 0.5;
+    this.body.setLinvel({ x: lv.x - this.impactN.x * cut, y: lv.y, z: lv.z - this.impactN.z * cut }, true);
+    this.prevVel.set(lv.x - this.impactN.x * cut, lv.y, lv.z - this.impactN.z * cut);
   }
 
   /** Direction of travel of the front and rear axle centres relative to the body (rad, + = left, car frame +X left). */
