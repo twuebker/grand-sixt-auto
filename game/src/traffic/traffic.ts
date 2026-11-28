@@ -54,7 +54,8 @@ const _kf = new THREE.Vector3();
 /** Waypoint traffic on the lane graph. Cars are kinematic Rapier bodies (solid) rendered with 4 InstancedMeshes. */
 export class Traffic {
   readonly cars: AICar[] = [];
-  private knock: TrafficKnock;
+  /** crash knocks (knock.ts); set `knock.onKnock` to hear about hits */
+  readonly knock: TrafficKnock;
   private rnd = mulberry32(7);
   private parts: THREE.InstancedMesh[] = [];
   private paintMesh!: THREE.InstancedMesh;
@@ -151,7 +152,7 @@ export class Traffic {
       // --- crash: a knocked car is moved by physics until it settles (knock.ts) ---
       const wasKnocked = car.knock.knocked >= 0;
       if (this.knock.step(car.knock, car.body, dt, _kv.copy(car.fwd).multiplyScalar(car.speed), car.pos, car.fwd)) { car.speed = 0; continue; }
-      if (wasKnocked) this.knock.settle(car.knock, car.body, car.leg.point(car.t, _kp), car.leg.tangent(car.t, _kf));
+      if (wasKnocked) { this.repath(car); this.knock.settle(car.knock, car.body, car.leg.point(car.t, _kp), car.leg.tangent(car.t, _kf)); }
       // --- look ahead for anything in our lane ---
       let limit = car.cruise * (car.leg.isTurn ? 0.55 : 1);
       // slow before reaching the end of a straight (approaching an intersection)
@@ -185,6 +186,7 @@ export class Traffic {
       for (const other of this.cars) if (other !== car && (car.impatient <= 0 || other.fwd.dot(car.fwd) > 0.7)) check(other.pos, other.v.dims.halfLength - (CAR.halfLength - 1.2)); // 1.2 for a sedan
 
       // --- speed control ---
+      if (car.knock.wait > 0) { car.knock.wait -= dt; limit = 0; } // shaken after a hard hit
       const accel = limit > car.speed ? 5 : 14;
       car.speed += Math.sign(limit - car.speed) * Math.min(Math.abs(limit - car.speed), accel * dt);
       if (held && car.speed < 0.3 && car.stuck === 0 && !car.waitingRed) { this.signalStats.redStops++; car.waitingRed = true; }
@@ -205,13 +207,40 @@ export class Traffic {
       }
       car.leg.point(car.t, car.pos);
       car.leg.tangent(car.t, car.fwd);
-      const yawOff = this.knock.blend(car.knock, dt, car.pos);
+      const yawOff = this.knock.blend(car.knock, car.speed * dt, car.pos);
       if (yawOff !== 0) car.fwd.applyAxisAngle(_up, yawOff);
       const yaw = Math.atan2(car.fwd.x, car.fwd.z);
       _q.setFromAxisAngle(_up, yaw);
       car.body.setNextKinematicTranslation({ x: car.pos.x, y: car.v.dims.rideHeight, z: car.pos.z });
       car.body.setNextKinematicRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w });
     }
+  }
+
+  /**
+   * After a crash: carry on from where the car ended up. The nearest point on any straight lane that runs
+   * roughly the way the car now faces (so a car spun round takes the opposite lane), a few metres ahead.
+   */
+  private repath(car: AICar): void {
+    type Pick = { node: Node; dir: number; t: number; d: number };
+    let best = null as Pick | null;
+    for (const need of [0.3, -2]) { // first lanes it faces, else any
+      for (let i = 0; i <= GRID; i++) for (let j = 0; j <= GRID; j++) for (let dir = 0; dir < 4; dir++) {
+        const node = { i, j };
+        if (!inGrid(step(node, dir))) continue;
+        const leg = straightLeg(node, dir), n = Math.ceil(leg.length / 2);
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, d = leg.point(t, _kp).setY(car.pos.y).distanceToSquared(car.pos);
+          if (best && d >= best.d) continue;
+          if (leg.tangent(t, _kf).dot(car.fwd) < need) continue;
+          best = { node, dir, t, d };
+        }
+      }
+      if (best) break;
+    }
+    if (!best) return;
+    car.node = best.node; car.dir = best.dir; car.onTurn = false;
+    car.leg = straightLeg(best.node, best.dir);
+    car.t = Math.min(best.t + 3 / car.leg.length, 0.999);
   }
 
   private nextLeg(car: AICar): void {
