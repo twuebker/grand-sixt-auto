@@ -1,0 +1,80 @@
+{
+ "Building_Large_2": [
+  {
+   "angle": "front-left",
+   "changed": 2513,
+   "building": 191030,
+   "percent": 1.32
+  },
+  {
+   "angle": "front-right",
+   "changed": 1583,
+   "building": 190982,
+   "percent": 0.83
+  },
+  {
+   "angle": "back-right",
+   "changed": 4524,
+   "building": 190857,
+   "percent": 2.37
+  },
+  {
+   "angle": "back-left",
+   "changed": 7516,
+   "building": 190942,
+   "percent": 3.94
+  }
+ ],
+ "Building_Medium_2_001": [
+  {
+   "angle": "front-left",
+   "changed": 4598,
+   "building": 175084,
+   "percent": 2.63
+  },
+  {
+   "angle": "front-right",
+   "changed": 5213,
+   "building": 175112,
+   "percent": 2.98
+  },
+  {
+   "angle": "back-right",
+   "changed": 2246,
+   "building": 174845,
+   "percent": 1.28
+  },
+  {
+   "angle": "back-left",
+   "changed": 2097,
+   "building": 174991,
+   "percent": 1.2
+  }
+ ],
+ "Building_Small_1": [
+  {
+   "angle": "front-left",
+   "changed": 4922,
+   "building": 173753,
+   "percent": 2.83
+  },
+  {
+   "angle": "front-right",
+   "changed": 4764,
+   "building": 173865,
+   "percent": 2.74
+  },
+  {
+   "angle": "back-right",
+   "changed": 3835,
+   "building": 186622,
+   "percent": 2.05
+  },
+  {
+   "angle": "back-left",
+   "changed": 8850,
+   "building": 186636,
+   "percent": 4.74
+  }
+ ]
+}
