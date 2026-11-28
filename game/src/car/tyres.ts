@@ -74,6 +74,8 @@ export class TyreModel {
   private fyFront = 0; // last step's front axle lateral force (for compliance steer)
   /** seconds of drift grace left: full while the handbrake is held, then it runs out over DRIFT_GRACE s */
   private grace = 0;
+  /** the handbrake is held or was let go less than DRIFT_GRACE s ago */
+  get drifting(): boolean { return this.grace > 0; }
 
   constructor(private readonly spec: CarSpec, escMode?: EscMode) {
     this.escMode = escMode ?? spec.handling.escMode;

@@ -22,6 +22,10 @@ const _q = new THREE.Quaternion();
 const _qs = new THREE.Quaternion();
 /** s from straight to full lock on a key press at low speed */
 const KEY_LOCK_TIME = 0.25;
+/** share of the speed a drift scrubs off that it keeps (fun demo, not realism) */
+const DRIFT_KEEP = 0.6;
+/** rad/s the drift's path swings toward the car's nose */
+const DRIFT_ALIGN = 1.0;
 const _up = new THREE.Vector3(0, 1, 0);
 const _x = new THREE.Vector3(1, 0, 0);
 
@@ -58,6 +62,7 @@ export class Vehicle {
   private upsideDownTime = 0;
   /** last sub-step's velocity, and the direction + seconds left of an impact whose rebound is being absorbed */
   private prevVel = new THREE.Vector3();
+  private prevSpeed = 0;
   private impactN = new THREE.Vector3();
   private impactT = 0;
   private gearIdx = 0;          // index into gears, -1 = reverse
@@ -154,6 +159,7 @@ export class Vehicle {
     const absV = Math.abs(v);
     const tel = this.telemetry;
     this.absorbRebound(dt);
+    this.keepDriftSpeed(inp, dt);
 
     // ---- steering: speed-sensitive lock, rate-limited like a real rack ----
     if (this.tyres) this.steerNew(dt, inp.steer, absV, inp.handbrake);
@@ -317,6 +323,30 @@ export class Vehicle {
    * one sub-step against the motion, an 18 g+ hit) starts a 0.6 s window in which the speed away from the obstacle is soaked up
    * (the crumple zone), down to a small bounce. Sliding along a wall keeps its speed.
    */
+  /**
+   * Fun over realism: a drift (handbrake just used, or throttle held while sliding past 12°) keeps most of its
+   * speed. A real slide scrubs a lot; here DRIFT_KEEP of the speed lost to the sliding tyres is given back, and
+   * once the lever is down the path swings round toward the nose at DRIFT_ALIGN rad/s (the rears biting back), so the car comes out of
+   * the corner instead of sliding wide. The foot brake and crashes still slow the car as usual.
+   */
+  private keepDriftSpeed(inp: DriveInput, dt: number): void {
+    const lv = this.body.linvel(), speed = Math.hypot(lv.x, lv.z), prev = this.prevSpeed;
+    this.prevSpeed = speed;
+    const t = this.tyres;
+    if (!t || inp.brake > 0 || this.impactT > 0 || speed < 3) return;
+    const slide = Math.abs(t.beta);
+    if (slide < 0.1 || !(t.drifting || (inp.throttle > 0.3 && slide > 0.21))) return;
+    const fwd = this.forward(_w);
+    if (fwd.x * lv.x + fwd.z * lv.z <= 0) return; // going backwards or spun past 90°
+    const k = speed < prev ? (speed + (prev - speed) * DRIFT_KEEP) / speed : 1;
+    const d = Math.atan2(fwd.x, fwd.z) - Math.atan2(lv.x, lv.z);
+    const al = inp.handbrake ? 0 : DRIFT_ALIGN * dt; // while the lever is up the car is meant to rotate freely
+    const rot = THREE.MathUtils.clamp(Math.atan2(Math.sin(d), Math.cos(d)), -al, al);
+    const c = Math.cos(rot) * k, sn = Math.sin(rot) * k; // rotate about +y: x' = x cos + z sin, z' = -x sin + z cos
+    this.body.setLinvel({ x: lv.x * c + lv.z * sn, y: lv.y, z: -lv.x * sn + lv.z * c }, true);
+    this.prevSpeed = speed * k;
+  }
+
   private absorbRebound(dt: number): void {
     const lv = this.body.linvel();
     _w.set(lv.x - this.prevVel.x, 0, lv.z - this.prevVel.z);
