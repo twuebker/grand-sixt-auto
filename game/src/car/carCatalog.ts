@@ -54,6 +54,9 @@ const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 /** Height of the centre of gravity above the ground (m) from the roof height. Mid-size sedan 1.34 m → 0.55 m. */
 export const cgFromHeight = (heightM: number) => clamp(0.15 + 0.3 * heightM, 0.45, 0.95);
 
+/** Road-wheel lock of a long-wheelbase van (≥ 3.7 m wheelbase), see steering.lockDeg below. */
+const LONG_WB_LOCK_DEG = 42;
+
 /** "205/55 R16" or "215/65 R16C" → width mm, profile %, rim inches; null if malformed. */
 export function parseTyreSize(t: string): { widthMm: number; profile: number; rimIn: number } | null {
   const m = /^(\d{3})\/(\d{2}) R(\d{2})C?$/.exec(t);
@@ -204,7 +207,9 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
   const vBal = ev ? vMax * 1.25 : s.topSpeedKmh >= 250 ? vMax * 1.08 : vMax * 1.02;
   const cd = clamp((P * drivetrainEff * 0.95 - roll * vBal) / (0.5 * 1.2 * vBal ** 3) / frontal, 0.25, 0.4);
   const dragArea = round(cd * frontal);
-  const brakeForce = Math.round(m * G * muLong * 0.92);
+  // real brakes can lock the wheels at full pedal, so ABS at the tyre's limit sets the stopping distance
+  const lockClass = lerp(ref.steering.lockDeg, prem.steering.lockDeg, sport);
+  const brakeForce = Math.round(m * G * muLong * 1.3);
 
   const tuning: CarSpec['tuning'] = {
     ...base.tuning,
@@ -251,7 +256,9 @@ export function carFromJson(j: CarJson, base: CarSpec = DEFAULT_CAR): CarSpec {
     },
     steering: {
       ratio: round(lerp(ref.steering.ratio, prem.steering.ratio, sport), 2),
-      lockDeg: round(lerp(ref.steering.lockDeg, prem.steering.lockDeg, sport), 1),
+      // long-wheelbase vans get a bigger road-wheel lock so the turning circle stays van-like
+      // (Sprinter 3.67 m wheelbase: 12.4–13.5 m kerb to kerb); up to 2.9 m the class value
+      lockDeg: round(lerp(lockClass, LONG_WB_LOCK_DEG, clamp((body.dims.wheelZFront - body.dims.wheelZRear - 2.9) / 0.8, 0, 1)), 1),
       limitG: round(Math.min(1.0, mu + 0.05)),
       rampTime: round(lerp(ref.steering.rampTime, prem.steering.rampTime, sport)),
       handSpeedDeg: Math.round(lerp(ref.steering.handSpeedDeg, prem.steering.handSpeedDeg, sport)),

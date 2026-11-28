@@ -184,7 +184,7 @@ export const DEFAULT_CAR: CarSpec = {
     torqueFalloff: 0.4,
     torqueWidth: 3200,
     frontDriveShare: 0.35,
-    brakeForce: 14200,
+    brakeForce: 20200,       // more than the tyres can take (1.3 × muLong × weight): ABS, not the calipers, sets the stop
     brakeBiasFront: 0.62,
     handbrakeForce: 5200,
     engineBrake: 900,
