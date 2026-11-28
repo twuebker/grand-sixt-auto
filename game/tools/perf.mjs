@@ -25,7 +25,7 @@ let base = arg('--url', null);
 if (!base) {
   server = await createServer({ root, logLevel: 'error', server: { port: 5199, strictPort: false, host: '127.0.0.1' } });
   await server.listen();
-  base = server.resolvedUrls.local[0];
+  base = server.resolvedUrls.local[0] + '?scene=city'; // the driving route (the game itself opens on the Sixt lot)
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: chromePath(), args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl', '--autoplay-policy=no-user-gesture-required'] });
@@ -60,17 +60,17 @@ for (const tier of tiers) {
     await page.goto(`${base}${base.includes('?') ? '&' : '?'}quality=${tier}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.game && window.game.hero && !document.getElementById('loading'), null, { timeout: 120000 });
     // the Sixt lot streams its display cars after the first frame: measure with them
-    await page.waitForFunction(() => !location.search.includes('scene=lot') || window.game.scene.getObjectByName('Showroom'), null, { timeout: 60000 });
+    await page.waitForFunction(() => window.game.site !== 'lot' || window.game.scene.getObjectByName('Showroom'), null, { timeout: 60000 });
     await page.evaluate(HELPERS);
     await sleep(2500);
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: v.throttle });
     const foot = await page.evaluate(() => sample(3000));
     // fixed route: enter the hero car, start on the main street, accelerate, change lanes. The Sixt lot
-    // (?scene=lot) has no car to get into: walk along the display row instead.
+    // (the start without flags, or ?scene=lot) has no car to get into: walk along the display row instead.
     const drive = await page.evaluate(async () => {
       const g = window.game;
-      if (location.search.includes('scene=lot')) {
+      if (g.site === 'lot') {
         g.player.setActive(true, new g.THREE.Vector3(-22, 0.3, -9), Math.PI / 2);
         kd('KeyW');
         const s = await sample(6000);

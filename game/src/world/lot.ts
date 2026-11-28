@@ -18,7 +18,7 @@ import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
 
 /**
- * The Sixt lot (`?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
+ * The Sixt lot (where the game opens; also `?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
  * back, with the big Sixt sign behind it (both from src/product/showroom.ts); the test-drive car waits next to the
  * player. No traffic or pedestrians.
  */
