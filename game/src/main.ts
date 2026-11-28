@@ -26,6 +26,7 @@ import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
 import { CarAudio } from './audio/carAudio';
 import { DamageSystem, damageEnabled } from './damage/damage';
+import { CrashSystem, crashEnabled } from './crash';
 import { protectionOffer } from './product/protectionOffer';
 
 const ENTER_RADIUS = 4.5;
@@ -142,8 +143,11 @@ async function main() {
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
-  // crash damage, ?damage=1 (damage/damage.ts)
-  const damage = damageEnabled ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile) }) : null;
+  // ?crash=1: slow motion, screen effects, vibration, crash sounds and the §4 crash event (crash/), on top of the
+  // damage system, which detects the hits; off by default
+  const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
+  // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
+  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
 
   let pedPool: AnimatedPedPool | null = null;
@@ -164,6 +168,7 @@ async function main() {
   let driving: Vehicle | null = null;
   const setDriving = (v: Vehicle | null) => {
     driving = v;
+    crash?.setCar(v);
     input.setOnFoot(!v);
     hud.setMode(!!v, cam.modeName);
   };
@@ -270,7 +275,9 @@ async function main() {
   const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lights: false, lookX: 0, lookY: 0 };
 
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.1);
+    const realDt = Math.min(clock.getDelta(), 0.1);
+    // the crash slow motion scales the game's time step here, and only here (?crash=1)
+    const dt = crash ? crash.frame(realDt) : realDt;
     input.update();
     const busy = (site.busy?.() ?? false) || !!damage?.busy; // a menu, or the crash close-up
     const s = busy ? idle : input.state;
@@ -353,22 +360,25 @@ async function main() {
     damage?.update(dt, driving, cam.camera);
     env.follow(focus);
     audio.update(driving ? (driving as Vehicle).telemetry : null);
+    crash?.update();
 
     culler.update(cam.camera, focus, cullerDirty);
     cullerDirty = false;
     contactShadows.update();
     renderer.info.reset();
+    crash?.applyCamera(cam.camera);
     post.render(dt);
+    crash?.restoreCamera(cam.camera);
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
-    hud.tick(dt, stats.calls, stats.triangles, quality.tier);
-    governor(dt);
+    hud.tick(realDt, stats.calls, stats.triangles, quality.tier);
+    governor(realDt);
     input.endFrame();
   });
 
   Object.assign(window, {
     game: {
-      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage,
+      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage, crash,
       site: site.id,
       get hero() { return hero; },
       get quality() { return quality.tier; },
