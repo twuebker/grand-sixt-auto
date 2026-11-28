@@ -80,8 +80,8 @@ for (const tier of tiers) {
       await press('KeyE');
       await new Promise((r) => setTimeout(r, 300));
       const b = g.driving.body, yaw = Math.PI / 2;
-      // the mountain road (?env=mountain): drive on from where the car stands, at the start of the road
-      if (!location.search.includes('env=mountain')) {
+      // the mountain and coast roads (?env=): drive on from where the car stands, at the start of the road
+      if (g.site === 'city') {
         const start = { x: -125, z: -31 };
         b.setTranslation({ x: start.x, y: 1, z: start.z }, true);
         b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);

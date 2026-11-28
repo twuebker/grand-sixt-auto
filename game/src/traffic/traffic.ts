@@ -50,12 +50,20 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _kv = new THREE.Vector3();
 const _kp = new THREE.Vector3();
 const _kf = new THREE.Vector3();
+const _kl = new THREE.Vector3();
+const _fr = new THREE.Frustum();
+const _sph = new THREE.Sphere(new THREE.Vector3(), 3);
+const REJOIN_YAW = THREE.MathUtils.degToRad(35), REJOIN_LAT = 2.5; // a knock within these steers back to the lane
+const REJOIN_V = 4;          // m/s (~15 km/h) while steering back
+const RECYCLE_T = 12;        // s parked before a hidden, nearby car is recycled (a far hidden one goes at once)
 
 /** Waypoint traffic on the lane graph. Cars are kinematic Rapier bodies (solid) rendered with 4 InstancedMeshes. */
 export class Traffic {
   readonly cars: AICar[] = [];
   /** crash knocks (knock.ts); set `knock.onKnock` to hear about hits */
   readonly knock: TrafficKnock;
+  /** the camera, so a parked crash car is only recycled out of sight */
+  view: THREE.Camera | null = null;
   private rnd = mulberry32(7);
   private parts: THREE.InstancedMesh[] = [];
   private paintMesh!: THREE.InstancedMesh;
@@ -156,7 +164,8 @@ export class Traffic {
       // --- crash: a knocked car is moved by physics until it settles (knock.ts) ---
       const wasKnocked = car.knock.knocked >= 0;
       if (this.knock.step(car.knock, car.body, dt, _kv.copy(car.fwd).multiplyScalar(car.speed), car.pos, car.fwd)) { car.speed = 0; continue; }
-      if (wasKnocked) { this.repath(car); this.knock.settle(car.knock, car.body, car.leg.point(car.t, _kp), car.leg.tangent(car.t, _kf)); }
+      if (wasKnocked) this.afterKnock(car);
+      if (car.knock.mode === 'parked') { this.parked(car, dt); continue; }
       // --- look ahead for anything in our lane ---
       let limit = car.cruise * (car.leg.isTurn ? 0.55 : 1);
       // slow before reaching the end of a straight (approaching an intersection)
@@ -191,6 +200,7 @@ export class Traffic {
 
       // --- speed control ---
       if (car.knock.wait > 0) { car.knock.wait -= dt; limit = 0; } // shaken after a hard hit
+      if (car.knock.mode === 'rejoin') limit = Math.min(limit, REJOIN_V);
       const accel = limit > car.speed ? 5 : 14;
       car.speed += Math.sign(limit - car.speed) * Math.min(Math.abs(limit - car.speed), accel * dt);
       if (held && car.speed < 0.3 && car.stuck === 0 && !car.waitingRed) { this.signalStats.redStops++; car.waitingRed = true; }
@@ -203,16 +213,14 @@ export class Traffic {
       // --- advance along the lane graph ---
       let dist = car.speed * dt;
       car.wheelSpin += dist / car.v.dims.wheelRadius;
-      while (dist > 0) {
+      if (car.knock.mode === 'rejoin') { this.steerBack(car, dist); dist = 0; }
+      else while (dist > 0) {
         const left = (1 - car.t) * car.leg.length;
         if (dist < left) { car.t += dist / car.leg.length; dist = 0; break; }
         dist -= left;
         this.nextLeg(car);
       }
-      car.leg.point(car.t, car.pos);
-      car.leg.tangent(car.t, car.fwd);
-      const yawOff = this.knock.blend(car.knock, car.speed * dt, car.pos);
-      if (yawOff !== 0) car.fwd.applyAxisAngle(_up, yawOff);
+      if (car.knock.mode === 'lane') { car.leg.point(car.t, car.pos); car.leg.tangent(car.t, car.fwd); }
       const yaw = Math.atan2(car.fwd.x, car.fwd.z);
       _q.setFromAxisAngle(_up, yaw);
       car.body.setNextKinematicTranslation({ x: car.pos.x, y: car.v.dims.rideHeight, z: car.pos.z });
@@ -220,9 +228,79 @@ export class Traffic {
     }
   }
 
+  /** A knocked car has settled: steer back if it is only a little off its lane, else leave it parked. */
+  private afterKnock(car: AICar): void {
+    this.repath(car);
+    const p = car.leg.point(car.t, _kp), t = car.leg.tangent(car.t, _kf);
+    _d.subVectors(car.pos, p);
+    const lat = Math.abs(_d.x * t.z - _d.z * t.x);
+    const small = car.fwd.dot(t) > Math.cos(REJOIN_YAW) && lat < REJOIN_LAT;
+    car.knock.mode = small ? 'rejoin' : 'parked';
+    car.knock.parked = 0;
+    car.speed = 0;
+  }
+
+  /** Drive back onto the lane like a driver would: aim at a lane point ~7 m ahead, the car points where it goes. */
+  private steerBack(car: AICar, dist: number): void {
+    const len = car.leg.length;
+    const aim = car.leg.point(Math.min(car.t + 7 / len, 1), _kl).sub(car.pos).setY(0);
+    if (aim.lengthSq() > 0.01 && dist > 0) {
+      aim.normalize();
+      const ang = Math.atan2(car.fwd.x * aim.z - car.fwd.z * aim.x, car.fwd.dot(aim)); // < 0: the aim is to the +yaw side
+      const max = dist / 6; // turning circle of ~6 m radius
+      car.fwd.applyAxisAngle(_up, -THREE.MathUtils.clamp(ang, -max, max)).setY(0).normalize();
+    }
+    car.pos.addScaledVector(car.fwd, dist);
+    // keep t at the foot of the perpendicular from the car to its lane
+    const p = car.leg.point(car.t, _kp), t = car.leg.tangent(car.t, _kf);
+    _d.subVectors(car.pos, p).setY(0);
+    car.t += _d.dot(t) / car.leg.length;
+    if (car.t >= 1) { car.t -= 1; this.nextLeg(car); return; }
+    const lat = Math.abs(_d.x * t.z - _d.z * t.x);
+    if (lat < 0.08 && car.fwd.dot(t) > 0.9994) { car.knock.mode = 'lane'; car.leg.point(car.t, car.pos); car.leg.tangent(car.t, car.fwd); }
+  }
+
+  /** A badly knocked car stays where it stopped (others brake for it) until it can vanish out of sight. */
+  private parked(car: AICar, dt: number): void {
+    const k = car.knock;
+    car.speed = 0;
+    k.parked += dt;
+    const cam = this.view;
+    if (!cam) { if (k.parked > RECYCLE_T * 2) this.recycle(car, null); return; }
+    if (k.parked < 1 || this.seen(cam, car.pos)) return;
+    if (k.parked > RECYCLE_T || car.pos.distanceTo(cam.position) > 40) this.recycle(car, cam);
+  }
+
+  private seen(cam: THREE.Camera, p: THREE.Vector3): boolean {
+    _c.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _fr.setFromProjectionMatrix(_c);
+    _sph.center.set(p.x, 1, p.z);
+    return _fr.intersectsSphere(_sph) && p.distanceTo(cam.position) < 250;
+  }
+
+  /** Put a parked crash car back into traffic on a free lane out of sight. */
+  private recycle(car: AICar, cam: THREE.Camera | null): void {
+    for (let tries = 0; tries < 30; tries++) {
+      const node = { i: Math.floor(this.rnd() * (GRID + 1)), j: Math.floor(this.rnd() * (GRID + 1)) };
+      const dir = Math.floor(this.rnd() * 4);
+      if (!inGrid(step(node, dir))) continue;
+      const leg = straightLeg(node, dir), t = this.rnd() * 0.6 + 0.2;
+      const p = leg.point(t, _kp);
+      if (cam && (this.seen(cam, p) || p.distanceTo(cam.position) < 40)) continue;
+      if (this.cars.some((o) => o !== car && o.pos.distanceTo(p) < 14)) continue;
+      car.leg = leg; car.t = t; car.node = node; car.dir = dir; car.onTurn = false;
+      car.pos.copy(p); leg.tangent(t, car.fwd);
+      car.speed = 0; car.stuck = 0; car.knock.mode = 'lane'; car.knock.wait = 0;
+      _q.setFromAxisAngle(_up, Math.atan2(car.fwd.x, car.fwd.z));
+      car.body.setTranslation({ x: p.x, y: car.v.dims.rideHeight, z: p.z }, true); // a jump, not a sweep
+      car.body.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, true);
+      return;
+    }
+  }
+
   /**
    * After a crash: carry on from where the car ended up. The nearest point on any straight lane that runs
-   * roughly the way the car now faces (so a car spun round takes the opposite lane), a few metres ahead.
+   * roughly the way the car now faces.
    */
   private repath(car: AICar): void {
     type Pick = { node: Node; dir: number; t: number; d: number };
@@ -244,7 +322,7 @@ export class Traffic {
     if (!best) return;
     car.node = best.node; car.dir = best.dir; car.onTurn = false;
     car.leg = straightLeg(best.node, best.dir);
-    car.t = Math.min(best.t + 3 / car.leg.length, 0.999);
+    car.t = best.t;
   }
 
   private nextLeg(car: AICar): void {

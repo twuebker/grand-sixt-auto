@@ -12,5 +12,10 @@ __pycache__/
 # headless test output that is regenerated on every run
 game/test-results/
 
+# secrets: API keys live in .env files that never get committed (game/.env.local holds SIXT_LLM_KEY)
+.env
+.env.*
+!.env.example
+
 # raw source art (Rocketbox FBX/TGA, ~700 MB); only converted GLBs in game/public/assets/ are committed
 assets-src/
