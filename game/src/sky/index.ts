@@ -26,13 +26,14 @@ export interface Sky { readonly time: TimeOfDay; update(dt: number, car: LitCar 
  * Every site gets the changing light and sky; the city (which knows its buildings and lamps) also gets the neon and
  * the street lights.
  */
-/** `ground(car)`: the ground's height under the driven car (a ray down, main.ts), for its headlight beam */
-export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, culler: InstanceCuller, site: string, spots?: CitySpots, ground?: (car: LitCar) => number | null): Sky | null {
+/** `ground(car)`: the ground's height under the driven car (a ray down, main.ts), for its headlight beam. `look`:
+ *  'overcast' for a grey sky by day and by night (the snowy mountain road), else the usual one */
+export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, culler: InstanceCuller, site: string, spots?: CitySpots, ground?: (car: LitCar) => number | null, look?: 'overcast'): Sky | null {
   const flags = timeFlags(site);
   if (!flags) return null;
   const time = new TimeOfDay(flags);
   bindTimeSettings(() => time.mode, (m) => time.setMode(m));
-  const light = new DayNight(scene, env, assets);
+  const light = new DayNight(scene, env, assets, look === 'overcast');
   const neon = spots?.fronts.length ? new CityNeon(scene, spots, culler) : null;
   const lamps = spots?.lamps.length ? new StreetLights(scene, spots.lamps) : null;
   const beam = new HeadlightBeam(scene); // every route

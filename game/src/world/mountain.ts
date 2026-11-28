@@ -108,7 +108,9 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   // ---------- overcast winter light (a clear day keeps the sky of world/environment.ts) ----------
   if (SNOWY) {
     scene.background = new THREE.Color(0xc5ced6);
-    scene.fog = new THREE.Fog(0xcbd3da, quality.fogNear * 0.5, Math.min(quality.fogFar, 320));
+    // the scene's own fog (world/environment.ts), not a new one: the day and night cycle (sky/) colours that one
+    const fog = scene.fog as THREE.Fog;
+    fog.color.set(0xcbd3da); fog.near = quality.fogNear * 0.5; fog.far = Math.min(quality.fogFar, 320);
     scene.environmentIntensity = quality.envIntensity * 0.75;
     scene.traverse((o) => {
       if ((o as THREE.DirectionalLight).isDirectionalLight) (o as THREE.DirectionalLight).intensity *= 0.55;
@@ -323,6 +325,7 @@ export const MOUNTAIN_SITE: Site = {
   get cameraYaw() { return begin().yaw; },
   streetLife: false,
   grip: SNOWY ? 0.45 : undefined, // packed snow, winter tyres; dry asphalt on a clear day
+  sky: SNOWY ? 'overcast' : undefined, // grey by day and by night in the snow (sky/dayNight.ts)
   // now and then a car on one long road
   ambient: ({ scene, world, trafficLo, variants, avoid }) => {
     const n = net();
