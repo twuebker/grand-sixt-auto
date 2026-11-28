@@ -6,7 +6,7 @@ import { gltfLoader } from '../core/assets';
 import { toFloat32 } from '../car/merge';
 import { fetchCarFile, type CarFile } from '../car/carFile';
 import { LOGO, frontLogoGeometry, liveryEnabled, logoMesh, sideLogoGeometry } from './livery';
-import { LINEUP, liveryOf, logoFor, type FleetLook } from './fleet';
+import { LINEUP, liveryOf, logoFor, paintKeysOf, type FleetLook } from './fleet';
 import { buildSixtSign } from './sixtSign';
 import { repaintTexture, repaintVertices } from './paint';
 
@@ -160,7 +160,7 @@ export async function buildShowroom(
       for (const r of ranges) {
         if (r.car !== i) continue;
         if (look.paintTexture) { if ((r.mat as THREE.MeshStandardMaterial).map) repaintTexture(r.mat as THREE.MeshStandardMaterial, look.paintKey, hex); }
-        else repaintVertices(r.geo, look.paintKey, hex, r.start, r.count);
+        else for (const key of paintKeysOf(look)) repaintVertices(r.geo, key, hex, r.start, r.count);
       }
     },
   };

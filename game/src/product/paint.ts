@@ -67,13 +67,15 @@ void main() {`)
   if (toHex) u.to.value.set(toHex);
 }
 
-/** Repaints every mesh of `root` that carries the body colour `keyHex` (vertex colours or, with `texture`, its map). */
-export function repaintModel(root: THREE.Object3D, keyHex: string, texture: boolean, toHex: string | null): void {
+/** Repaints every mesh of `root` that carries a body colour of `keys` (vertex colours or, with `texture`, its map: the
+ *  first key's hue). */
+export function repaintModel(root: THREE.Object3D, keys: string | string[], texture: boolean, toHex: string | null): void {
+  const list = typeof keys === 'string' ? [keys] : keys;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || !list.length) return;
     const mat = m.material as THREE.MeshStandardMaterial;
-    if (texture && mat.map) repaintTexture(mat, keyHex, toHex);
-    else if (!texture && m.geometry.getAttribute('color')) repaintVertices(m.geometry, keyHex, toHex);
+    if (texture && mat.map) repaintTexture(mat, list[0], toHex);
+    else if (!texture && m.geometry.getAttribute('color')) for (const key of list) repaintVertices(m.geometry, key, toHex);
   });
 }

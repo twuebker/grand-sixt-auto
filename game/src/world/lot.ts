@@ -9,7 +9,7 @@ import { worldUVMaterial } from './materials';
 import { streetLightPole, streetLightHead, treeTrunk, treeCrown } from './city';
 import { buildShowroom, type Arrange, type Placement, type Showroom } from '../product/showroom';
 import { CarCard, testDriveIn } from '../product/carCard';
-import { LINEUP, lookOf } from '../product/fleet';
+import { LINEUP, lookOf, whiteMode, WHITE, defaultPaint } from '../product/fleet';
 import { fetchCarFile } from '../car/carFile';
 import { MockAdvisor, type TestEnv } from '../advisor/advisor';
 import { LlmAdvisor } from '../advisor/llmAdvisor';
@@ -284,9 +284,12 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   // while the card is open, so it neither slides across the picture nor stands in front of the car.
   game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32, 0.7);
   game.setPlayerHidden(true);
-  const paints = car.file.paints ?? [];
-  const canPaint = !!lookOf(id)?.paintKey && paints.length > 1;
-  (card ??= new CarCard()).open(car.file, (f) => testDriveIn(f.id, env), {
+  // white mode: white comes first (and is the only paint of a one-colour vehicle); its own colours after it
+  const own = car.file.paints ?? [];
+  const look = lookOf(id);
+  const paints = whiteMode && look?.paintKey ? (look.whiteOnly ? [WHITE] : [WHITE, ...own.filter((c) => c.toLowerCase() !== WHITE)]) : own;
+  const canPaint = !!look?.paintKey && !look.whiteOnly && paints.length > 1;
+  (card ??= new CarCard()).open({ ...car.file, paints }, (f) => testDriveIn(f.id, env), {
     prev: i > 0 ? () => showCar(i - 1, game, env) : undefined,
     next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
     driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road', highway: 'Test drive on the highway', 'highway-jam': 'Test drive in a highway jam' }[env],
@@ -295,7 +298,7 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
     paint: canPaint ? {
       current: booking().paint?.[id] ?? paints[0],
       pick: (hex) => {
-        showroom?.paint(id, hex === paints[0] ? null : hex);
+        showroom?.paint(id, hex === own[0] ? null : hex);
         saveBooking({ paint: { ...booking().paint, [id]: hex } });
       },
     } : undefined,
@@ -313,10 +316,10 @@ export const LOT_SITE: Site = {
   stream: async (scene, world, renderer, camera) => {
     showroom = await buildShowroom(scene, world, renderer, camera, arrange, () => ({ x: 0, z: Math.min(SIGN_Z, signZ), width: 18 }));
     addPads(scene, showroom.cars);
-    // the colours picked earlier in this visit
-    for (const [id, hex] of Object.entries(booking().paint ?? {})) {
-      const first = showroom.cars.find((c) => c.file.id === id)?.file.paints?.[0];
-      showroom.paint(id, hex === first ? null : hex);
+    // the colours picked earlier in this visit (white mode: white where none was picked)
+    for (const car of showroom.cars) {
+      const id = car.file.id, hex = booking().paint?.[id] ?? defaultPaint();
+      if (hex) showroom.paint(id, hex === car.file.paints?.[0] ? null : hex);
     }
     openPicked();
   },
