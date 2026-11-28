@@ -25,6 +25,7 @@ import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
 import { CarAudio } from './audio/carAudio';
 import { DamageSystem, damageEnabled } from './damage/damage';
+import { protectionOffer } from './product/protectionOffer';
 
 const ENTER_RADIUS = 4.5;
 const PHYSICS_DT = 1 / 60;
@@ -141,7 +142,7 @@ async function main() {
   const hud = new Hud();
   const audio = new CarAudio();
   // crash damage, ?damage=1 (damage/damage.ts)
-  const damage = damageEnabled ? new DamageSystem(scene, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k) }) : null;
+  const damage = damageEnabled ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile) }) : null;
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
 
   let pedPool: AnimatedPedPool | null = null;
@@ -262,7 +263,7 @@ async function main() {
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     input.update();
-    const busy = site.busy?.() ?? false;
+    const busy = (site.busy?.() ?? false) || !!damage?.busy; // a menu, or the crash close-up
     const s = busy ? idle : input.state;
     glideStep(dt);
 

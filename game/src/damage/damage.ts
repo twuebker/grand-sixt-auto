@@ -4,6 +4,9 @@ import type { CarVisual } from '../car/carModel';
 import { dent, repair } from './dent';
 import { Debris } from './debris';
 import { DamageHud, ZONES, type Zone } from './damageHud';
+import { CrashFocus } from './crashFocus';
+import type { RAPIER } from '../core/physics';
+export type { Zone };
 
 /**
  * Crash damage (`?damage=1`, off by default): the car you drive dents where it hits something, lamps in the dent
@@ -15,14 +18,32 @@ import { DamageHud, ZONES, type Zone } from './damageHud';
  * car was pushed; the change of the yaw rate says how far off-centre: an impulse J at lateral offset b turns the car
  * by Δω = J·b / I. The impact point is where that line leaves the car's footprint.
  *
+ * A real crash (from 10 km/h) also gets a close-up: a second later the camera glides to the dent (crashFocus.ts),
+ * and a second after that `hooks.offer` can show something about it (the Sixt protection offer, src/product/); the
+ * camera goes back when that is closed. Meanwhile the game takes no driving input (`busy`).
+ *
  * Getting into another car repairs the old damage (the detailed model moves with you to the new car).
  */
 export const damageEnabled = typeof location !== 'undefined' && new URLSearchParams(location.search).get('damage') === '1';
 
+/** One crash, for whatever is shown about it. */
+export interface CrashInfo {
+  zone: Zone;
+  kmh: number;
+  /** damage per side after this crash, 0..1 */
+  zones: Record<Zone, number>;
+  lampsBroken: number;
+}
+
 export interface DamageHooks {
   toast(text: string): void;
   sound(strength: number): void;
+  /** shown at the close-up of a crash from 10 km/h; the camera goes back when the promise settles */
+  offer?(crash: CrashInfo): Promise<void>;
 }
+
+/** a crash this fast (km/h) gets the close-up */
+const CLOSE_UP_KMH = 10;
 
 /** below this, a change of velocity in one frame is driving, not a crash (m/s, plus what 15 m/s² adds in the frame) */
 const MIN_HIT = 2;
@@ -44,14 +65,20 @@ export class DamageSystem {
   private quiet = 0;   // seconds to ignore motion (just got in, just hit)
   private shake = 0;
   private hudOn = false;
+  private focus: CrashFocus;
 
-  constructor(scene: THREE.Scene, private hooks: DamageHooks) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, private hooks: DamageHooks) {
     this.debris = new Debris(scene);
+    this.focus = new CrashFocus(world);
   }
 
+  /** the crash close-up (and what it shows) is on: the game takes no driving input */
+  get busy(): boolean { return this.focus.active; }
+
   /** Once per frame, after the camera has been placed. `car` is the car the player drives, or null on foot. */
-  update(dt: number, car: Vehicle | null, camera: THREE.Camera): void {
+  update(dt: number, car: Vehicle | null, camera: THREE.PerspectiveCamera): void {
     this.debris.update(dt);
+    this.focus.update(dt, camera);
     if (this.shake > 0.001) {
       // the follow camera aims afresh every frame, so a small extra turn here never accumulates
       const k = this.shake * this.shake * 0.035;
@@ -127,6 +154,12 @@ export class DamageSystem {
     const zone: Zone = Math.abs(nz) >= Math.abs(nx) ? (nz > 0 ? 'front' : 'rear') : nx > 0 ? 'left' : 'right';
     this.zones[zone] = Math.min(1, this.zones[zone] + speed / 22);
 
+    const kmh = speed * 3.6;
+    if (kmh >= CLOSE_UP_KMH && !this.focus.active) {
+      const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
+      const offer = this.hooks.offer;
+      this.focus.start(car, _c.clone(), _j.clone(), offer ? () => offer(info) : null);
+    }
     const strength = Math.min(1, speed / 12);
     this.shake = Math.min(1, this.shake + strength);
     this.hooks.sound(strength);

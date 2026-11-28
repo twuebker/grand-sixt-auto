@@ -21,7 +21,9 @@ export class DamageHud {
 .dmg.on { display: flex; }
 .dmg svg { width: 34px; height: 58px; }
 .dmg b { font-size: 12px; letter-spacing: 0; }
-.dmg path, .dmg rect { transition: fill .3s; }`;
+.dmg path, .dmg rect { transition: fill .3s; }
+/* phones: below the touch CAM button (style.css .tbtn-cam) */
+@media (max-width: 700px), (pointer: coarse) { .dmg { top: 102px; right: 14px; } }`;
     document.head.appendChild(css);
     this.el = document.createElement('div');
     this.el.className = 'dmg';
