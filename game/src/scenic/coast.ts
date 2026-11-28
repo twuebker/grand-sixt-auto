@@ -345,9 +345,9 @@ function start(): { pos: THREE.Vector3; yaw: number; player: THREE.Vector3 } {
   const lane = net().graph.lanes.find((l) => l.id === 'J2-J3>')!;
   const i = Math.min(10, lane.points.length - 2), p = lane.points[i], q = lane.points[i + 1];
   const yaw = Math.atan2(q.x - p.x, q.z - p.z);
-  // the player on the promenade beside the car (right of the car = toward the sea)
+  // the player beside the car, a step from its right side (toward the sea), within reach of E
   const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-  return { pos: p.clone().setY(0.1), yaw, player: p.clone().addScaledVector(right, 4.5).setY(0.3) };
+  return { pos: p.clone().setY(0.1), yaw, player: p.clone().addScaledVector(right, 2.1).setY(0.3) };
 }
 let startCache: ReturnType<typeof start> | null = null;
 const begin = () => (startCache ??= start());

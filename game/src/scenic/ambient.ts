@@ -66,7 +66,9 @@ export class GraphTraffic {
   private paintMesh!: THREE.InstancedMesh;
   private tyres: THREE.InstancedMesh;
   private rims: THREE.InstancedMesh;
-  private shapes = new Map<TrafficShape, { body: THREE.InstancedMesh; wheel: THREE.InstancedMesh; n: number }>();
+  /** traffic shapes built in code (traffic/shapes.ts): an instanced paint and dark part each; their wheels are the
+   *  sedan's (tyres / rims hold every car's wheels), as in the city's traffic */
+  private shapes = new Map<TrafficShape, { paint: THREE.InstancedMesh; dark: THREE.InstancedMesh; n: number }>();
 
   constructor(scene: THREE.Scene, world: RAPIER.World, private graph: RoadGraph, private junctionOf: Map<string, string>,
     carLo: GLTF, variants: TrafficVariant[], count: number, avoid: THREE.Vector3) {
@@ -86,12 +88,14 @@ export class GraphTraffic {
     }
     this.tyres = new THREE.InstancedMesh(lo.wheel, loMaterials.tyre, Math.max(1, count) * 4);
     this.rims = new THREE.InstancedMesh(lo.rim, loMaterials.rim, Math.max(1, count) * 4);
+    const shapePaint = new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.27, envMapIntensity: 1.5 });
+    const shapeDark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.4, envMapIntensity: 1.5 });
     for (const v of variants) {
       if (!v.shape || this.shapes.has(v.shape)) continue;
-      const body = new THREE.InstancedMesh(v.shape.body, v.shape.material, Math.max(1, count));
-      const wheel = new THREE.InstancedMesh(v.shape.wheel, v.shape.material, Math.max(1, count) * 4);
-      body.castShadow = true;
-      this.shapes.set(v.shape, { body, wheel, n: 0 });
+      const paint = new THREE.InstancedMesh(v.shape.paint, shapePaint, Math.max(1, count));
+      const dark = new THREE.InstancedMesh(v.shape.dark, shapeDark, Math.max(1, count));
+      paint.castShadow = true;
+      this.shapes.set(v.shape, { paint, dark, n: 0 });
     }
     for (const m of this.meshes()) { m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 
@@ -109,20 +113,26 @@ export class GraphTraffic {
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + v.dims.rideHeight, pos.z));
       world.createCollider(trafficCollider(v), body);
       const car: Car = { v, body, lane, s, speed: 0, cruise: 0.8 + this.rnd() * 0.25, next: null, pos, dir, spin: 0 };
-      if (v.shape) this.shapes.get(v.shape)!.n++;
       this.cars.push(car);
     }
     let sedans = 0;
-    for (const c of this.cars) if (!c.v.shape) this.paintMesh.setColorAt(sedans++, new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]));
-    for (const m of this.parts) m.count = sedans;
-    this.tyres.count = this.rims.count = sedans * 4;
-    for (const sh of this.shapes.values()) { sh.body.count = sh.n; sh.wheel.count = sh.n * 4; sh.body.visible = sh.wheel.visible = sh.n > 0; }
+    for (const c of this.cars) {
+      const color = new THREE.Color(COLORS[Math.floor(this.rnd() * COLORS.length)]);
+      if (c.v.shape) { const sh = this.shapes.get(c.v.shape)!; sh.paint.setColorAt(sh.n++, color); } else this.paintMesh.setColorAt(sedans++, color);
+    }
+    for (const m of this.parts) { m.count = sedans; m.visible = sedans > 0; }
+    this.tyres.count = this.rims.count = this.cars.length * 4;
+    this.tyres.visible = this.rims.visible = this.cars.length > 0;
+    for (const sh of this.shapes.values()) {
+      sh.paint.count = sh.dark.count = sh.n;
+      sh.paint.visible = sh.dark.visible = sh.n > 0;
+      if (sh.paint.instanceColor) sh.paint.instanceColor.needsUpdate = true;
+    }
     if (this.paintMesh.instanceColor) this.paintMesh.instanceColor.needsUpdate = true;
-    if (!sedans) for (const m of [...this.parts, this.tyres, this.rims]) m.visible = false;
   }
 
   private meshes(): THREE.InstancedMesh[] {
-    return [...this.parts, this.tyres, this.rims, ...[...this.shapes.values()].flatMap((s) => [s.body, s.wheel])];
+    return [...this.parts, this.tyres, this.rims, ...[...this.shapes.values()].flatMap((s) => [s.paint, s.dark])];
   }
 
   private choose(lane: RoadLane): RoadLane {
@@ -185,25 +195,25 @@ export class GraphTraffic {
   sync(): void {
     let sedan = 0;
     for (const s of this.shapes.values()) s.n = 0;
-    for (const car of this.cars) {
+    this.cars.forEach((car, i) => {
       _e.set(-Math.asin(THREE.MathUtils.clamp(car.dir.y, -1, 1)), Math.atan2(car.dir.x, car.dir.z), 0);
       _g.compose(car.pos, _q.setFromEuler(_e), _s1); // ground frame
       bodyMatrix(car.v, _g, _m);
       const shape = car.v.shape && this.shapes.get(car.v.shape);
       if (shape) {
         const j = shape.n++;
-        shape.body.setMatrixAt(j, _m);
-        for (let k = 0; k < 4; k++) shape.wheel.setMatrixAt(j * 4 + k, wheelMatrix(car.v, k, car.spin, _g, _mw));
-        continue;
+        shape.paint.setMatrixAt(j, _m);
+        shape.dark.setMatrixAt(j, _m);
+      } else {
+        const j = sedan++;
+        for (const m of this.parts) m.setMatrixAt(j, _m);
       }
-      const j = sedan++;
-      for (const m of this.parts) m.setMatrixAt(j, _m);
       for (let k = 0; k < 4; k++) {
         wheelMatrix(car.v, k, car.spin, _g, _mw);
-        this.tyres.setMatrixAt(j * 4 + k, _mw);
-        this.rims.setMatrixAt(j * 4 + k, _mw);
+        this.tyres.setMatrixAt(i * 4 + k, _mw);
+        this.rims.setMatrixAt(i * 4 + k, _mw);
       }
-    }
+    });
     for (const m of this.meshes()) m.instanceMatrix.needsUpdate = true;
   }
 }
