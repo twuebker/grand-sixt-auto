@@ -6,6 +6,7 @@ import { mergeByMaterial, toFloat32 } from './merge';
 import { ACTIVE_CAR, CAR, type CarSpec } from './carSpec';
 import { buildLivery } from '../product/livery';
 import { contactShadows } from './contactShadow';
+import { buildLamps, lampMaterial } from './lamps';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** The active car's dimensions (+ cockpit eye), kept for existing imports. Per-car values live in `CarSpec`. */
@@ -16,6 +17,9 @@ export interface CarVisual {
   wheels: THREE.Object3D[];      // FL, FR, RL, RR pivots (body frame). child[0] spins about X
   steering: { node: THREE.Object3D; base: THREE.Quaternion } | null;
   setLights(brake: number, head: boolean, reverse: boolean): void;
+  /** the driver's light switch: with it off, the head lamps (and the rear lamps' tail glow) stay dark while driving.
+   *  The brake lamps still light up. */
+  headlights: boolean;
   dashboard: Dashboard | null;
   dispose(): void;
 }
@@ -59,12 +63,32 @@ export function withLampMap<T extends THREE.MeshStandardMaterial>(lamp: T, src: 
 }
 
 class LightSet {
+  // models with lamp materials (the sedan, the luxury car) glow through those; the low-poly fleet gets glow decals
+  // where its car file puts the lamps (car/lamps.ts)
+  readonly headGlow = lampMaterial(0xfff1d6);
+  readonly rearGlow = lampMaterial(0xff1a10);
+  readonly decals: THREE.Mesh[] = [];
+  switchedOn = true;
   readonly brake = new THREE.MeshStandardMaterial({ color: 0x3a0505, emissive: 0xff1a10, emissiveIntensity: 0.6, roughness: 0.3 });
   readonly head = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: 0xfff4e0, emissiveIntensity: 2.0, roughness: 0.1, metalness: 0.2 });
   readonly signal = new THREE.MeshStandardMaterial({ color: 0x553300, emissive: 0xff8a00, emissiveIntensity: 0.15, roughness: 0.3 });
   set(brake: number, head: boolean, reverse: boolean) {
+    head &&= this.switchedOn;
     this.brake.emissiveIntensity = 0.8 + brake * 5.5 + (reverse ? 1 : 0);
     this.head.emissiveIntensity = head ? 2.6 : 0.3;
+    // decals: head lamps on or off; rear lamps a dim tail glow with the head lamps, bright while braking
+    const h = head ? 1.6 : 0, r = Math.max(head ? 0.45 : 0, brake > 0.02 ? 1.4 + brake : 0);
+    this.headGlow.color.copy(this.headGlow.userData.base).multiplyScalar(h);
+    this.rearGlow.color.copy(this.rearGlow.userData.base).multiplyScalar(r);
+    for (const m of this.decals) m.visible = (m.material === this.headGlow ? h : r) > 0;
+  }
+  add(meshes: THREE.Mesh[], parent: THREE.Object3D) {
+    for (const m of meshes) { this.decals.push(m); parent.add(m); }
+  }
+  /** the CarVisual's light switch */
+  bind<T extends object>(v: T): T & { headlights: boolean } {
+    const self = this;
+    return Object.defineProperty(v, 'headlights', { get: () => self.switchedOn, set: (on: boolean) => { self.switchedOn = on; }, enumerable: true }) as T & { headlights: boolean };
   }
 }
 
@@ -229,8 +253,10 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation, spec:
   }
   if (smallTrim.length) model.add(new THREE.Mesh(mergeGeometries(smallTrim)!, new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.7 })));
   // the logo goes on the paint; models with their own colours take it on the whole body
-  const logo = buildLivery(paintGeo ?? (own.length ? mergeGeometries(own) ?? undefined : undefined), spec.livery);
+  const shell = paintGeo ?? (own.length ? mergeGeometries(own) ?? undefined : undefined);
+  const logo = buildLivery(shell, spec.livery);
   if (logo) model.add(logo);
+  if (shell && spec.lamps) lights.add(buildLamps(shell, spec.lamps, lights.headGlow, lights.rearGlow), model);
 
   // steering wheel: keep its node, re-attached to the model so its pose is preserved
   let steering: CarVisual['steering'] = null;
@@ -302,11 +328,11 @@ export function buildHeroCar(gltf: GLTF, color: THREE.ColorRepresentation, spec:
   });
 
   contactShadows.track(group);
-  return {
+  return lights.bind({
     group, wheels, steering, dashboard: dash,
-    setLights: (b, h, r) => lights.set(b, h, r),
+    setLights: (b: number, h: boolean, r: boolean) => lights.set(b, h, r),
     dispose: () => group.removeFromParent(),
-  };
+  });
 }
 
 /** Steering wheel (rim, three spokes, hub) as one draw; local Y is the column axis. */
@@ -411,6 +437,7 @@ export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation, spec: C
   const target = parts.body.find((p) => p.slot === 'paint')?.geometry ?? (ownParts.length ? mergeGeometries(ownParts) ?? undefined : undefined);
   const logo = buildLivery(target, spec.livery, -D.rideHeight);
   if (logo) group.add(logo);
+  if (target && spec.lamps) lights.add(buildLamps(target, spec.lamps, lights.headGlow, lights.rearGlow, -D.rideHeight), group);
   // Lo cars are only shown parked (the driven car gets the hero visual), so their wheels are baked into
   // two static meshes (all tyres, all rims) instead of 8 draws; the pivots stay as empty transforms.
   const corners = [[D.wheelX, D.wheelZFront], [-D.wheelX, D.wheelZFront], [D.wheelX, D.wheelZRear], [-D.wheelX, D.wheelZRear]];
@@ -435,5 +462,5 @@ export function buildLoCar(gltf: GLTF, color: THREE.ColorRepresentation, spec: C
   group.add(tyreMesh, new THREE.Mesh(mergeGeometries(rims)!, loMaterials.rim));
   contactShadows.track(group);
   lights.set(0, false, false);
-  return { group, wheels, steering: null, dashboard: null, setLights: (b, h, r) => lights.set(b, h, r), dispose: () => group.removeFromParent() };
+  return lights.bind({ group, wheels, steering: null, dashboard: null, setLights: (b: number, h: boolean, r: boolean) => lights.set(b, h, r), dispose: () => group.removeFromParent() });
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LampSpec } from './lamps';
 
 /**
  * Everything that defines one drivable car model, in one typed object. A second car later is just a
@@ -125,6 +126,8 @@ export interface CarSpec {
   };
   /** paint colours: the test-drive car first, then the parked cars. Without it main.ts uses its own palette. */
   paints?: number[];
+  /** where the head and rear lamps are, for a model without lamp materials (drawn by car/lamps.ts) */
+  lamps?: LampSpec;
   /** door logo of the rental fleet (drawn by src/product/livery.ts). Without it the car has no logo. */
   livery?: LiverySpec;
   /** the model has no cabin, only a one-sided shell: the hero car draws the shell double-sided, so the cockpit view

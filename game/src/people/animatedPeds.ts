@@ -10,7 +10,11 @@ interface Template { scene: THREE.Object3D; walk: THREE.AnimationClip; idle: THR
 interface Slot { root: THREE.Object3D; mixer: THREE.AnimationMixer; walk: THREE.AnimationAction; idle: THREE.AnimationAction; ped: number; model: number }
 
 /** What the pool needs to know about each pedestrian. */
-export interface PedView { pos: THREE.Vector3; yaw: number; speed: number; model: number; down: boolean }
+export interface PedView {
+  pos: THREE.Vector3; yaw: number; speed: number; model: number; down: boolean;
+  /** knocked over: lean angle (0 upright, π/2 lying) and whether still flying through the air */
+  tilt: number; airborne: boolean;
+}
 
 /**
  * Pool of skinned, animated Quaternius characters (CC0). Each model is merged into a single

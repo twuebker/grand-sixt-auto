@@ -7,7 +7,15 @@
   "acriss": "PDAR",
   "model": {
     "hi": "fleet/gt_white.glb",
-    "lo": "fleet/gt_white_lo.glb"
+    "lo": "fleet/gt_white_lo.glb",
+    "lamps": {
+      "front": [
+        { "x": 0.64, "y": 0.67, "w": 0.3, "h": 0.1 }
+      ],
+      "rear": [
+        { "x": 0, "y": 0.82, "w": 1.62, "h": 0.045 }
+      ]
+    }
   },
   "paints": [
     "#e8e8e8",
