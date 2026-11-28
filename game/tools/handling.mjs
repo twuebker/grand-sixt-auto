@@ -208,5 +208,7 @@ if (tests.includes('exit')) {
   }
   results.exit = await p;
 }
-console.log(JSON.stringify({ url, ...results, errors: errs }, null, 1));
+// the car under test, and its spec-sheet targets when it came from public/cars/<id>.json
+const car = await page.evaluate(() => { const sp = window.game.driving.spec; return { id: sp.id, name: sp.name, mass: sp.tuning.mass, layout: sp.handling.drivetrain.layout, target: sp.catalog ?? null }; });
+console.log(JSON.stringify({ url, car, ...results, errors: errs }, null, 1));
 await browser.close();

@@ -75,7 +75,9 @@ export class Vehicle {
         .setCcdEnabled(true), // 12 m/s = 20 cm per step: without CCD the bumper tunnels over 50 cm cones
     );
     const m = this.spec.tuning.mass;
-    const w = this.spec.dims.halfWidth * 2, h = 1.1, l = this.spec.dims.halfLength * 2;
+    // moments of inertia of a solid box; the real body size when the spec has one (catalog cars on the sedan model)
+    const size = this.spec.handling.chassis.size;
+    const w = size ? size.width : this.spec.dims.halfWidth * 2, h = size ? size.height * 0.82 : 1.1, l = size ? size.length : this.spec.dims.halfLength * 2;
     // lower body box carries all the mass
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(this.spec.dims.halfWidth - 0.04, 0.27, this.spec.dims.halfLength - 0.05)

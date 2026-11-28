@@ -63,6 +63,9 @@ export interface CarSpec {
     downforce: number;
     maxSpeed: number;       // m/s limiter
   };
+  /** set when the spec was derived from a catalog file (public/cars/<id>.json): the spec-sheet targets
+   *  the physics should reproduce (tools/handling.mjs compares against them) */
+  catalog?: { id: string; zeroTo100s: number; topSpeedKmh: number; modelFromSedan: boolean };
   /** body colour override for this preset (hex); the base scene picks the colour otherwise */
   paint?: number;
   /** tyre friction slip (Rapier ray-cast vehicle). Only used by the legacy tyre path (?tyre=legacy). */
@@ -85,6 +88,8 @@ export interface CarSpec {
        *  deg of road-wheel angle lost per 1 g of front-axle lateral force. Designed into every road car
        *  for stability; larger on comfort-tuned cars */
       complianceSteerDeg: number;
+      /** real body size (m) for the moments of inertia; omitted = the collider box of the model (today's sedan) */
+      size?: { length: number; width: number; height: number };
     };
     tyres: {
       front: TyreSpec; rear: TyreSpec;
@@ -226,7 +231,7 @@ export function torqueAt(t: CarSpec['tuning'], rpm: number): number {
 /**
  * Premium sport sedan (generic, no brand): 3.0 l turbo 250 kW / 500 Nm, RWD with a limited-slip
  * diff, 50:50, staggered 245/40 R18 + 275/35 R18 performance tyres, quicker steering, stiffer
- * anti-roll bars, ESC in sport mode. Same body and model as the economy car for now (darker paint).
+ * anti-roll bars. Offline fallback for `?car=premium` and the sporty end of the catalog interpolation (carCatalog.ts). Same body and model as the economy car for now (darker paint).
  */
 export const PREMIUM_CAR: CarSpec = {
   ...DEFAULT_CAR,
@@ -267,9 +272,8 @@ export const PREMIUM_CAR: CarSpec = {
     },
     steering: { ratio: 13, lockDeg: 36, limitG: 1.0, rampTime: 0.18, handSpeedDeg: 760 },
     handbrakeForce: 9000,
-    escMode: 'sport',
+    escMode: 'normal', // rental customers drive with ESC on; ?esc=sport allows a small slip angle
     escCharSpeed: 24,
   },
 };
 
-export const CAR_PRESETS: Record<string, CarSpec> = { economy: DEFAULT_CAR, sedan: DEFAULT_CAR, premium: PREMIUM_CAR };

@@ -46,7 +46,8 @@ async function main() {
   // physics wasm and assets download in parallel
   setProgress(0.02, `Loading (${quality.tier} quality)…`);
   const manager = makeManager((f) => setProgress(0.02 + f * 0.88));
-  const [world, assets] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer)]);
+  // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts); a catalog car's JSON is fetched alongside
+  const [world, assets, handling] = await Promise.all([createPhysicsWorld(), loadAssets(manager, renderer), readHandlingFlags()]);
   performance.mark('critical-assets-loaded'); // tools/loadprofile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -65,8 +66,7 @@ async function main() {
   const playerSpawn = new THREE.Vector3(carSpawn.x - 1.5, 0.15, roadCoord(2) + ROAD_W / 2 + 1.2);
 
   // one hero (full detail) visual follows whichever car the player drives; others use the LOD model
-  // ?car= / ?esc= / ?tyre= (car/handlingFlags.ts): only the test-drive car takes the selected spec
-  const handling = readHandlingFlags();
+  // only the test-drive car takes the selected spec
   const vopts = { esc: handling.esc, legacyTyres: handling.legacy };
   const colors = [handling.spec.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418]; // hero: dark blue metallic; parked: silver, deep red
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model

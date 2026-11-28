@@ -181,7 +181,7 @@ export class TyreModel {
     axle(0, drive * dt0.frontShare);
     axle(2, drive * (1 - dt0.frontShare));
     // ASR caps each driven wheel's force (acts like a brake-based diff lock on an open diff)
-    const asrK = this.escMode === 'off' ? Infinity : this.escMode === 'sport' ? 1.08 : 0.9;
+    const asrK = this.escMode === 'off' || !this.spec.aids.asr ? Infinity : this.escMode === 'sport' ? 1.08 : 0.9;
     for (let i = 0; i < 4; i++) {
       const lim = asrK * caps[i].x;
       if (absV > 0.5 && Math.abs(demand[i]) > lim) { demand[i] = Math.sign(demand[i]) * lim; this.lamp.asr = 0.4; }
