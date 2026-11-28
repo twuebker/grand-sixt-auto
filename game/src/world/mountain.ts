@@ -214,7 +214,7 @@ function start() {
   const lane = net().graph.lanes.find((l) => l.id === 'loop>')!;
   const p = lane.points[12], q = lane.points[13], yaw = Math.atan2(q.x - p.x, q.z - p.z);
   const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-  return { pos: p.clone().setY(p.y + 0.1), yaw, player: p.clone().addScaledVector(right, WIDTH / 2 + 0.3).setY(p.y + 0.3) };
+  return { pos: p.clone().setY(p.y + 0.1), yaw, player: p.clone().addScaledVector(right, 1.9).setY(p.y + 0.3) }; // `p` is the lane centre: a step from the car, inside the guard rail
 }
 let startCache: ReturnType<typeof start> | null = null;
 const begin = () => (startCache ??= start());
