@@ -281,7 +281,7 @@ export class TotalLoss {
     el.innerHTML = `<div class="tl-card" role="dialog" aria-label="Total loss">
       <h2>Total loss</h2>
       <p>This car can’t drive anymore.</p>
-      <p>With full protection, you’d pay <b>€0</b>.</p>
+      <p>With <b>full protection</b>, you’d pay <b>€0</b>.</p>
       <div class="tl-btns"><button class="tl-go">Try again</button><button class="tl-lot">Pick another car</button></div>
     </div>`;
     // a fresh start of the same test drive: same car, same settings, no damage
