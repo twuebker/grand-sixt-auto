@@ -8,6 +8,8 @@ import type { Assets } from '../core/assets';
  */
 export class Environment {
   readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
+  readonly fog: THREE.Fog;
   private readonly sunOffset: THREE.Vector3;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, assets: Assets) {
@@ -20,10 +22,11 @@ export class Environment {
 
     // fog matched to the HDRI horizon, slightly hazier
     const fogCol = assets.sun.horizon.clone().lerp(new THREE.Color(0.85, 0.86, 0.88), 0.25);
-    scene.fog = new THREE.Fog(fogCol, quality.fogNear, quality.fogFar);
+    this.fog = new THREE.Fog(fogCol, quality.fogNear, quality.fogFar);
+    scene.fog = this.fog;
 
-    const hemi = new THREE.HemisphereLight(assets.sun.zenith.clone().multiplyScalar(1.1), 0x4a4540, 0.35);
-    scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight(assets.sun.zenith.clone().multiplyScalar(1.1), 0x4a4540, 0.35);
+    scene.add(this.hemi);
 
     this.sunOffset = assets.sun.dir.clone().multiplyScalar(120);
     this.sun = new THREE.DirectionalLight(0xfff0dd, 3.2);
@@ -34,6 +37,11 @@ export class Environment {
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 3;
     scene.add(this.sun, this.sun.target);
+  }
+
+  /** Move the sun (or the moon) to shine from `dir` (towards the light, normalised). Used by the time of day (sky/). */
+  setSunDirection(dir: THREE.Vector3): void {
+    this.sunOffset.copy(dir).normalize().multiplyScalar(120);
   }
 
   applyShadowRange(): void {

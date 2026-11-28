@@ -5,11 +5,11 @@ import { quality } from '../core/config';
 import type { Assets, Furniture } from '../core/assets';
 import {
   GRID, ROAD_W, BLOCK, SIDEWALK, CURB_H, HALF, CITY_EXTENT,
-  roadCoord, allBlocks, mulberry32, type BlockRect,
+  roadCoord, allBlocks, mulberry32, streetFronts, type BlockRect, type StreetFront, type StreetLamp,
 } from './layout';
 import { worldUVMaterial, facadeMaterial } from './materials';
 import { InstanceCuller } from './instanceCuller';
-import { cityKit, dressKitCity, type KitPlaces } from './kitCity';
+import { cityKit, dressKitCity, kitFronts, kitLamps, type KitPlaces } from './kitCity';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
 
 // muted, realistic building tints (multiplied into the facade textures)
@@ -17,7 +17,16 @@ const BUILDING_TINTS = [0xffffff, 0xf2e6d4, 0xe8d2bc, 0xd9e0e6, 0xcfd6c8, 0xf0dc
 
 /** Builds the static city (ground, roads, kerbs, sidewalks, buildings, lights, trees) + colliders. The furniture
  *  models stream in later: `addFurniture` places them (their colliders already exist). */
-export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void } {
+/** Where the city's buildings and street lamps are, for night lighting (sky/neon.ts). */
+export interface CitySpots {
+  /** the walls facing the streets and alleys (box buildings and the kit's), the skyline left out */
+  fronts: StreetFront[];
+  /** street lamps: their lenses, over the road */
+  lamps: StreetLamp[];
+}
+
+export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void; spots: CitySpots } {
+  const spots: CitySpots = { fronts: [], lamps: [] };
   const culler = new InstanceCuller();
   culler.shadowRadius = quality.shadowRange;
   const far = quality.fogFar + 20;
@@ -128,7 +137,7 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     const color = BUILDING_TINTS[Math.floor(rnd() * BUILDING_TINTS.length)];
     buildings.push({ matrix: trs(cx, 0, cz, w, h, d), color }); facadeIdx.push(kind);
     ledges.push({ matrix: trs(cx, h, cz, w + 0.3, 0.45, d + 0.3), color: 0x8a8884 });
-    if (collide) box(cx, h / 2, cz, w / 2, h / 2, d / 2);
+    if (collide) { box(cx, h / 2, cz, w / 2, h / 2, d / 2); spots.fronts.push(...streetFronts(x0, x1, z0, z1, h, h)); }
     if (kind < 2 && h > 34 && rnd() < 0.6) {
       const h2 = h * (0.25 + rnd() * 0.35);
       buildings.push({ matrix: trs(cx, h, cz, w * 0.62, h2, d * 0.62), color }); facadeIdx.push(kind);
@@ -182,6 +191,7 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     heads.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     lamps.push({ matrix: trs(x, CURB_H, z, 1, 1, 1, ry) });
     cyl(x, CURB_H + 3.5, z, 3.5, 0.13);
+    spots.lamps.push({ x: x + dirX * 1.75, y: CURB_H + 7.03, z: z + dirZ * 1.75, dx: dirX, dz: dirZ });
   };
   const addTree = (x: number, z: number, scale = 1) => {
     kitPlaces.trees.push({ x, z, s: scale });
@@ -265,7 +275,9 @@ export function buildCity(scene: THREE.Scene, world: RAPIER.World, assets: Asset
     box(x, 0.55, z, sx / 2, 2, sz / 2);
   }
   scene.add(makeInstanced(unitBox, concreteMat, barrier, { castShadow: true }));
-  return { culler, addFurniture };
+  // the kit's street lights (its lamp heads sit elsewhere than the classic ones, and the alleys have more)
+  if (kit) { spots.fronts.push(...kitFronts); spots.lamps = [...kitLamps]; }
+  return { culler, addFurniture, spots };
 }
 
 function firstMesh(root: THREE.Object3D): THREE.Mesh | null {

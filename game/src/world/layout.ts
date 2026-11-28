@@ -34,6 +34,32 @@ export function allBlocks(): BlockRect[] {
   return out;
 }
 
+/** A building wall that faces a street or an alley: a point at the foot of the wall (its middle), the direction it
+ *  faces (unit, horizontal), its width and the building's height. The night lights hang their neon on these (sky/). */
+export interface StreetFront {
+  x: number; z: number; nx: number; nz: number; w: number; h: number;
+  /** height of a straight, flat roof edge right along this wall (roof-line neon goes there); absent when the top of
+   *  the wall isn't one (a cornice, a rooftop structure, a tower stepping back) */
+  top?: number;
+}
+
+/** A street lamp: the middle of its lens (the light comes out of its underside), and the direction its arm reaches
+ *  out over the road (unit, horizontal). The night lights light these up (sky/streetLights.ts). */
+export interface StreetLamp { x: number; y: number; z: number; dx: number; dz: number }
+
+/** The walls of an axis-aligned building (footprint x0..x1, z0..z1) that face the streets around its block. `top`: its
+ *  flat roof edge over those walls (see StreetFront), if it has one */
+export function streetFronts(x0: number, x1: number, z0: number, z1: number, h: number, top?: number): StreetFront[] {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const r = blockRect(Math.floor((cx + HALF) / PITCH), Math.floor((cz + HALF) / PITCH));
+  const near = SIDEWALK + 1.2, out: StreetFront[] = [];
+  if (x0 - r.x0 < near) out.push({ x: x0, z: cz, nx: -1, nz: 0, w: z1 - z0, h, top });
+  if (r.x1 - x1 < near) out.push({ x: x1, z: cz, nx: 1, nz: 0, w: z1 - z0, h, top });
+  if (z0 - r.z0 < near) out.push({ x: cx, z: z0, nx: 0, nz: -1, w: x1 - x0, h, top });
+  if (r.z1 - z1 < near) out.push({ x: cx, z: z1, nx: 0, nz: 1, w: x1 - x0, h, top });
+  return out;
+}
+
 /** Small deterministic PRNG so the city looks the same every load. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import { quality } from '../core/config';
 import { gltfLoader } from '../core/assets';
-import { allBlocks, mulberry32, SIDEWALK, CURB_H, HALF, PITCH, CITY_EXTENT, type BlockRect } from './layout';
+import { allBlocks, mulberry32, streetFronts, SIDEWALK, CURB_H, HALF, PITCH, CITY_EXTENT, type BlockRect, type StreetFront, type StreetLamp } from './layout';
+import { facadeNight } from './materials';
 
 /**
  * The city dressed with the Downtown City Kit (Greanapple Games, see CREDITS.md; converted by
@@ -54,13 +55,14 @@ attribute vec2 kitRM;
 attribute vec2 kitUv;
 varying float vKitLayer;
 varying vec2 vKitRM;
-varying vec2 vKitUv;${boxed ? `
+varying vec2 vKitUv;
+varying vec3 vKitWorld;${boxed ? `
 attribute vec3 kitBoxMin;
 attribute vec3 kitBoxMax;
 uniform vec3 uKitView;
 uniform float uKitBoxFrom;` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vKitLayer = kitLayer; vKitRM = kitRM; vKitUv = kitUv;${boxed ? `
+vKitLayer = kitLayer; vKitRM = kitRM; vKitUv = kitUv; vKitWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${boxed ? `
 if (distance(clamp(uKitView, kitBoxMin, kitBoxMax), uKitView) < uKitBoxFrom) transformed = vec3(0.0, -1000.0, 0.0);` : ''}`);
     if (boxed) { sh.uniforms.uKitView = boxView; sh.uniforms.uKitBoxFrom = boxFrom; }
   };
@@ -71,7 +73,8 @@ if (distance(clamp(uKitView, kitBoxMin, kitBoxMax), uKitView) < uKitBoxFrom) tra
 uniform highp sampler2DArray uKitMaps;
 varying float vKitLayer;
 varying vec2 vKitRM;
-varying vec2 vKitUv;`)
+varying vec2 vKitUv;
+varying vec3 vKitWorld;`)
       .replace('#include <map_fragment>', sample);
   };
   material.onBeforeCompile = (sh) => {
@@ -79,9 +82,13 @@ varying vec2 vKitUv;`)
     frag(sh, 'diffuseColor *= texture(uKitMaps, vec3(vKitUv, floor(vKitLayer + 0.5)));');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * vKitRM.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vKitRM.y;');
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vKitRM.y;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+${KIT_NIGHT}`);
+    sh.uniforms.uNight = facadeNight;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;');
   };
-  material.customProgramCacheKey = () => (boxed ? 'citykit-box' : 'citykit');
+  material.customProgramCacheKey = () => (boxed ? 'citykit-box-n2' : 'citykit-n2');
   // shadows: the leaves' cut-out too, not their cards
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5 });
   depth.onBeforeCompile = (sh) => { vert(sh); frag(sh, 'diffuseColor.a *= texture(uKitMaps, vec3(vKitUv, floor(vKitLayer + 0.5))).a;'); };
@@ -89,11 +96,49 @@ varying vec2 vKitUv;`)
   return [material, depth];
 }
 
+/** At night (?time=, sky/): some windows lit. The models' glass (opaque in the game: layer 0, roughness 0.08) and the
+ *  windows painted on the far-away boxes and towers (their window grids, tools/build-city-kit.mjs). Street level:
+ *  the shop windows glow warm or in a neon tint. Nothing changes while uNight is 0 (no ?time=). */
+const KIT_NIGHT = /* glsl */ `
+if (uNight > 0.001) {
+  int kl = int(floor(vKitLayer + 0.5));
+  float win = 0.0;
+  vec2 cell = vec2(0.0);
+  if (kl == 0 && vKitRM.x < 0.12) { win = 1.0; cell = floor(vec2(vKitWorld.x + vKitWorld.z, vKitWorld.y) / vec2(1.6, 3.4)); }
+  else if ((kl >= 10 && kl <= 13) || (kl >= 16 && kl <= 19)) { // walls with painted windows (14, 15: the trees)
+    vec2 t = vKitUv * 2.0, f = fract(t);
+    cell = floor(t) + float(kl) * 17.0;
+    bool inX = true, inY = true;
+    if (kl == 13) { inX = f.x > 0.06 && f.x < 0.94; inY = f.y > 0.1 && f.y < 0.88; }
+    else if (kl < 13) { inX = f.x > 0.22 && f.x < 0.78; inY = f.y > 0.2 && f.y < 0.78; }
+    else if (kl == 16) { inY = f.y < 0.8; cell.x = floor(t.x * 3.0); }
+    else if (kl == 17) { inX = abs(f.x - 0.25) < 0.19 || abs(f.x - 0.75) < 0.19; inY = f.y > 0.12 && f.y < 0.82; cell.x = floor(t.x * 2.0); }
+    else if (kl == 18) { inX = abs(f.x - 0.29) < 0.11 || abs(f.x - 0.71) < 0.11; inY = f.y > 0.14 && f.y < 0.76; cell.x = floor(t.x * 2.0); }
+    else { inY = f.y > 0.22 && f.y < 0.72; cell.x = floor(t.x * 3.0); }
+    win = (inX && inY) ? 1.0 : 0.0;
+  }
+  if (win > 0.0) {
+    float r = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 col = mix(vec3(1.0, 0.66, 0.36), vec3(0.6, 0.72, 1.0), step(0.9, r)) * step(0.66, r) * (0.45 + r * 0.5);
+    if (vKitWorld.y < 3.8) {
+      // shops: a warm room behind the glass, brighter toward the ceiling; some closed, a few in a neon tint
+      float s = fract(sin(dot(floor(vKitWorld.xz / 5.0), vec2(91.7, 37.3))) * 43758.5453);
+      vec3 room = s < 0.8 ? vec3(1.0, 0.72, 0.45) : (s < 0.9 ? vec3(1.0, 0.45, 0.75) : vec3(0.45, 0.8, 1.0));
+      col = room * step(0.3, s) * (0.12 + 0.3 * smoothstep(0.6, 3.4, vKitWorld.y));
+    }
+    totalEmissiveRadiance += col * win * uNight;
+  }
+}`;
+
 let loaded: CityKit | null = null;
 /** how many of each model the city placed (for tests and tuning) */
 export const kitPlaced: Record<string, number> = {};
 /** the alleys' first mouths, at the kerb, and the way in (for tests) */
 export const kitAlleys: { x: number; z: number; dx: number; dz: number }[] = [];
+/** the walls of the kit city's buildings that face a street or an alley (for the night lights, sky/neon.ts) */
+export const kitFronts: StreetFront[] = [];
+/** where the kit city's street lights shine from: the middle of each lamp's lens (for the night lights) */
+export const kitLamps: StreetLamp[] = [];
 /** the kit, once loadCityKit() has run (null for the classic city) */
 export const cityKit = (): CityKit | null => loaded;
 
@@ -305,6 +350,11 @@ export function dressKitCity(scene: THREE.Scene, world: RAPIER.World, kit: CityK
   const put = (name: string, x: number, y: number, z: number, yaw: number, v: Variant = {}, kind: Kind = 'major') => {
     const c = chunkOf(x, z), m = matrix(x, y, z, yaw, v);
     kitPlaced[name] = (kitPlaced[name] ?? 0) + 1;
+    if (name === 'prop_streetlight') {
+      // the lens, under the end of the arm (the model's arm reaches toward local −Z)
+      const lens = new THREE.Vector3(0, 7.28, -1.65).applyMatrix4(m), arm = new THREE.Vector3(0, 0, -1).transformDirection(m);
+      kitLamps.push({ x: lens.x, y: lens.y, z: lens.z, dx: arm.x, dz: arm.z });
+    }
     const full = kit.geo.get(name), lod1 = kit.geo.get(`${name}_LOD1`) ?? full;
     if (!full || !lod1) { console.warn('city kit: no model', name); return; }
     c.near.add(high ? full : lod1, m, v);
@@ -316,6 +366,14 @@ export function dressKitCity(scene: THREE.Scene, world: RAPIER.World, kit: CityK
       const wall = kit.wall.get(name) ?? 3;
       const layer = 9 + (v.walls && wall <= 3 ? v.walls[wall - 1] : wall);
       c.far.addBox(x + lc.x, y, z + lc.z, (bb.max.x - bb.min.x) * sx, (bb.max.z - bb.min.z) * sz, bb.max.y * sy, yaw, layer, v.tint);
+      // its fronts: the kit's buildings look toward local −Z; a corner building also to the side (+X, the "L" one −X)
+      const w = (bb.max.x - bb.min.x) * sx, d = (bb.max.z - bb.min.z) * sz, h = bb.max.y * sy;
+      const cs = Math.cos(yaw), sn = Math.sin(yaw), fx = -sn, fz = -cs;
+      kitFronts.push({ x: x + lc.x + fx * d / 2, z: z + lc.z + fz * d / 2, nx: fx, nz: fz, w, h });
+      if (name.startsWith('bldg_corner')) {
+        const k = (name.endsWith('_L') ? -1 : 1) * (v.mirror ? -1 : 1), ox = cs * k, oz = -sn * k;
+        kitFronts.push({ x: x + lc.x + ox * w / 2, z: z + lc.z + oz * w / 2, nx: ox, nz: oz, w: d, h });
+      }
     }
   };
   const size = (name: string) => kit.geo.get(name)!.boundingBox!.getSize(new THREE.Vector3());
@@ -352,16 +410,20 @@ export function dressKitCity(scene: THREE.Scene, world: RAPIER.World, kit: CityK
     const tint = new THREE.Color().setHSL(0.08 + rnd() * 0.5, rnd() * 0.12, 0.82 + rnd() * 0.18);
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, c = chunkOf(cx, cz);
     const levels = high ? [c.near, c.mid, c.far] : [c.near, c.far];
-    let w = x1 - x0, d = z1 - z0, y = CURB_H, left = h;
+    let w = x1 - x0, d = z1 - z0, y = CURB_H, left = h, base = h;
     const steps = h > 34 ? Math.floor(rnd() * 3) : 0;
     for (let k = 0; k <= steps; k++) {
       const part = k === steps ? left : left * (0.5 + rnd() * 0.25);
       for (const b of levels) b.addBox(cx, y, cz, w, d, part, 0, layer, tint, rough);
+      if (k === 0) base = part;
       y += part; left -= part;
       w *= 0.7 + rnd() * 0.12; d *= 0.7 + rnd() * 0.12;
     }
     for (const b of levels) b.addBox(cx + (rnd() - 0.5) * w * 0.3, y, cz + (rnd() - 0.5) * d * 0.3, w * 0.35, d * 0.35, 3, 0, CONCRETE, undefined, 0.9);
-    if (collide) world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, h / 2, (z1 - z0) / 2).setTranslation(cx, CURB_H + h / 2, cz).setFriction(0.8), fixed);
+    if (collide) {
+      world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, h / 2, (z1 - z0) / 2).setTranslation(cx, CURB_H + h / 2, cz).setFriction(0.8), fixed);
+      kitFronts.push(...streetFronts(x0, x1, z0, z1, base, base)); // the street walls end where the tower steps back
+    }
     kitPlaced.tower = (kitPlaced.tower ?? 0) + 1;
   };
   /** clear ground (the alleys' mouths): no street furniture here */

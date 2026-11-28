@@ -50,8 +50,8 @@ Parts talk to each other only through these, so one can change without breaking 
   [`game/public/cars/README.md`](game/public/cars/README.md).
 - **The world** gives the game: a road network for traffic, spawn points, collision geometry and the
   ground height. A new map must keep providing these, so traffic, the player and the car still work.
-- **Feature flags:** anything new is **off by default** and switched on by a URL flag
-  (`?map=munich`, `?car=premium`). With no flags, the game behaves exactly as on `main` today.
+- **Feature flags:** a new feature can be on by default; give it a URL flag to switch it (`?time=off`,
+  `?map=munich`), so the game can still be checked without it.
 
 ## 5. Checks every pull request must pass
 

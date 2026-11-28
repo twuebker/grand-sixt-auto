@@ -23,7 +23,8 @@ export function registerLotChat(open: () => void): void { lotChat = open; }
 /** a dialog of the visit is open: the game takes no driving input */
 export const visitBusy = (): boolean => menuOpen() || checkoutOpen() || (driveChat?.blocking ?? false);
 
-export function startVisit(site: string, carId: string | null): void {
+/** `extra`: more menu entries from elsewhere in the game (e.g. the time of day, sky/settings.ts), before checkout */
+export function startVisit(site: string, carId: string | null, extra: MenuItem[] = []): void {
   if (carId) saveBooking({ car: carId });
   const onLot = site === 'lot';
   const chat = () => {
@@ -46,6 +47,7 @@ export function startVisit(site: string, carId: string | null): void {
       items: ROUTES.map((r) => ({ id: `route-${r.env}`, icon: r.icon, label: r.label, hint: r.hint, on: r.env === currentRoute(),
         run: () => testDriveIn(carId ?? booking().car ?? 'premium', r.env) })) },
     { id: 'chat', icon: '💬', label: 'Ask SIXT AI', hint: 'Trips, dates, the right car', run: chat },
+    ...extra,
     { id: 'checkout', icon: '🛒', label: 'Checkout', hint: carId ? 'Book this one' : 'Book your pick', run: () => void openCheckout({ current: carId ?? undefined, testDrive: (id) => testDriveIn(id, 'city'), toLot: () => backToLot() }) },
   ];
   addMenu(items);

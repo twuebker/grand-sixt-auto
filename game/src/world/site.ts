@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import type { Assets, Furniture } from '../core/assets';
 import type { InstanceCuller } from './instanceCuller';
-import { buildCity } from './city';
+import { buildCity, type CitySpots } from './city';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './layout';
 import { LOT_SITE } from './lot';
 import { MOUNTAIN_SITE } from './mountain';
@@ -25,7 +25,7 @@ export interface SiteControls {
 export interface Site {
   id: 'city' | 'lot' | 'mountain' | 'highway';
   /** static ground, buildings, markings + colliders */
-  build(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void };
+  build(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void; spots?: CitySpots };
   /** drivable cars (ground position, heading). The first is the test-drive car. */
   cars: { pos: THREE.Vector3; yaw: number }[];
   /** where the player starts on foot, and the camera's starting view direction (0 = looking along +Z) */

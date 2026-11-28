@@ -6,6 +6,7 @@ import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
 import { activeSite, type SiteControls } from './world/site';
 import { InstanceCuller } from './world/instanceCuller';
+import { createSky, timeMenuItem } from './sky';
 import { DynamicProps } from './world/props';
 import { contactShadows } from './car/contactShadow';
 import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
@@ -78,7 +79,7 @@ async function main() {
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
   // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)
-  startVisit(activeSite().id, ownModel?.id ?? null);
+  startVisit(activeSite().id, ownModel?.id ?? null, [timeMenuItem()]);
   performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -91,7 +92,9 @@ async function main() {
   if (site.grip) setActiveCar(withGrip(ACTIVE_CAR, site.grip));
   // no road network off the city: no traffic, pedestrians, traffic lights or road props
   if (!site.streetLife) Object.assign(quality, { trafficCount: 0, pedCount: 0 });
-  const { culler, addFurniture } = site.build(scene, world, assets);
+  const { culler, addFurniture, spots } = site.build(scene, world, assets);
+  // the day and night cycle with neon city lights (sky/): on for test drives, picked in the menu, ?time= to test
+  const sky = createSky(scene, env, assets, culler, site.id, spots);
   let cullerDirty = false;
   InstanceCuller.attachShadowCamera(env.sun);
   const props = site.streetLife ? new DynamicProps(scene, world) : null;
@@ -400,6 +403,7 @@ async function main() {
     cam.update(dt, s, target);
     site.update?.(dt, cam.camera);
     damage?.update(dt, driving, cam.camera);
+    sky?.update(realDt, driving, cam.camera.position);
     env.follow(focus);
     audio.update(driving ? (driving as Vehicle).telemetry : null);
     crash?.update();
@@ -421,7 +425,7 @@ async function main() {
   Object.assign(window, {
     game: {
       scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER, damage, crash,
-      site: site.id, ambient, kitPlaced, kitAlleys,
+      site: site.id, ambient, sky, kitPlaced, kitAlleys,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
