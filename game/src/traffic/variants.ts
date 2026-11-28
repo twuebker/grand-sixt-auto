@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
-import { gltfLoader } from '../core/assets';
 import { quality } from '../core/config';
 import { DEFAULT_CAR, type CarSpec } from '../car/carSpec';
 import { fetchCarFile, type CarFile } from '../car/carFile';
-import { toFloat32 } from '../car/merge';
+import { buildShape, FRONT_OVERHANG, type ShapeKind } from './shapes';
 
 /**
  * Traffic car variants. Two kinds, both one instanced draw set per shape (never one draw per car):
  *  - the car files without their own 3D model, drawn as the instanced sedan model stretched to their spec-sheet size;
- *  - a few everyday shapes with their own low-poly model (`shape`): SUV, delivery van, pickup, in their own colours
- *    (no Sixt livery: that is applied at runtime by product/, never here).
+ *  - a few everyday shapes built in code in the same plain style (`shape`, see shapes.ts): SUV, delivery van, pickup.
+ *    Only their spec-sheet sizes come from the car files; the rental fleet's 3D models are never used here.
  * Shared by every traffic system (traffic.ts, and the tile map's graphTraffic.ts): load once with
  * `trafficVariants()`, deal one per car with `pickVariant()`, size its kinematic body with `trafficCollider()`, and
- * draw it with `bodyMatrix()` / `wheelMatrix()` (on `v.shape`'s meshes, or the sedan's when it has none).
+ * draw it with `bodyMatrix()` (on `v.shape`'s meshes, or the sedan's when it has none) and `wheelMatrix()` (always the
+ * sedan's wheels).
  *
  * Frames: "ground frame" = car origin on the road (y = 0), +Z forward, +X left (as CarSpec). The kinematic body
  * sits `dims.rideHeight` above it.
@@ -34,18 +34,21 @@ export interface TrafficVariant {
   shape: TrafficShape | null;
 }
 
-/** A model of its own: body in the ground frame, one wheel centred on its axle (axle along X, outside = +X). */
+/** A body built in code (shapes.ts), in the ground frame: painted panels and dark parts (glass, trim, lamps). */
 export interface TrafficShape {
   id: string;
-  body: THREE.BufferGeometry;
-  wheel: THREE.BufferGeometry;
-  material: THREE.Material;
+  paint: THREE.BufferGeometry;
+  dark: THREE.BufferGeometry;
 }
 
-/** The car files without their own model that traffic draws on the stretched sedan (public/cars/<id>.json). */
+/** The car files traffic draws on the stretched sedan (public/cars/<id>.json). */
 export const TRAFFIC_CARS = ['sedan', 'compact', 'economy', 'electric', 'estate', 'convertible', 'minibus'];
-/** Car files whose own low-poly model (`model.lo`) traffic draws, in order; quality.trafficShapes takes the first N. */
-export const TRAFFIC_SHAPE_CARS = ['suv', 'transporter', 'pickup-electric'];
+/** Shapes of their own, in order; quality.trafficShapes takes the first N. Sized from a car file, or from the spec
+ *  given here (the pickup: an everyday mid-size double cab; the car files' pickups are special cars). */
+export const TRAFFIC_SHAPE_CARS: [string, ShapeKind, Specs?][] = [
+  ['suv', 'suv'], ['transporter', 'van'],
+  ['pickup', 'pickup', { lengthMm: 5300, widthMm: 1860, heightMm: 1800, wheelbaseMm: 3220, trackMm: 1580, tyreSize: '255/70 R16', tyreWidthMm: 255 } as Specs],
+];
 
 const S = DEFAULT_CAR.dims;
 /** The sedan's body width without mirrors (sedan.json widthMm); dims.halfWidth is measured over the mirrors. */
@@ -88,74 +91,42 @@ export function variantFromFile(f: CarFile): TrafficVariant {
   return stretched(f.id, dims, sx, sy, sz, w.widthMm);
 }
 
-/** World-space geometry of a mesh, as float32 (the models are meshopt-quantized). */
-function baked(m: THREE.Mesh): THREE.BufferGeometry {
-  m.updateWorldMatrix(true, false);
-  return toFloat32(m.geometry).applyMatrix4(m.matrixWorld);
-}
-
 /**
- * A car file with its own low-poly model (fleet/*_lo.glb: +Z forward, ground y = 0, metres, wheel nodes FL FR RL RR,
- * one material). The model is fitted to the spec sheet (it is built to it, so the fit is ~1), the wheels sit at the
- * spec-sheet wheelbase and track around the model's axle midpoint.
+ * A car file drawn as a shape of its own (shapes.ts), built to its spec-sheet length, width and height, with the
+ * wheels at its wheelbase and track. The wheels are the sedan's, scaled to the tyre.
  */
-export function variantFromModel(f: CarFile, model: THREE.Object3D): TrafficVariant {
+export function variantFromShape(f: Pick<CarFile, 'id' | 'specs'>, kind: ShapeKind): TrafficVariant {
   const s = f.specs as Specs, w = wheels(s);
-  let bodyMesh: THREE.Mesh | undefined;
-  const wheel: Record<string, THREE.Mesh> = {};
-  model.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const n = /^(FL|FR|RL|RR)/.exec(m.name) ?? /^(FL|FR|RL|RR)/.exec(m.parent?.name ?? '');
-    if (n) wheel[n[1]] = m; else bodyMesh ??= m;
-  });
-  if (!bodyMesh || !wheel.FL || !wheel.RL) throw new Error(`${f.id}: model needs a body and FL / RL wheels`);
-  const body = baked(bodyMesh);
-  body.computeBoundingBox();
-  const bb = body.boundingBox!;
-  const sx = s.widthMm / 1000 / (bb.max.x - bb.min.x), sy = s.heightMm / 1000 / bb.max.y, sz = s.lengthMm / 1000 / (bb.max.z - bb.min.z);
-  // one wheel, centred on its axle
-  const wg = baked(wheel.FL);
-  wg.computeBoundingBox();
-  const wc = wg.boundingBox!.getCenter(new THREE.Vector3()), rModel = (wg.boundingBox!.max.y - wg.boundingBox!.min.y) / 2;
-  wg.translate(-wc.x, -wc.y, -wc.z);
-  const zF = wc.z, zR = new THREE.Box3().setFromObject(wheel.RL).getCenter(new THREE.Vector3()).z;
-  const midZ = ((zF + zR) / 2) * sz;
-  const H = s.heightMm / 1000;
+  const L = s.lengthMm / 1000, W = s.widthMm / 1000, H = s.heightMm / 1000;
+  const zF = L / 2 - (L - w.wheelbase) * FRONT_OVERHANG[kind];
   const rideHeight = w.r + DEFAULT_CAR.tuning.suspRest - 0.05; // as car/carFile.ts carSpecFromFile
   const dims: CarSpec['dims'] = {
-    halfWidth: s.widthMm / 2000, halfLength: s.lengthMm / 2000, centerZ: ((bb.max.z + bb.min.z) / 2) * sz, height: H,
-    wheelRadius: w.r, wheelX: w.track / 2, wheelZFront: midZ + w.wheelbase / 2, wheelZRear: midZ - w.wheelbase / 2,
-    wheelCenterY: w.r, rideHeight,
+    halfWidth: W / 2, halfLength: L / 2, centerZ: 0, height: H, wheelRadius: w.r, wheelX: w.track / 2,
+    wheelZFront: zF, wheelZRear: zF - w.wheelbase, wheelCenterY: w.r, rideHeight,
   };
-  const ws = w.r / rModel;
-  const material = bodyMesh.material as THREE.Material;
+  const ws = w.r / S.wheelRadius;
   return {
-    id: f.id, dims, body: new THREE.Matrix4().makeScale(sx, sy, sz),
+    id: f.id, dims, body: new THREE.Matrix4(),
     shadow: new THREE.Matrix4().makeScale(dims.halfWidth / S.halfWidth, 1, dims.halfLength / S.halfLength)
-      .multiply(new THREE.Matrix4().makeTranslation(0, S.rideHeight, dims.centerZ * S.halfLength / dims.halfLength)),
-    wheelScale: new THREE.Vector3(ws, ws, ws),
+      .multiply(new THREE.Matrix4().makeTranslation(0, S.rideHeight, -S.centerZ)),
+    wheelScale: new THREE.Vector3(w.widthMm / SEDAN_TYRE_MM, ws, ws),
     // the same share of the height as the sedan's box (9 % … 84 % of the roof height)
     box: { halfY: 0.375 * H, y: 0.465 * H - rideHeight },
-    shape: { id: f.id, body, wheel: wg, material },
+    shape: { id: f.id, ...buildShape(kind, { L, W, H, r: w.r, zF, zR: zF - w.wheelbase }) },
   };
 }
 
 let loading: Promise<TrafficVariant[]> | null = null;
 /**
- * Load the traffic variants once: the stretched-sedan car files, plus the first `shapes` cars with their own model
- * (quality.trafficShapes). A file or model that can't be read is left out.
+ * Load the traffic variants once: the stretched-sedan car files, plus the first `shapes` cars drawn as a shape of
+ * their own (quality.trafficShapes). A car file that can't be read is left out.
  */
 export function trafficVariants(shapes: number = quality.trafficShapes): Promise<TrafficVariant[]> {
   const skip = (e: unknown) => { console.warn('[traffic]', e); return null; };
-  const gltf = gltfLoader();
-  const withModel = (id: string) => fetchCarFile(id).then(async (f) => {
-    if (!f.model) throw new Error(`${id}: no model`);
-    return variantFromModel(f, (await gltf.loadAsync(import.meta.env.BASE_URL + 'assets/' + f.model.lo)).scene);
-  });
   loading ??= Promise.all([
     ...TRAFFIC_CARS.map((id) => fetchCarFile(id).then(variantFromFile).catch(skip)),
-    ...TRAFFIC_SHAPE_CARS.slice(0, shapes).map((id) => withModel(id).catch(skip)),
+    ...TRAFFIC_SHAPE_CARS.slice(0, shapes).map(([id, kind, specs]) =>
+      (specs ? Promise.resolve({ id, specs }) : fetchCarFile(id)).then((f) => variantFromShape(f, kind)).catch(skip)),
   ]).then((vs) => { const ok = vs.filter((v): v is TrafficVariant => v !== null); return ok.length ? ok : [SEDAN_VARIANT]; });
   return loading;
 }
@@ -185,18 +156,14 @@ export function bodyMatrix(v: TrafficVariant, ground: THREE.Matrix4, out: THREE.
   return out.multiplyMatrices(ground, v.body);
 }
 
-const _wp = new THREE.Vector3(), _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion(), _ws = new THREE.Vector3();
-const _x = new THREE.Vector3(1, 0, 0), _y = new THREE.Vector3(0, 1, 0);
+const _wp = new THREE.Vector3(), _wq = new THREE.Quaternion(), _ws = new THREE.Vector3();
+const _x = new THREE.Vector3(1, 0, 0);
 /** World matrix of wheel k (0 FL, 1 FR, 2 RL, 3 RR) spun by `spin` rad, for a car whose ground-frame pose is `ground`. */
 export function wheelMatrix(v: TrafficVariant, k: number, spin: number, ground: THREE.Matrix4, out: THREE.Matrix4): THREE.Matrix4 {
   const d = v.dims, left = k % 2 === 0;
   _wp.set(left ? d.wheelX : -d.wheelX, d.wheelCenterY, k < 2 ? d.wheelZFront : d.wheelZRear);
   _ws.copy(v.wheelScale);
   _wq.setFromAxisAngle(_x, spin);
-  if (!left) {
-    // right-hand wheels: the sedan mirrors its left wheel (as before); a model's own wheel is turned round, so its
-    // faces keep their winding
-    if (v.shape) _wq.multiply(_wq2.setFromAxisAngle(_y, Math.PI)); // spin about the car's axle after turning else _ws.x = -_ws.x;
-  }
+  if (!left) _ws.x = -_ws.x; // right-hand wheels: the sedan's left wheel, mirrored
   return out.compose(_wp, _wq, _ws).premultiply(ground);
 }
