@@ -22,9 +22,8 @@ Current phase: **the base** (driving, entering and exiting cars, world, traffic,
 ## Hard rules
 1. **Phone performance is non-negotiable.** On the Low and Medium tiers: ≥ 30 fps on a 375×812 viewport with 4× CPU throttling, ≤ 100 draw calls, ≤ 300k triangles on screen, pixel ratio ≤ 1.5, textures ≤ 1k. On desktop High: 60 fps. Extra realism goes into the **High** tier, never at the cost of Low. Use instancing, LOD and compressed textures (KTX2/meshopt).
 2. **Camera:** third-person chase cam behind the car by default, plus a cockpit or hood cam. Never top-down as the main view.
-3. **Assets: CC0 first** (Poly Haven, ambientCG, Kenney, Quaternius). CC-BY is OK only with an entry in `game/CREDITS.md`. No NC, ND, GPL or share-alike art. **No real manufacturer logos or badges.** OSM data requires "© OpenStreetMap contributors".
-4. **Downloads** go to a temporary folder first. Only download from the sources above, and never run anything you downloaded.
-5. **No guns or violence theme.** This is a Sixt brand demo.
+3. **Downloads** go to a temporary folder first. Only download from the sources above, and never run anything you downloaded.
+4. **No guns or violence theme.** This is a Sixt brand demo.
 
 ## Protect the base
 The base game (drive, enter and exit cars, city, traffic, pedestrians, mobile) must always keep working. Any feature beyond it, such as environment and route selection, weather or seasons:
