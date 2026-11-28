@@ -59,6 +59,7 @@ export function showWelcome(actions: { chat(): void }): void {
     open = false;
     window.removeEventListener('keydown', onKey, true);
     wrap.classList.remove('open');
+    wrap.style.pointerEvents = 'none'; // the fading card must not eat the next tap
     setTimeout(() => { wrap.remove(); then?.(); }, 250);
   };
   const onKey = (ev: KeyboardEvent) => {
