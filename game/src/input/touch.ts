@@ -15,6 +15,12 @@ export function steerCurve(x: number): number {
 }
 
 /** On-screen joystick (left), pedals + action buttons (right), drag-to-look on the rest of the screen. */
+/** What the touch controls need from the driven car (a Vehicle fits): speed in m/s and the body's rotation. */
+export interface DriveCar {
+  speed: number;
+  body: { rotation(): { x: number; y: number; z: number; w: number } };
+}
+
 export class TouchControls {
   private joyX = 0;
   private joyY = 0;
@@ -25,16 +31,45 @@ export class TouchControls {
   private driving = false;
   private speed = 0; // m/s
   private exitTimer = 0;
+  private enterLabel = '';
+  private stuckSince = 0;  // ms timestamp the car started looking stuck, 0 = not stuck
+  private muted = false;
+  private enterBtn!: HTMLElement;
+  private muteBtn!: HTMLElement;
+  /** Called by the mute icon (wired to the car audio in main.ts; M does the same on a keyboard). */
+  onMute: (() => void) | null = null;
+
+  /** The reset button shows only after the car looks stuck this long (throttle held, no speed) or is tipped over. */
+  static readonly STUCK_MS = 2000;
 
   /** Leaving a moving car (> 10 km/h) needs E held this long, so a mis-tap next to the pedals can't throw you out. */
   static readonly EXIT_HOLD_MS = 450;
   static readonly EXIT_HOLD_SPEED = 10 / 3.6;
 
-  /** Set every frame: whether the player drives, and how fast (steering curve, hold-to-exit). */
-  setDriveContext(driving: boolean, speedMs: number): void {
-    this.driving = driving;
-    this.speed = Math.abs(speedMs);
-    document.body.classList.toggle('exit-hold', driving && this.speed > TouchControls.EXIT_HOLD_SPEED);
+  /**
+   * Set every frame: the driven car (null on foot) and whether a car is near enough to get in. Drives the steering
+   * curve, hold-to-exit, the Enter / Exit label and the reset button.
+   */
+  setDriveContext(car: DriveCar | null, nearCar: boolean): void {
+    this.driving = !!car;
+    this.speed = car ? Math.abs(car.speed) : 0;
+    const body = document.body.classList;
+    body.toggle('exit-hold', this.driving && this.speed > TouchControls.EXIT_HOLD_SPEED);
+
+    const label = car ? 'Exit' : nearCar ? 'Enter' : 'E';
+    if (label !== this.enterLabel) { this.enterLabel = label; this.enterBtn.textContent = label; this.enterBtn.classList.toggle('word', label !== 'E'); }
+
+    // stuck: tipped more than 60° (car up axis y < cos 60°), or pedal held for STUCK_MS without getting anywhere
+    let stuck = false;
+    if (car) {
+      const r = car.body.rotation();
+      const upY = 1 - 2 * (r.x * r.x + r.z * r.z);
+      stuck = upY < 0.5 || ((this.gas || this.brake) && this.speed < 0.5);
+    }
+    const now = performance.now();
+    if (!stuck) this.stuckSince = 0;
+    else if (!this.stuckSince) this.stuckSince = now;
+    body.toggle('car-stuck', this.stuckSince > 0 && now - this.stuckSince > TouchControls.STUCK_MS);
   }
 
   constructor(state: InputState) {
@@ -47,8 +82,13 @@ export class TouchControls {
       <div class="tbtn tbtn-brake" data-b="brake">BRAKE</div>
       <div class="tbtn tbtn-hand" data-b="hand">DRIFT</div>
       <div class="tbtn tbtn-jump" data-b="jump">JUMP</div>
-      <div class="tbtn tbtn-enter" data-b="enter">E</div>`;
+      <div class="tbtn tbtn-enter" data-b="enter">E</div>
+      <div class="tbtn tbtn-reset" data-b="reset" aria-label="Reset car">RESET</div>
+      <div class="tbtn tbtn-icon tbtn-lights" data-b="lights" aria-label="Lights"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M10 6C6 6 4 9 4 12s2 6 6 6h1V6z" fill="currentColor"/><path d="M14 8h7M14 12h7M14 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <div class="tbtn tbtn-icon tbtn-mute" data-b="mute" aria-label="Sound"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cross" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>`;
     document.body.appendChild(root);
+    this.enterBtn = root.querySelector<HTMLElement>('.tbtn-enter')!;
+    this.muteBtn = root.querySelector<HTMLElement>('.tbtn-mute')!;
 
     // --- joystick (floating: centres where the thumb lands) ---
     const joy = root.querySelector<HTMLElement>('.joy')!;
@@ -94,6 +134,9 @@ export class TouchControls {
         if (name === 'brake') this.brake = on;
         if (name === 'hand') this.hand = on;
         if (name === 'jump') this.jump = on;
+        if (on && name === 'reset') { state.reset = true; this.stuckSince = 0; document.body.classList.remove('car-stuck'); }
+        if (on && name === 'lights') state.lights = true;
+        if (on && name === 'mute') { this.muted = !this.muted; this.muteBtn.classList.toggle('off', this.muted); this.onMute?.(); }
         if (name === 'enter') {
           clearTimeout(this.exitTimer);
           btn.classList.remove('holding');
@@ -133,5 +176,7 @@ export class TouchControls {
     if (this.brake) s.brake = 1;
     if (this.hand) s.handbrake = true;
     if (this.jump) s.jump = true;
+    // on foot, pushing the stick (almost) to the edge runs, like Shift on a keyboard
+    if (!this.driving && Math.hypot(this.joyX, this.joyY) > 0.9) s.sprint = true;
   }
 }

@@ -151,6 +151,7 @@ async function main() {
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
+  input.onMute = () => audio.toggleMute();
   // ?crash=1: slow motion, screen effects, vibration, crash sounds and the §4 crash event (crash/), on top of the
   // damage system, which detects the hits; off by default
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
@@ -288,7 +289,7 @@ async function main() {
     const realDt = Math.min(clock.getDelta(), 0.1);
     // the crash slow motion scales the game's time step here, and only here (?crash=1)
     const dt = crash ? crash.frame(realDt) : realDt;
-    input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
+    input.setDriveContext(driving as Vehicle | null, !driving && !!nearestVehicle());
     input.update();
     const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
     const s = busy ? idle : input.state;

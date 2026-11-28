@@ -425,6 +425,10 @@ if (ONLY !== 'touch') {
     window.visible = (sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
       return r.width > 20 && r.height > 20 && r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 && r.top >= 0 && s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0; };
   });
+  await P('touch', 'start screen', '"Tap to start" covers the game; a tap removes it', async () => {
+    const shown = visible('.start-screen'); document.querySelector('.start-screen')?.click(); await frames(2);
+    return { pass: shown && !document.querySelector('.start-screen'), detail: `shown ${shown}, after tap ${document.querySelector('.start-screen') ? 'still there' : 'gone'}` };
+  });
   await P('touch', 'touch UI shown on foot', 'joystick, JUMP, E visible and inside 375×812; no CAM button', async () => {
     const v = ['.joy', '.tbtn-jump', '.tbtn-enter'].map((s) => `${s}:${visible(s)}`);
     return { pass: v.every((x) => x.endsWith('true')) && !document.querySelector('.tbtn-cam'), detail: v.join(' ') };
@@ -450,16 +454,45 @@ if (ONLY !== 'touch') {
     app.dispatchEvent(new PointerEvent('pointerup', o(230)));
     return { pass: Math.abs(game.cam.viewYaw - y0) > 0.2, detail: `yaw ${(game.cam.viewYaw - y0).toFixed(2)} rad` };
   });
-  await P('touch', 'E button enters', 'tap E next to the car', async () => {
-    const v = game.vehicles[0]; const t = v.body.translation(); placePlayer(t.x + 2.2, t.z); await sleep(400);
-    await tap('.tbtn-enter'); await sleep(300);
-    return { pass: !!game.driving, detail: game.driving ? 'driving' : 'still on foot' };
+  await P('touch', 'sprint', 'joystick pushed to the edge runs (like Shift)', async () => {
+    await footStart(); const joy = document.querySelector('.joy'); const r = joy.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const o = (x, y) => ({ pointerId: 4, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true });
+    const run = async (dy) => { joy.dispatchEvent(new PointerEvent('pointerdown', o(cx, cy))); joy.dispatchEvent(new PointerEvent('pointermove', o(cx, cy - dy))); await sleep(300);
+      const a = ppos(); await sleep(1000); const d = ppos().distanceTo(a); joy.dispatchEvent(new PointerEvent('pointerup', o(cx, cy - dy))); await sleep(400); return d; };
+    const walk = await run(35), sprint = await run(60);
+    return { pass: sprint > walk * 1.3, detail: `64 % push: ${walk.toFixed(1)} m/s; full push: ${sprint.toFixed(1)} m/s` };
   });
-  await P('touch', 'driving UI', 'GAS, BRAKE, DRIFT, E visible and not overlapping', async () => {
-    const sels = ['.tbtn-gas', '.tbtn-brake', '.tbtn-hand', '.tbtn-enter', '.joy'];
+  await P('touch', 'E label', '"E" away from cars, "Enter" next to one', async () => {
+    const away = document.querySelector('.tbtn-enter').textContent;
+    const v = game.vehicles[0]; const t = v.body.translation(); placePlayer(t.x + 2.2, t.z); await sleep(400);
+    const near = document.querySelector('.tbtn-enter').textContent;
+    return { pass: away === 'E' && near === 'Enter', detail: `away "${away}", near "${near}"` };
+  });
+  await P('touch', 'E button enters', 'tap E next to the car', async () => {
+    await tap('.tbtn-enter'); await sleep(300);
+    return { pass: !!game.driving && document.querySelector('.tbtn-enter').textContent === 'Exit', detail: (game.driving ? 'driving' : 'still on foot') + `, label "${document.querySelector('.tbtn-enter').textContent}"` };
+  });
+  await P('touch', 'lights icon', 'toggles the head lamps', async () => {
+    const L = () => game.driving.visual.headlights; const a = L(); await tap('.tbtn-lights'); await frames(2); const b = L(); await tap('.tbtn-lights'); await frames(2);
+    return { pass: a !== b && L() === a, detail: `${a} → ${b} → ${L()}` };
+  });
+  await P('touch', 'mute icon', 'toggles the sound icon (and the car audio)', async () => {
+    await tap('.tbtn-mute'); const off = document.querySelector('.tbtn-mute').classList.contains('off'); await tap('.tbtn-mute');
+    return { pass: off && !document.querySelector('.tbtn-mute').classList.contains('off'), detail: `muted ${off}, then unmuted` };
+  });
+  await P('touch', 'reset button', 'hidden while driving normally; shows when the car is on its roof; tap resets it', async () => {
+    const normal = visible('.tbtn-reset'); const v = game.driving; const t = v.body.translation();
+    v.body.setTranslation({ x: t.x, y: t.y + 1.5, z: t.z }, true); v.body.setRotation({ x: 1, y: 0, z: 0, w: 0 }, true); v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    const t0 = performance.now(); while (!visible('.tbtn-reset') && performance.now() - t0 < 4000) await sleep(100);
+    const shownAfter = ((performance.now() - t0) / 1000).toFixed(1), shown = visible('.tbtn-reset');
+    if (shown) await tap('.tbtn-reset'); await sleep(800); const r = v.body.rotation(); const up = 1 - 2 * (r.x * r.x + r.z * r.z);
+    return { pass: !normal && shown && up > 0.9 && !visible('.tbtn-reset'), detail: `normally ${normal ? 'shown' : 'hidden'}; on its roof: shown after ${shownAfter} s; after tap upright ${up.toFixed(2)}` };
+  });
+  await P('touch', 'driving UI', 'GAS, BRAKE, DRIFT, E, lights, sound visible and not overlapping (nor the mode label)', async () => {
+    const sels = ['.tbtn-gas', '.tbtn-brake', '.tbtn-hand', '.tbtn-enter', '.tbtn-lights', '.tbtn-mute', '.hud-top-left', '.joy'];
     const rs = sels.map((s) => document.querySelector(s).getBoundingClientRect());
     let overlap = []; for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i], b = rs[j]; if (sels[i] === '.joy' || sels[j] === '.joy') continue; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap.push(sels[i] + '/' + sels[j]); }
-    const vis = sels.filter((s) => !visible(s));
+    const vis = sels.filter((s) => s !== '.hud-top-left' && !visible(s)); // the mode label is a short text line, only checked for overlaps
     return { pass: !vis.length && !overlap.length, detail: `hidden: ${vis.join(',') || 'none'}; overlaps: ${overlap.join(',') || 'none'}` };
   });
   await P('touch', 'GAS', 'hold GAS accelerates', async () => {
@@ -525,7 +558,7 @@ if (ONLY !== 'touch') {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`lot: ${e.message}`));
-  const ready = async () => { await page.waitForFunction(() => window.game && !document.getElementById('loading'), null, { timeout: 120000 }); await page.evaluate(HELPERS); await sleep(3000); };
+  const ready = async () => { await page.waitForFunction(() => window.game && !document.getElementById('loading'), null, { timeout: 120000 }); await page.evaluate(HELPERS); await page.evaluate(() => document.querySelector('.start-screen')?.click()); await sleep(3000); };
   const note = (name, expect, pass, detail) => { results.push({ area: 'touch lot', name, expect, pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  touch lot / ${name}: ${detail}`); };
   const rect = (sel) => page.evaluate((s) => { const el = document.querySelector(s); if (!el || getComputedStyle(el).display === 'none') return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sel);
   const overlaps = async (sels) => { const rs = []; for (const s of sels) { const r = await rect(s); if (r) rs.push([s, r]); } const o = [];

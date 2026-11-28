@@ -1,5 +1,5 @@
 import { isTouch } from '../core/config';
-import { TouchControls } from './touch';
+import { TouchControls, type DriveCar } from './touch';
 
 /**
  * Unified input state from keyboard, mouse and touch.
@@ -64,10 +64,13 @@ export class Input {
     if (isTouch) this.touch = new TouchControls(this.state);
   }
 
-  /** Driving state for the touch controls (steering curve, hold-to-exit at speed). Call every frame. */
-  setDriveContext(driving: boolean, speedMs: number): void {
-    this.touch?.setDriveContext(driving, speedMs);
+  /** Driving state for the touch controls (steering curve, hold-to-exit, Enter / Exit, reset). Call every frame. */
+  setDriveContext(car: DriveCar | null, nearCar: boolean): void {
+    this.touch?.setDriveContext(car, nearCar);
   }
+
+  /** The touch mute icon calls this (M on a keyboard is handled by the car audio itself). */
+  set onMute(fn: () => void) { if (this.touch) this.touch.onMute = fn; }
 
   setOnFoot(onFoot: boolean): void {
     document.body.classList.toggle('on-foot', onFoot);
