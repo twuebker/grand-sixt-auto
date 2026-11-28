@@ -69,7 +69,9 @@ async function main() {
     // traffic cars in their own sizes and shapes (the city, and the scenic sites with traffic of their own)
     trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
   ]);
-  if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
+  // the paint picked on the lot (if not the model's own) also picks the logo's colour (black on light, white on dark)
+  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] : undefined;
+  if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id, pickedPaint && pickedPaint !== ownModel.paints?.[0] ? pickedPaint : null)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
   // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)

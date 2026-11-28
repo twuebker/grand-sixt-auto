@@ -6,7 +6,7 @@ import { gltfLoader } from '../core/assets';
 import { toFloat32 } from '../car/merge';
 import { fetchCarFile, type CarFile } from '../car/carFile';
 import { LOGO, liveryEnabled, logoMesh, sideLogoGeometry } from './livery';
-import { LINEUP, liveryOf, type FleetLook } from './fleet';
+import { LINEUP, liveryOf, logoFor, type FleetLook } from './fleet';
 import { buildSixtSign } from './sixtSign';
 import { repaintTexture, repaintVertices } from './paint';
 
@@ -79,7 +79,8 @@ export async function buildShowroom(
 
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const buckets = new Map<string, { material: THREE.Material; geos: THREE.BufferGeometry[]; owners: number[] }>();
-  const logos: Record<keyof typeof LOGO, THREE.BufferGeometry[]> = { white: [], black: [] };
+  // every car's logo goes into both colours' meshes; the one not showing is folded away (setLogo below)
+  const logos: Record<keyof typeof LOGO, { geos: THREE.BufferGeometry[]; owners: number[] }> = { white: { geos: [], owners: [] }, black: { geos: [], owners: [] } };
   const cars: (DisplayCar & { order: number })[] = [];
   local.forEach(({ look, parts, merged, half, centre }, i) => {
     const pl = places[i];
@@ -99,7 +100,7 @@ export async function buildShowroom(
     if (liveryEnabled) {
       const l = liveryOf(look, half.x);
       const logo = sideLogoGeometry(merged, l.center, l.width, l.aspect, l.depth);
-      if (logo) logos[look.logo].push(logo.applyMatrix4(place));
+      if (logo) { logo.applyMatrix4(place); for (const k of ['white', 'black'] as const) { logos[k].geos.push(logo.clone()); logos[k].owners.push(i); } }
       else console.warn('showroom: no surface for the logo on', look.car);
     }
   });
@@ -116,9 +117,25 @@ export async function buildShowroom(
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  const logoRanges: { colour: keyof typeof LOGO; geo: THREE.BufferGeometry; car: number; start: number; count: number }[] = [];
   for (const k of Object.keys(logos) as (keyof typeof LOGO)[]) {
-    if (logos[k].length) group.add(logoMesh(mergeGeometries(logos[k])!, LOGO[k].texture));
+    if (!logos[k].geos.length) continue;
+    const geo = mergeGeometries(logos[k].geos)!;
+    geo.userData.orig = Float32Array.from(geo.getAttribute('position').array as Float32Array);
+    let start = 0;
+    logos[k].geos.forEach((g, n) => { const c = g.getAttribute('position').count; logoRanges.push({ colour: k, geo, car: logos[k].owners[n], start, count: c }); start += c; });
+    group.add(logoMesh(geo, LOGO[k].texture));
   }
+  /** show car i's logo in `colour`: its range in the other colour's mesh collapses to a point */
+  const setLogo = (i: number, colour: keyof typeof LOGO) => {
+    for (const r of logoRanges) {
+      if (r.car !== i) continue;
+      const p = r.geo.getAttribute('position') as THREE.BufferAttribute, a = p.array as Float32Array, o = r.geo.userData.orig as Float32Array;
+      for (let v = r.start; v < r.start + r.count; v++) for (let c = 0; c < 3; c++) a[v * 3 + c] = r.colour === colour ? o[v * 3 + c] : o[r.start * 3 + c];
+      p.needsUpdate = true;
+    }
+  };
+  LINEUP.forEach((look, i) => setLogo(i, look.logo));
   await renderer.compileAsync(group, camera, scene);
   scene.add(group);
 
@@ -139,6 +156,7 @@ export async function buildShowroom(
     paint(carId, hex) {
       const i = LINEUP.findIndex((l) => l.car === carId), look = LINEUP[i];
       if (i < 0 || !look.paintKey) return;
+      setLogo(i, hex ? logoFor(hex) : look.logo); // black letters on light paint, white on dark
       for (const r of ranges) {
         if (r.car !== i) continue;
         if (look.paintTexture) { if ((r.mat as THREE.MeshStandardMaterial).map) repaintTexture(r.mat as THREE.MeshStandardMaterial, look.paintKey, hex); }

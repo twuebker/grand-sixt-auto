@@ -50,9 +50,17 @@ export function lookOf(carId: string): FleetLook | undefined {
 }
 
 /** What a car file doesn't hold, for turning it into a drivable CarSpec (src/car/carFile.ts). */
-export function carExtras(carId: string): CarExtras {
-  const look = lookOf(carId);
-  if (!look) return {};
+/** The logo for a paint: black letters on light paint, white letters on dark (by its brightness). */
+export function logoFor(hex: string): keyof typeof LOGO {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? 'black' : 'white';
+}
+
+/** `paint`: a colour picked instead of the model's own, which then also picks the logo's colour */
+export function carExtras(carId: string, paint?: string | null): CarExtras {
+  const own = lookOf(carId);
+  if (!own) return {};
+  const look = paint ? { ...own, logo: logoFor(paint) } : own;
   return { livery: (halfWidth) => liveryOf(look, halfWidth), hollowCabin: look.hollowCabin, eye: look.eye };
 }
 
