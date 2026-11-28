@@ -19,6 +19,7 @@ import { booking } from './product/booking';
 import { lookOf } from './product/fleet';
 import { repaintModel } from './product/paint';
 import { Vehicle, type DriveInput } from './car/vehicle';
+import { Bike, buildBikeVisual } from './car/bike';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
 import { Traffic, type Obstacle } from './traffic/traffic';
@@ -115,11 +116,14 @@ async function main() {
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
   let hero: CarVisual | null = null;
   let heroHolder: Vehicle | null = null;
-  const loVisuals: CarVisual[] = site.cars.map((_, i) => buildLoCar(assets.carLo, colors[i % colors.length]));
+  const loVisuals: CarVisual[] = site.cars.map((_, i) => ACTIVE_CAR.bike ? buildBikeVisual(assets.carLo, ACTIVE_CAR) : buildLoCar(assets.carLo, colors[i % colors.length]));
   const heroColors = new Map<CarVisual, number>();
   // the test-drive car takes the selected spec; parked cars too when they show its model, else they stay sedans
   const parkedSpec = ACTIVE_CAR.models.lo === DEFAULT_CAR.models.lo ? DEFAULT_CAR : ACTIVE_CAR;
-  const vehicles: Vehicle[] = site.cars.map((c, i) => new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i], i === 0 ? ACTIVE_CAR : parkedSpec, vopts));
+  const vehicles: Vehicle[] = site.cars.map((c, i) => {
+    const spec = i === 0 ? ACTIVE_CAR : parkedSpec; // a motorbike (car/bike.ts) has its own riding physics
+    return spec.bike ? new Bike(scene, world, c.pos, c.yaw, loVisuals[i], spec, vopts) : new Vehicle(scene, world, c.pos, c.yaw, loVisuals[i], spec, vopts);
+  });
   vehicles.forEach((v, i) => heroColors.set(v.visual, colors[i % colors.length]));
   const vehicleLo = new Map<Vehicle, CarVisual>(vehicles.map((v) => [v, v.visual]));
   let heroPaint: THREE.MeshPhysicalMaterial | null = null;
@@ -156,7 +160,7 @@ async function main() {
   // screen stays up until these are in (see `streamed` below), so nothing pops in and no placeholder shows
   const streamed: Promise<unknown>[] = [];
   streamed.push(loadHeroModel().then(async (gltf) => {
-    const h = buildHeroCar(gltf, colors[0]);
+    const h = ACTIVE_CAR.bike ? buildBikeVisual(gltf, ACTIVE_CAR) : buildHeroCar(gltf, colors[0]);
     // a model with its own colours takes the picked paint on its body colour (product/paint.ts)
     const look = ownModel ? lookOf(ownModel.id) : undefined;
     // (a vehicle shown on the lot by a model of its own, `display`, drives another one: its paint material takes the colour)
@@ -191,6 +195,8 @@ async function main() {
     const aniso = renderer.capabilities.getMaxAnisotropy();
     const look = loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
       player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_sprint.speed);
+      // the player's own avatar rides the motorbikes (shown while riding)
+      for (const v of vehicles) if (v instanceof Bike) v.setRider(tpl.instantiate().root);
       return manifest;
     });
     streamed.push(look.catch(() => player.usePlaceholder())); // the player's look is in before the game shows

@@ -65,7 +65,7 @@ export const LINEUP: FleetLook[] = [
   { car: 'pickup', logo: 'white', y: 0.8, z: 0.4, width: 1.0, paintKey: '#3f9a3a', paintTexture: true },
   { car: 'hyper-gt', logo: 'white', y: 0.55, z: 0.05, width: 0.95, paintKey: '#ff0000' }, // the fastest car on the lot
   // on the lot only for now (its car file has no model: no test ride until it has riding physics)
-  { car: 'motorbike', logo: 'white', y: 0.86, z: 0.8, width: 0.24, depth: 0.45, front: true, display: 'fleet/motorbike.glb', paintKey: '#530000', paintKeys: ['#951c1c'] }, // on the front of the fairing
+  { car: 'motorbike', logo: 'white', y: 0.86, z: 0.8, width: 0.24, depth: 0.45, front: true, paintKey: '#530000', paintKeys: ['#951c1c'] }, // on the front of the fairing
 ];
 
 export function lookOf(carId: string): FleetLook | undefined {
