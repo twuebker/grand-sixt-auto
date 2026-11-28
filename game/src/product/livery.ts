@@ -63,6 +63,21 @@ export function sideLogoGeometry(body: THREE.BufferGeometry, center: readonly [n
   return out;
 }
 
+/**
+ * One logo on the front of a body (e.g. a motorbike's fairing), in the body's frame: the projector stands at `center`
+ * and reaches `depth` metres along the vehicle, its texture reading left to right for someone facing the vehicle.
+ */
+export function frontLogoGeometry(body: THREE.BufferGeometry, center: readonly [number, number, number], width: number, aspect: number, depth = 0.25): THREE.BufferGeometry | null {
+  const target = new THREE.Mesh(body);
+  target.updateMatrixWorld(true);
+  const g = new DecalGeometry(target, new THREE.Vector3(...center), new THREE.Euler(0, Math.PI, 0), new THREE.Vector3(width, width / aspect, depth));
+  if (!g.getAttribute('position').count) return null;
+  // the projector looks back at the vehicle, so its texture comes out mirrored for someone in front: flip it
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  return g;
+}
+
 /** A logo mesh (shadow-receiving, drawn after the paint). */
 export function logoMesh(geo: THREE.BufferGeometry, texture: string): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, logoMaterial(texture));

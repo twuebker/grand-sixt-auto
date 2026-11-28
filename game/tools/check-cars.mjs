@@ -37,6 +37,13 @@ function check(value, s, path, errors) {
   }
 }
 
+// The schema's size limits let a motorbike in; four-wheelers keep the old ones.
+const CAR_MIN = { massKg: 600, lengthMm: 2500, widthMm: 1400, wheelbaseMm: 1800 };
+function carLimits(car, errors) {
+  if (car.category === 'motorbike') return;
+  for (const [k, min] of Object.entries(CAR_MIN)) if (car.specs?.[k] !== undefined && car.specs[k] < min) errors.push(`car.specs.${k}: ${car.specs[k]} is below ${min} (a ${car.category})`);
+}
+
 // Wheel geometry, as the game derives it (src/car/carCatalog.ts geometry()): missing optional fields
 // fall back to a rule of thumb, which is a warning, not an error.
 function wheelInfo(specs, errors, warnings) {
@@ -67,6 +74,7 @@ for (const file of files) {
   }
   if (car) {
     check(car, schema, 'car', errors);
+    carLimits(car, errors);
     if (car.specs?.lengthMm && car.specs.widthMm && car.specs.tyreWidthMm) info = wheelInfo(car.specs, errors, warnings);
     if (car.id && `${car.id}.json` !== file) errors.push(`car.id "${car.id}" must match the file name`);
     for (const m of [car.model?.hi, car.model?.lo].filter(Boolean)) { // model files (model.lamps is data)

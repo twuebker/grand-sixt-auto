@@ -25,16 +25,17 @@ import { showWelcome, welcomeOpen } from '../product/welcome';
 /**
  * The Sixt lot, where the game opens: a compact branch forecourt. A paved plaza with an aisle down the middle; the
  * fleet stands on both sides at 45° (herringbone), noses toward the aisle and logo sides toward the entrance, the
- * nice cars near the entrance and the vans and trucks further in. At the end the big Sixt sign between flags; on
+ * nice cars near the entrance (on the right the motorbike first) and the vans and trucks further in. At the end the big Sixt sign between flags; on
  * the left the branch building, on the right a welcome totem, planters and benches; hedges and trees around.
  * The player starts at the entrance, a few steps from the first cars; a welcome card explains what to do.
  */
 const AISLE = 4.2;              // half width of the aisle, up to the cars' noses
 const ENTRY_Z = 13;             // the plaza's open (entrance) edge
 const KERB_H = 0.15;
-/** near the entrance → further in, on each side (the browsing order alternates sides) */
+/** near the entrance → further in, on each side. Browsing order (← →): a U round the aisle, the left side from the
+ *  entrance to the end, then the right side from the end back to the entrance (no jumping across the aisle) */
 const LEFT = ['sports', 'luxury', 'suv', 'pickup-electric', 'box-truck'];
-const RIGHT = ['supercar', 'premium', 'pickup', 'transporter'];
+const RIGHT = ['motorbike', 'supercar', 'premium', 'pickup', 'transporter'];
 let signZ = -34;
 
 /** The herringbone: every car's long axis at 45°, as close to the next as its width allows (plus room for doors). */
@@ -43,7 +44,7 @@ const arrange: Arrange = (cars) => {
   const out = new Map<string, Placement>();
   let order = 0;
   const orderOf = new Map<string, number>();
-  for (let k = 0; k < Math.max(LEFT.length, RIGHT.length); k++) for (const id of [LEFT[k], RIGHT[k]]) if (id) orderOf.set(id, order++);
+  for (const id of [...LEFT, ...RIGHT.slice().reverse()]) orderOf.set(id, order++);
   let far = 0;
   for (const [ids, side] of [[LEFT, -1], [RIGHT, 1]] as const) {
     const yaw = side < 0 ? Math.PI / 4 : -Math.PI / 4, ux = Math.sin(yaw), uz = Math.cos(yaw);
@@ -53,7 +54,7 @@ const arrange: Arrange = (cars) => {
       if (!h) continue;
       // the nose corner nearest the aisle sits on its edge
       const x = side * (AISLE + (h.z + h.x) * Math.SQRT1_2);
-      let z = side < 0 ? 5 : 2.5;
+      let z = side < 0 || h.z < 1.5 ? 5 : 2.5; // a long car on the right starts further in, clear of the welcome totem
       if (prev) {
         const need = prev.w + h.x + 1.4;
         z = prev.z - 1;

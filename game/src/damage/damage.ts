@@ -5,6 +5,7 @@ import { dent, repair } from './dent';
 import { Debris } from './debris';
 import { DamageHud, ZONES, type Zone } from './damageHud';
 import { CrashFocus } from './crashFocus';
+import { TotalLoss, isTotalLoss } from './totalLoss';
 import { RAPIER } from '../core/physics';
 export type { Zone };
 
@@ -14,9 +15,10 @@ export type { Zone };
  * drives the same however battered it is.
  *
  * A crash is read from the car body's motion, so the physics stay untouched: a sudden change of the horizontal
- * velocity in one frame that no brake or engine can cause (> ~7 km/h) is an impact. Its direction says which way the
- * car was pushed; the change of the yaw rate says how far off-centre: an impulse J at lateral offset b turns the car
- * by Δω = J·b / I. The impact point is where that line leaves the car's footprint.
+ * velocity in one frame that no brake or engine can cause (> ~7 km/h) is an impact. What was hit, and where, is
+ * found with short rays out of the car's sides (locate()): anything solid at bumper height counts (buildings, poles,
+ * trees, benches, walls, cars); kerbs, the road, ramps and the ground never do. Light props (cones, crates) only
+ * make a knock (lightKnocks()).
  *
  * A real crash (from 10 km/h) also gets a close-up: a second later the camera glides to the dent (crashFocus.ts),
  * and a second after that `hooks.offer` can show something about it (the Sixt protection offer, src/product/); the
@@ -57,6 +59,8 @@ export interface DamageHooks {
   onHit?(hit: HitInfo): void;
   /** shown at the close-up of a crash from 10 km/h; the camera goes back when the promise settles */
   offer?(crash: CrashInfo): Promise<void>;
+  /** the game's audio output, to muffle it at a total loss */
+  audio?(): { ctx: AudioContext; bus: AudioNode } | null;
 }
 
 /** a crash this fast (km/h) gets the close-up */
@@ -68,7 +72,15 @@ const ZONE_NAME: Record<Zone, string> = { front: 'Front', rear: 'Rear', left: 'L
 
 const _q = new THREE.Quaternion(), _dv = new THREE.Vector3(), _j = new THREE.Vector3(), _c = new THREE.Vector3();
 const _w = new THREE.Vector3(), _out = new THREE.Vector3(), _vel = new THREE.Vector3(), _e = new THREE.Euler();
-const _pv = new THREE.Vector3(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _side = new THREE.Vector3();
+const _pv = new THREE.Vector3(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _n = new THREE.Vector3();
+
+/** a dynamic body lighter than this (kg) is a prop: a cone, crate or barrel gets a knock, never a crash */
+const LIGHT_KG = 300;
+/** the rays of locate(): heights above the ground (m; a kerb is 15–20 cm), reach outside the body (m), spacing (m) */
+const RAY_H = [0.35, 0.6], RAY_OUT = 0.5, RAY_STEP = 0.15;
+const SQ = Math.SQRT1_2;
+/** the car's sides (outward normal, car frame: +Z forward, +X left), corners included */
+const SIDES: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0], [SQ, SQ], [-SQ, SQ], [SQ, -SQ], [-SQ, -SQ]];
 
 export class DamageSystem {
   readonly zones: Record<Zone, number> = { front: 0, rear: 0, left: 0, right: 0 };
@@ -79,24 +91,31 @@ export class DamageSystem {
   private dented = new Set<CarVisual>();
   private prevVel = new THREE.Vector3();
   private prevPos = new THREE.Vector3();
-  private prevYawRate = 0;
+  private touching = new Set<number>(); // light props touching the car (body handles), for lightKnocks()
   private quiet = 0;   // seconds to ignore motion (just got in, just hit)
   private shake = 0;
   private hudOn = false;
   private focus: CrashFocus;
+  private total: TotalLoss;
 
   constructor(scene: THREE.Scene, private world: RAPIER.World, private hooks: DamageHooks) {
     this.debris = new Debris(scene);
     this.focus = new CrashFocus(world);
+    this.total = new TotalLoss(scene, world, hooks.audio);
   }
 
   /** the crash close-up (and what it shows) is on: the game takes no driving input */
-  get busy(): boolean { return this.focus.active; }
+  get busy(): boolean { return this.focus.active || this.total.open; }
+
+  /** the game's time scale (the total-loss slow motion, totalLoss.ts): main.ts applies it */
+  get timeScale(): number { return this.total.timeScale; }
 
   /** Once per frame, after the camera has been placed. `car` is the car the player drives, or null on foot. */
   update(dt: number, car: Vehicle | null, camera: THREE.PerspectiveCamera): void {
     this.debris.update(dt);
     this.focus.update(dt, camera);
+    this.total.update(dt, camera);
+    if (this.total.open) this.shake = 0; // the moment holds the camera still
     if (this.shake > 0.001) {
       // the follow camera aims afresh every frame, so a small extra turn here never accumulates
       const k = this.shake * this.shake * 0.035;
@@ -109,62 +128,46 @@ export class DamageSystem {
       if (car) { this.lastCar = car; this.remember(car); this.quiet = 0.4; }
     }
     const shown = !!car && this.damaged();
-    if (shown !== this.hudOn || shown) { this.hud.show(shown ? this.zones : null); this.hudOn = shown; }
+    if (shown !== this.hudOn || shown) { this.hud.show(shown ? this.zones : null, this.total.active); this.hudOn = shown; }
     if (!car) return;
 
-    const b = car.body, lv = b.linvel(), av = b.angvel(), t = b.translation();
+    this.lightKnocks(car);
+    const b = car.body, lv = b.linvel(), t = b.translation();
     _dv.set(lv.x - this.prevVel.x, 0, lv.z - this.prevVel.z);
     const travel = Math.hypot(t.x - this.prevPos.x, t.z - this.prevPos.z);
     const expected = (Math.hypot(lv.x, lv.z) + Math.hypot(this.prevVel.x, this.prevVel.z)) * dt + 0.5;
     const teleport = travel > expected || Math.abs(t.y - this.prevPos.y) > 0.6; // reset (R), respawn
-    const yawRate = av.y;
     if (this.quiet > 0) this.quiet -= dt;
-    else if (!teleport && _dv.length() > MIN_HIT + 15 * dt) this.hit(car, _dv, yawRate - this.prevYawRate);
+    else if (!teleport && _dv.length() > MIN_HIT + 15 * dt) this.hit(car, _dv);
     this.prevVel.set(lv.x, lv.y, lv.z);
     this.prevPos.set(t.x, t.y, t.z);
-    this.prevYawRate = yawRate;
   }
 
   private remember(car: Vehicle): void {
     const lv = car.body.linvel(), t = car.body.translation();
     this.prevVel.set(lv.x, lv.y, lv.z);
     this.prevPos.set(t.x, t.y, t.z);
-    this.prevYawRate = car.body.angvel().y;
   }
 
   private damaged(): boolean { return ZONES.some((z) => this.zones[z] > 0); }
 
-  private hit(car: Vehicle, dvWorld: THREE.Vector3, dYaw: number): void {
-    const D = car.spec.dims, b = car.body, r = b.rotation();
+  private hit(car: Vehicle, dvWorld: THREE.Vector3): void {
+    const b = car.body, r = b.rotation();
     _q.set(r.x, r.y, r.z, r.w).invert();
     // the push on the car, in the car's frame (+Z forward, +X left), horizontal
     _j.copy(dvWorld).applyQuaternion(_q).setY(0);
     const dv = _j.length();
     if (dv < 1e-3) return;
     _j.divideScalar(dv);
-    // Impact speed: how fast the car was closing in on what it hit, i.e. its velocity just before, against the push.
+    _pv.copy(this.prevVel).applyQuaternion(_q).setY(0);
+    // what was hit, and where (_c, and _n toward it); a kerb or the ground finds nothing, a cone only knocks
+    if (this.locate(car, _j, _pv) !== 'solid') return;
+    // Impact speed: how fast the car was closing in on what it hit, i.e. its velocity just before, toward it.
     // The change of velocity itself overstates it on a bouncy hit (up to 2× with a full rebound). When something hit a
     // car that stood (almost) still, there is no closing speed of its own: half the change is a fair guess.
-    const approach = -_pv.copy(this.prevVel).applyQuaternion(_q).setY(0).dot(_j);
-    const speed = Math.min(dv, Math.max(approach, dv / 2));
+    const speed = Math.min(dv, Math.max(_pv.dot(_n), dv / 2));
     if (speed < 1.5) return;
-    // off-centre distance of the line of the push (perpendicular to it, positive toward up × push); the impulse is
-    // the whole change of momentum, rebound included
-    const J = b.mass() * dv, I = b.principalInertia().y;
-    const off = THREE.MathUtils.clamp((-I * dYaw) / J, -D.halfLength, D.halfLength);
-    const px = _j.z, pz = -_j.x;
-    // from that line's point nearest the centre of mass (z ≈ 0.05, car/vehicle.ts), go toward what was hit (against
-    // the push) to the footprint's edge
-    const ox = THREE.MathUtils.clamp(off * px, -D.halfWidth, D.halfWidth);
-    const oz = THREE.MathUtils.clamp(0.05 + off * pz, D.centerZ - D.halfLength, D.centerZ + D.halfLength);
-    const tx = Math.abs(_j.x) > 1e-4 ? (Math.sign(-_j.x) * D.halfWidth - ox) / -_j.x : Infinity;
-    const tz = Math.abs(_j.z) > 1e-4 ? (D.centerZ + Math.sign(-_j.z) * D.halfLength - oz) / -_j.z : Infinity;
-    const s = Math.max(0, Math.min(tx, tz));
-    // bumper and door height; the visual's frame has the ground at y = -rideHeight
-    const y = THREE.MathUtils.clamp(D.height * 0.38, 0.42, 0.8) - D.rideHeight;
-    _c.set(ox - _j.x * s, y, oz - _j.z * s);
-    // a kerb (or a wheel dropping off one) also jolts the car sideways: only something at bumper height is a crash
-    if (!this.obstacleAt(car, _c, _j)) return;
+    _j.copy(_n).negate(); // the dent goes into the car, away from what was hit
     this.quiet = 0.2; // one crash, not one per frame of it
     this.apply(car, speed);
   }
@@ -211,7 +214,8 @@ export class DamageSystem {
     this.zones[zone] = Math.min(1, this.zones[zone] + speed / 22);
 
     const kmh = speed * 3.6;
-    if (kmh >= CLOSE_UP_KMH && !this.focus.active) {
+    if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
+    if (kmh >= CLOSE_UP_KMH && !this.focus.active && !this.total.active) { // a total loss has its own moment
       const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
       const offer = this.hooks.offer;
       this.focus.start(car, _c.clone(), _j.clone(), offer ? () => offer(info) : null);
@@ -220,7 +224,7 @@ export class DamageSystem {
     this.shake = Math.min(1, this.shake + strength);
     this.hooks.sound(strength);
     // short: the toast is big; the panel shows the details
-    this.hooks.toast(broken ? (zone === 'front' ? 'CRASH! Headlight broken' : zone === 'rear' ? 'CRASH! Tail light broken' : 'CRASH! Light broken') : `CRASH! ${ZONE_NAME[zone]}`);
+    if (!this.total.active) this.hooks.toast(broken ? (zone === 'front' ? 'CRASH! Headlight broken' : zone === 'rear' ? 'CRASH! Tail light broken' : 'CRASH! Light broken') : `CRASH! ${ZONE_NAME[zone]}`);
 
     // particles in the world, thrown back toward what was hit
     vis.group.updateMatrixWorld(true);
@@ -233,24 +237,69 @@ export class DamageSystem {
   }
 
   /**
-   * Is there something to have hit, at bumper height, where the impact was? Rays from just inside the impact point
-   * toward what was hit (against the push), 0.32, 0.55 and 0.8 m above the ground, at the point and 45 cm to either
-   * side; a kerb (15–20 cm) is below all of them. The car itself is left out.
+   * What did the car hit, and where? Rays straight out of each side and corner of the car, every 15 cm along it, from
+   * up to 1 m inside the body (a thin pole can end up a little inside) to 0.5 m outside, world-horizontal, 0.35 and
+   * 0.6 m above the ground: a kerb (15–20 cm), the road, a ramp or the ground never meets them, and a surface facing
+   * up is ignored too. Only the sides facing against the push (`j`) or the way the car was going (`pv`) are searched;
+   * the nearest hit on the best of them wins. Sets _c (the impact point on the footprint's edge at bumper height) and
+   * _n (that side's outward normal), car frame. 'light': only a prop (lighter than LIGHT_KG) is there.
    */
-  private obstacleAt(car: Vehicle, c: THREE.Vector3, j: THREE.Vector3): boolean {
+  private locate(car: Vehicle, j: THREE.Vector3, pv: THREE.Vector3): 'solid' | 'light' | null {
     const D = car.spec.dims, g = car.visual.group;
     g.updateMatrixWorld(true);
-    _rd.copy(j).negate().transformDirection(g.matrixWorld);
-    _side.set(j.z, 0, -j.x);
+    const zf = D.centerZ + D.halfLength, zr = D.centerZ - D.halfLength, hw = D.halfWidth;
+    const v = pv.length();
     const ray = new RAPIER.Ray(_ro, _rd);
-    for (const h of [0.32, 0.55, 0.8]) {
-      for (const s of [0, -0.45, 0.45]) {
-        _ro.set(c.x + _side.x * s + j.x * 0.5, h - D.rideHeight, c.z + _side.z * s + j.z * 0.5).applyMatrix4(g.matrixWorld);
-        ray.origin = _ro;
-        if (this.world.castRay(ray, 1.4, true, undefined, undefined, undefined, car.body)) return true;
+    const y = THREE.MathUtils.clamp(D.height * 0.38, 0.42, 0.8) - D.rideHeight; // bumper and door height
+    let best = -Infinity, light = false;
+    for (const [nx, nz] of SIDES) {
+      const facing = Math.max(-(nx * j.x + nz * j.z), v > 2 ? (nx * pv.x + nz * pv.z) / v : -1);
+      if (facing < 0.3) continue;
+      // points along this side's edge (a corner: the corner alone)
+      const corner = nx !== 0 && nz !== 0;
+      const along = corner ? 0 : nz !== 0 ? hw : (zf - zr) / 2;
+      const n = corner ? 1 : Math.max(1, Math.ceil((2 * along) / RAY_STEP));
+      const inset = corner ? 0.5 : Math.min(1, nz !== 0 ? D.halfLength : hw);
+      _rd.set(nx, 0, nz).transformDirection(g.matrixWorld).setY(0).normalize();
+      for (let i = 0; i <= n; i++) {
+        const u = corner ? 0 : -along + (2 * along * i) / n;
+        const px = corner ? Math.sign(nx) * hw : nz !== 0 ? u : Math.sign(nx) * hw;
+        const pz = corner ? (nz > 0 ? zf : zr) : nz !== 0 ? (nz > 0 ? zf : zr) : D.centerZ + u;
+        for (const h of RAY_H) {
+          _ro.set(px - nx * inset, h - D.rideHeight, pz - nz * inset).applyMatrix4(g.matrixWorld);
+          ray.origin = _ro; ray.dir = _rd;
+          const hit = this.world.castRayAndGetNormal(ray, inset + RAY_OUT, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, car.body);
+          if (!hit || hit.normal.y > 0.6) continue;
+          const o = hit.collider.parent();
+          if (o && o.isDynamic() && o.mass() < LIGHT_KG) { light = true; continue; }
+          const score = facing - hit.timeOfImpact * 0.1;
+          if (score > best) { best = score; _c.set(px, y, pz); _n.set(nx, 0, nz); }
+        }
       }
     }
-    return false;
+    return best > -Infinity ? 'solid' : light ? 'light' : null;
+  }
+
+  /**
+   * Cones, crates and barrels: a knock when the car touches one it wasn't touching (sound only, no dent, no crash
+   * effects). Read from the car's contact pairs, so it needs no jolt.
+   */
+  private lightKnocks(car: Vehicle): void {
+    const b = car.body, lv = b.linvel(), v = Math.hypot(lv.x, lv.z);
+    const now = new Set<number>();
+    for (let i = 0; i < b.numColliders(); i++) {
+      const c = b.collider(i);
+      this.world.contactPairsWith(c, (o) => {
+        const ob = o.parent();
+        if (!ob || !ob.isDynamic() || ob.mass() >= LIGHT_KG || o.isSensor()) return;
+        let touch = false;
+        this.world.contactPair(c, o, (m) => { if (m.numContacts() > 0) touch = true; });
+        if (!touch) return;
+        now.add(ob.handle);
+        if (!this.touching.has(ob.handle) && v > 2) this.hooks.sound(Math.min(0.25, v / 50));
+      });
+    }
+    this.touching = now;
   }
 
   private repairAll(): void {

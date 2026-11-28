@@ -158,15 +158,17 @@ export function forecast(dest: Destination, from: Date, days: number): Weather {
 const isSporty = (c: CarFile) => c.class === 'sports' || c.class === 'convertible';
 export function recommend(cars: CarFile[], trip: Trip, w: Weather): Recommendation[] {
   const env = testEnvFor(trip, w);
-  const scored = cars.filter((c) => c.product.seats >= trip.people).map((c) => {
+  // (a motorbike without a drivable model yet can't be test-ridden: not recommended until it can)
+  const scored = cars.filter((c) => c.product.seats >= trip.people && !(c.category === 'motorbike' && !c.model)).map((c) => {
     const s = c.specs, p = c.product, reasons: string[] = [];
     let score = 0;
     const add = (v: number, why?: string) => { score += v; if (why && v > 0) reasons.push(why); };
     if (trip.destination === 'moving') {
       add((p.cargoM3 ?? 0) / 3, p.cargoM3 ? `${p.cargoM3} m³ of cargo space${p.payloadKg ? `, ${(p.payloadKg / 1000).toFixed(1)} t payload` : ''}` : undefined);
-      add(c.category === 'car' ? -4 : 2, p.licence === 'B' ? 'drivable with a normal (B) licence' : undefined);
+      add(c.category === 'car' || c.category === 'motorbike' ? -4 : 2, p.licence === 'B' ? 'drivable with a normal (B) licence' : undefined);
     } else {
       add(c.category === 'car' ? 0 : c.category === 'van' ? -2 : -4);
+      if (c.category === 'motorbike' && (w.snow || trip.destination === 'alps' && w.tempMax < 8)) add(-6); // no bike in the snow
     }
     if (w.snow || trip.destination === 'alps') {
       if (s.drivetrain === 'awd') add(4, 'all-wheel drive for snowy pass roads');

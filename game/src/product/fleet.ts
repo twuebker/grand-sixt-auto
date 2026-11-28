@@ -17,6 +17,13 @@ export interface FleetLook {
   z: number;
   /** logo width, m */
   width: number;
+  /** where the logo's projector stands across the vehicle and how far it reaches (m); default just inside the widest
+   *  point (the mirrors), 1 m deep. A motorbike: on its fairing, shallow, so it doesn't reach the other side */
+  x?: number;
+  depth?: number;
+  /** one logo on the front instead of one on each side (a motorbike's fairing): centred, at height `y`, the projector
+   *  at `z` (just in front of the surface) */
+  front?: boolean;
   /** the model has no cabin: the drivable car draws its shell double-sided (see CarSpec.hollowCabin) */
   hollowCabin?: boolean;
   /** driver's eye (left seat) in a model with a cabin, model frame with the ground at y = 0; default: from the car's
@@ -43,6 +50,8 @@ export const LINEUP: FleetLook[] = [
   { car: 'sports', logo: 'white', y: 0.6, z: 0.25, width: 1.0, paintKey: '#ad5500' },
   { car: 'premium', logo: 'black', y: 0.62, z: 0.3, width: 1.0, paintKey: '#a8a8a8' },
   { car: 'pickup', logo: 'white', y: 0.8, z: 0.4, width: 1.0 },
+  // on the lot only for now (its car file has no model: no test ride until it has riding physics)
+  { car: 'motorbike', logo: 'white', y: 0.86, z: 0.8, width: 0.24, depth: 0.45, front: true, display: 'fleet/motorbike.glb' }, // on the front of the fairing
 ];
 
 export function lookOf(carId: string): FleetLook | undefined {
@@ -67,5 +76,5 @@ export function carExtras(carId: string, paint?: string | null): CarExtras {
 /** The logo of a car as a CarSpec livery. `halfWidth` is half the model's width (over the mirrors). */
 export function liveryOf(look: FleetLook, halfWidth: number): LiverySpec {
   // the projector sits just inside the widest point (the mirrors) and reaches across the side panel
-  return { ...LOGO[look.logo], center: [halfWidth - 0.3, look.y, look.z], width: look.width, depth: 1.0 };
+  return { ...LOGO[look.logo], center: [look.x ?? halfWidth - 0.3, look.y, look.z], width: look.width, depth: look.depth ?? 1.0 };
 }
