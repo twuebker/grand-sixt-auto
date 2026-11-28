@@ -153,7 +153,7 @@ const CSS = `
 .tl-go{background:#ff7a00;color:#111}.tl-lot{background:#2a2c31;color:#eee}
 @keyframes tl-in{from{opacity:0}to{opacity:1}}
 .tl-title{position:fixed;left:0;right:0;top:50%;z-index:59;transform:translateY(-50%);text-align:center;pointer-events:none;
-  font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:700;font-size:clamp(64px,17vw,180px);letter-spacing:.06em;line-height:1;
+  font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:700;font-size:clamp(48px,12vw,128px);letter-spacing:.06em;line-height:1;
   color:#ececec;text-shadow:0 2px 24px rgba(0,0,0,.55);opacity:0}`;
 
 function addCss(): void {
@@ -280,7 +280,7 @@ export class TotalLoss {
     el.className = 'tl-back';
     el.innerHTML = `<div class="tl-card" role="dialog" aria-label="Total loss">
       <h2>Total loss</h2>
-      <p>The crash was too hard. This car can’t drive anymore.</p>
+      <p>This car can’t drive anymore.</p>
       <p>With full protection, you’d pay <b>€0</b>.</p>
       <div class="tl-btns"><button class="tl-go">Try again</button><button class="tl-lot">Pick another car</button></div>
     </div>`;
