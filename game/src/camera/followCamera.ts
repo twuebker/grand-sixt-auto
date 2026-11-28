@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { RAPIER, castStatic } from '../core/physics';
 import type { InputState } from '../input/input';
 import type { Vehicle } from '../car/vehicle';
-import { DEFAULT_CAR } from '../car/carSpec';
 
 export type CameraTarget =
   | { kind: 'car'; vehicle: Vehicle }
   | { kind: 'foot'; position: THREE.Vector3; facingYaw: number; moving: boolean };
 
-/** Car camera presets cycled with C. */
+/** Car camera presets cycled with C. The chase distances come from the driven car's CarSpec (a box truck needs the
+ *  camera higher and further back than a coupé to see the road over its roof). */
 const CAR_MODES = [
-  { name: 'Chase', dist: DEFAULT_CAR.camera.chase.dist, height: DEFAULT_CAR.camera.chase.height, lookUp: DEFAULT_CAR.camera.chase.lookUp },
-  { name: 'Far chase', dist: DEFAULT_CAR.camera.farChase.dist, height: DEFAULT_CAR.camera.farChase.height, lookUp: DEFAULT_CAR.camera.farChase.lookUp },
+  { name: 'Chase', from: 'chase' },
+  { name: 'Far chase', from: 'farChase' },
   { name: 'Cockpit', dist: 0, height: 0, lookUp: 0 },
   { name: 'Hood', dist: -1, height: 0, lookUp: 0 },
 ] as const;
@@ -79,7 +79,8 @@ export class FollowCamera {
   }
 
   private updateCar(dt: number, input: InputState, v: Vehicle): void {
-    const mode = CAR_MODES[this.carMode];
+    const preset = CAR_MODES[this.carMode];
+    const mode = 'from' in preset ? v.spec.camera[preset.from] : preset;
     const pos = v.position(_a);
     v.forward(_fwd);
     v.velocity(_vel);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAR } from '../car/carSpec';
+import { ACTIVE_CAR, DEFAULT_CAR } from '../car/carSpec';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { quality } from './config';
@@ -7,7 +7,10 @@ import { quality } from './config';
 /** Assets needed for the first frame, loaded behind the loading screen. The hero car model and the street
  *  furniture stream in afterwards (loadHeroModel, loadFurniture) to keep the first download small. */
 export interface Assets {
+  /** LOD model of the drivable car (parked cars) */
   carLo: GLTF;
+  /** LOD model of the traffic cars: always the default sedan */
+  trafficLo: GLTF;
   sky: THREE.Texture;
   sun: { dir: THREE.Vector3; horizon: THREE.Color; zenith: THREE.Color };
   tex: Record<'asphalt_c' | 'asphalt_n' | 'asphalt_orm' | 'sidewalk_c' | 'sidewalk_n' | 'sidewalk_orm' | 'facade_c' | 'facade_n' | 'facade_orm', THREE.Texture>;
@@ -27,7 +30,7 @@ export function gltfLoader(manager?: THREE.LoadingManager): GLTFLoader {
   return l;
 }
 
-export async function loadAssets(manager: THREE.LoadingManager, renderer: THREE.WebGLRenderer): Promise<Assets> {
+export async function loadAssets(manager: THREE.LoadingManager, renderer: THREE.WebGLRenderer, carLoUrl = ACTIVE_CAR.models.lo): Promise<Assets> {
   const gltf = gltfLoader(manager);
   const tl = new THREE.TextureLoader(manager);
   const aniso = Math.min(renderer.capabilities.getMaxAnisotropy(), quality.tier === 'high' ? 8 : 4);
@@ -42,8 +45,11 @@ export async function loadAssets(manager: THREE.LoadingManager, renderer: THREE.
     });
   const r = quality.textureRes;
   const names = ['asphalt_c', 'asphalt_n', 'asphalt_orm', 'sidewalk_c', 'sidewalk_n', 'sidewalk_orm'] as const;
-  const [carLo, sky, sunJson, facadeC, facadeN, facadeORM, ...ground] = await Promise.all([
-    gltf.loadAsync(BASE + DEFAULT_CAR.models.lo),
+  const carLoP = gltf.loadAsync(BASE + carLoUrl);
+  const trafficLoP = carLoUrl === DEFAULT_CAR.models.lo ? carLoP : gltf.loadAsync(BASE + DEFAULT_CAR.models.lo);
+  const [carLo, trafficLo, sky, sunJson, facadeC, facadeN, facadeORM, ...ground] = await Promise.all([
+    carLoP,
+    trafficLoP,
     tl.loadAsync(BASE + `sky/sky_${r}.jpg`),
     fetch(BASE + 'sky/sky.json').then((x) => x.json()),
     tex(`facade_c_${r}`, true),
@@ -62,14 +68,14 @@ export async function loadAssets(manager: THREE.LoadingManager, renderer: THREE.
     horizon: new THREE.Color(...(sunJson.horizon as [number, number, number])).multiplyScalar(sunJson.exposure),
     zenith: new THREE.Color(...(sunJson.zenith as [number, number, number])).multiplyScalar(sunJson.exposure),
   };
-  return { carLo, sky, sun, tex: texMap };
+  return { carLo, trafficLo, sky, sun, tex: texMap };
 }
 
 export type Furniture = { bench: GLTF; trash: GLTF; hydrant: GLTF };
 
 /** Full-detail model of the car the player drives (streams in after the first frame). */
 export function loadHeroModel(): Promise<GLTF> {
-  return gltfLoader().loadAsync(BASE + DEFAULT_CAR.models.hi);
+  return gltfLoader().loadAsync(BASE + ACTIVE_CAR.models.hi);
 }
 
 /** Benches, trash cans and hydrants (stream in after the first frame). */

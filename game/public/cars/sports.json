@@ -5,7 +5,12 @@
   "category": "car",
   "class": "sports",
   "acriss": "XCAR",
+  "model": {
+    "hi": "fleet/sports_orange.glb",
+    "lo": "fleet/sports_orange_lo.glb"
+  },
   "paints": [
+    "#c85a14",
     "#c8102e",
     "#f2c200",
     "#111111"
@@ -23,9 +28,9 @@
     "lengthMm": 4500,
     "widthMm": 1900,
     "heightMm": 1300,
-    "wheelbaseMm": 2450,
-    "trackMm": 1600,
-    "tyreSize": "295/30 R20",
+    "wheelbaseMm": 2637,
+    "trackMm": 1501,
+    "tyreSize": "295/35 R18",
     "aids": {
       "abs": true,
       "traction": true,

@@ -1,0 +1,47 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "pickup",
+  "name": "Sport pickup",
+  "category": "car",
+  "class": "suv",
+  "model": {
+    "hi": "fleet/pickup_green.glb",
+    "lo": "fleet/pickup_green_lo.glb"
+  },
+  "paints": [
+    "#3f9a3a"
+  ],
+  "specs": {
+    "massKg": 1600,
+    "powerKw": 210,
+    "torqueNm": 475,
+    "drivetrain": "awd",
+    "gearbox": "automatic",
+    "gears": 4,
+    "topSpeedKmh": 200,
+    "zeroTo100s": 5.3,
+    "tyreWidthMm": 245,
+    "lengthMm": 4600,
+    "widthMm": 1800,
+    "heightMm": 1540,
+    "wheelbaseMm": 2762,
+    "trackMm": 1521,
+    "tyreSize": "245/60 R16",
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": false
+    }
+  },
+  "product": {
+    "seats": 2,
+    "doors": 2,
+    "luggageL": 1000,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 23,
+    "pricePerDayEur": 99,
+    "blurb": "A classic turbo pickup with all-wheel drive: small, loud and surprisingly quick."
+  },
+  "tuning": {}
+}

@@ -85,7 +85,7 @@ export class Pedestrians {
       this.legs.setColorAt(i * 2 + 1, c.set(pants));
       this.placeOnPath(ped);
     }
-    for (const m of [this.torso, this.head, this.legs, this.arms]) m.instanceColor!.needsUpdate = true;
+    for (const m of [this.torso, this.head, this.legs, this.arms]) if (m.instanceColor) m.instanceColor.needsUpdate = true; // none without pedestrians
   }
 
   /** Position on the loop; corners are just sharp turns. */

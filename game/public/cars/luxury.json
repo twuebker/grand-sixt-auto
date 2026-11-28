@@ -5,6 +5,10 @@
   "category": "car",
   "class": "luxury",
   "acriss": "LDAR",
+  "model": {
+    "hi": "car_luxury/car_hi.glb",
+    "lo": "car_luxury/car_lo.glb"
+  },
   "paints": [
     "#0b0b0b",
     "#4a4a4a",
@@ -23,9 +27,9 @@
     "lengthMm": 5200,
     "widthMm": 1950,
     "heightMm": 1490,
-    "wheelbaseMm": 3100,
-    "trackMm": 1650,
-    "tyreSize": "255/45 R19",
+    "wheelbaseMm": 3250,
+    "trackMm": 1562,
+    "tyreSize": "255/60 R23",
     "aids": {
       "abs": true,
       "traction": true,

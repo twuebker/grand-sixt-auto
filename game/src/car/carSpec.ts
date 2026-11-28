@@ -123,6 +123,32 @@ export interface CarSpec {
     cockpitEye: THREE.Vector3;  // body frame
     hoodEye: THREE.Vector3;     // body frame
   };
+  /** paint colours: the test-drive car first, then the parked cars. Without it main.ts uses its own palette. */
+  paints?: number[];
+  /** door logo of the rental fleet (drawn by src/product/livery.ts). Without it the car has no logo. */
+  livery?: LiverySpec;
+  /** the model has no cabin, only a one-sided shell: the hero car draws the shell double-sided, so the cockpit view
+   *  sees its dark inside instead of looking through the body at the wheels */
+  hollowCabin?: boolean;
+  /** 'cabin' (default): the cockpit camera sits in the driver's seat and the car gets a steering wheel and an
+   *  instrument cluster if its model has none. 'windscreen': a model with opaque windows and no interior; the
+   *  cockpit camera sits just in front of the windscreen and nothing is added to the cabin. */
+  driverView?: 'cabin' | 'windscreen';
+}
+
+/** A logo projected onto the body paint of both front doors. */
+export interface LiverySpec {
+  /** transparent texture relative to the assets base */
+  texture: string;
+  /** texture width / height */
+  aspect: number;
+  /** logo centre on the LEFT door (+X side), model frame (ground y = 0, origin at the wheelbase midpoint);
+   *  mirrored for the right door. x is roughly the door surface. */
+  center: [number, number, number];
+  /** logo width along the car, m */
+  width: number;
+  /** how far the projector reaches across the side, m (default 0.5) */
+  depth?: number;
 }
 
 /** The test-drive car: the Sedan from Comrade1280's "Generic passenger car pack" (CC-BY 4.0, no badges; built by
@@ -203,6 +229,17 @@ export const DEFAULT_CAR: CarSpec = {
     hoodEye: new THREE.Vector3(0, 0.45, 1.25),
   },
 };
+
+/** Dimensions + cockpit eye of the active car. A live object (setActiveCar updates it) for code that reads it often. */
+export const CAR = { ...DEFAULT_CAR.dims, eye: DEFAULT_CAR.camera.cockpitEye };
+
+/** The car of this session: the built-in sedan, unless main.ts sets the car from `?car=<id>` (src/car/carFile.ts)
+ *  before the game is built. With no flag nothing changes. */
+export let ACTIVE_CAR: CarSpec = DEFAULT_CAR;
+export function setActiveCar(spec: CarSpec): void {
+  ACTIVE_CAR = spec;
+  Object.assign(CAR, spec.dims, { eye: spec.camera.cockpitEye });
+}
 
 export type EscMode = 'normal' | 'sport' | 'off';
 export interface TyreSpec {

@@ -1,4 +1,4 @@
-// npm run perf  [-- --url http://host:port/]  [-- --tiers low,medium]
+// npm run perf  [-- --url http://host:port/[?car=luxury]]  [-- --tiers low,medium]
 // Phone-budget gate. Headless Chromium (never a window) runs a fixed route per tier on a desktop
 // viewport (1280×720) and a phone viewport (375×812, 4× CPU throttle): 3 s standing on foot, then
 // 6 s driving down the main street with a lane change. Records avg / max draw calls, triangles, fps and the
@@ -57,20 +57,31 @@ for (const tier of tiers) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}?quality=${tier}`, { waitUntil: 'load' });
+    await page.goto(`${base}${base.includes('?') ? '&' : '?'}quality=${tier}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.game && window.game.hero && !document.getElementById('loading'), null, { timeout: 120000 });
+    // the Sixt lot streams its display cars after the first frame: measure with them
+    await page.waitForFunction(() => !location.search.includes('scene=lot') || window.game.scene.getObjectByName('Showroom'), null, { timeout: 60000 });
     await page.evaluate(HELPERS);
     await sleep(2500);
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: v.throttle });
     const foot = await page.evaluate(() => sample(3000));
-    // fixed route: enter the hero car, start on the main street, accelerate, change lanes
+    // fixed route: enter the hero car, start on the main street, accelerate, change lanes. The Sixt lot
+    // (?scene=lot) has no car to get into: walk along the display row instead.
     const drive = await page.evaluate(async () => {
       const g = window.game;
+      if (location.search.includes('scene=lot')) {
+        g.player.setActive(true, new g.THREE.Vector3(-22, 0.3, -9), Math.PI / 2);
+        kd('KeyW');
+        const s = await sample(6000);
+        ku('KeyW');
+        return s;
+      }
       await press('KeyE');
       await new Promise((r) => setTimeout(r, 300));
       const b = g.driving.body, yaw = Math.PI / 2;
-      b.setTranslation({ x: -125, y: 1, z: -31 }, true);
+      const start = { x: -125, z: -31 };
+      b.setTranslation({ x: start.x, y: 1, z: start.z }, true);
       b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
       b.setLinvel({ x: 12, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
       kd('KeyW');

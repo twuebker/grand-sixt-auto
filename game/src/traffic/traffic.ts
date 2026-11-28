@@ -2,11 +2,15 @@ import { contactShadows } from '../car/contactShadow';
 import * as THREE from 'three';
 import { RAPIER } from '../core/physics';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { CAR, loCarParts, loMaterials, withLampMap, withPaintMaps, type LoCarParts } from '../car/carModel';
+import { loCarParts, loMaterials, withLampMap, withPaintMaps, type LoCarParts } from '../car/carModel';
+import { DEFAULT_CAR } from '../car/carSpec';
 import { quality } from '../core/config';
 import { GRID, ROAD_W, mulberry32 } from '../world/layout';
 import { STOP_LINE, type TrafficSignals } from './signals';
 import { Leg, straightLeg, turnLeg, chooseExit, step, inGrid, type Node } from './laneGraph';
+
+/** Traffic is other people's cars: always the default sedan, whichever car the player test-drives. */
+const CAR = DEFAULT_CAR.dims;
 
 // realistic car paint distribution: lots of white / black / silver / grey, a few colours
 const COLORS = [0xe8e8e6, 0x16171a, 0xa9adb3, 0x5d6168, 0xf2f2ee, 0x1f2a44, 0x7a1418, 0x2c2e30, 0xc8ccd0, 0x3b4a3a, 0x8c8f94, 0x0f1012];
@@ -56,7 +60,7 @@ export class Traffic {
 
   constructor(scene: THREE.Scene, world: RAPIER.World, avoid: THREE.Vector3, carLo: GLTF, private signals: TrafficSignals | null = null) {
     const COUNT = quality.trafficCount;
-    const lo = loCarParts(carLo) as LoCarParts & { rim: THREE.BufferGeometry };
+    const lo = loCarParts(carLo, CAR) as LoCarParts & { rim: THREE.BufferGeometry };
     const brake = new THREE.MeshStandardMaterial({ color: 0x3a0505, emissive: 0xff1a10, emissiveIntensity: 1.2 });
     const head = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: 0xfff4e0, emissiveIntensity: 1.5 });
     const paint = quality.tier === 'high'

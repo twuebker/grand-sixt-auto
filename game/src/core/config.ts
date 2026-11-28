@@ -2,10 +2,14 @@
  * Device detection + quality tiers.
  *   ?quality=low|medium|high overrides; otherwise phones/tablets get medium (low on weak devices),
  *   desktops get high. A runtime fps governor (in main.ts) can step down a tier.
+ *   ?touch=0 forces the desktop version (keyboard + mouse, desktop quality), e.g. on a laptop with a touch screen;
+ *   ?touch=1 forces the phone version. Without the flag the device decides.
  */
+const touchFlag = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('touch') : null;
 export const isTouch =
   typeof window !== 'undefined' &&
-  ('ontouchstart' in window || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+  (touchFlag === '0' ? false : touchFlag === '1' ? true :
+    'ontouchstart' in window || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
 
 export type Tier = 'low' | 'medium' | 'high';
 
