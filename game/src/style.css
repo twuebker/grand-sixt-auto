@@ -30,7 +30,7 @@ body.touch.debug .hud-fps { display: block; top: 100px; right: auto; left: 50%; 
 body.touch .touch-ui { display: block; }
 /* a card or panel is open (welcome, menu, checkout, crash offer, advisor): the controls step aside. visibility, not
    display, so a button still held gets its pointerup (pointer capture) and doesn't stick */
-body:has(.wl-wrap, .mn.open, .tdp.open, .co-wrap, .po-wrap, .tl-back, .adv.open) .touch-ui { visibility: hidden; }
+body:has(.mn.open, .tdp.open, .co-wrap, .po-wrap, .tl-back, .adv.open) .touch-ui { visibility: hidden; }
 .joy { position: absolute; left: 0; bottom: 0; width: 45%; height: 60%; pointer-events: auto; touch-action: none; }
 .joy-base { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); left: 100px; top: calc(100% - 110px); }
 .joy-knob { position: absolute; width: 60px; height: 60px; left: 35px; top: 35px; border-radius: 50%; background: rgba(255,255,255,.55); }
@@ -74,3 +74,13 @@ body:not(.on-foot) .tbtn-jump { display: none; }
 /* a phone held sideways is wider than the advisor's 700px breakpoint: keep its button top centre, off the joystick */
 body.touch .adv-launch { left: 50%; transform: translateX(-50%); bottom: auto; top: 52px; }
 body.touch .adv-launch kbd { display: none; }
+/* the opening logo (index.html): over everything, also the phone's start screen; clicks go through (a click skips it).
+   One CSS animation, so it runs smoothly on the compositor while the game loads on the main thread */
+#intro { position: fixed; inset: 0; z-index: 3000; background: #000; display: grid; place-items: center; pointer-events: none;
+  animation: intro-bg 3.6s ease forwards; }
+#intro img { width: min(72vw, 46vh, 460px); height: auto; opacity: 0; animation: intro-logo 3.6s ease forwards; }
+#intro.skip { animation: intro-bg-out .5s ease forwards; }
+#intro.skip img { animation: none; opacity: 0; transition: opacity .3s; }
+@keyframes intro-logo { 0%, 7% { opacity: 0; transform: scale(.94); } 32% { opacity: 1; } 70% { opacity: 1; transform: scale(1); } 86%, 100% { opacity: 0; transform: scale(1.03); } }
+@keyframes intro-bg { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes intro-bg-out { from { opacity: 1; } to { opacity: 0; } }

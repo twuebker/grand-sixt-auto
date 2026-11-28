@@ -20,14 +20,14 @@ import { isTouch } from '../core/config';
 import { registerLotChat } from '../product/visit';
 import { LOGO, logoMaterial } from '../product/livery';
 import { booking, saveBooking } from '../product/booking';
-import { showWelcome, welcomeOpen } from '../product/welcome';
+import { showWelcome } from '../product/welcome';
 
 /**
  * The Sixt lot, where the game opens: a compact branch forecourt. A paved plaza with an aisle down the middle; the
  * fleet stands on both sides at 45° (herringbone), noses toward the aisle and logo sides toward the entrance, the
  * nice cars near the entrance (on the right the motorbike first) and the vans and trucks further in. At the end the big Sixt sign between flags; on
  * the left the branch building, on the right a welcome totem, planters and benches; hedges and trees around.
- * The player starts at the entrance, a few steps from the first cars; a welcome card explains what to do.
+ * The player starts at the entrance, a few steps from the first cars; the advisor's speech bubble says what to do.
  */
 const AISLE = 4.2;              // half width of the aisle, up to the cars' noses
 const ENTRY_Z = 13;             // the plaza's open (entrance) edge
@@ -412,6 +412,6 @@ export const LOT_SITE: Site = {
       run: (game) => showCar(showroom!.cars.indexOf(car), game),
     };
   },
-  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false) || welcomeOpen(),
+  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false),
   start: (game) => startAdvisor(game),
 };
