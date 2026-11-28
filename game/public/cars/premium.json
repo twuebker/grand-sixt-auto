@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "premium",
+  "name": "Premium sedan",
+  "category": "car",
+  "class": "premium",
+  "acriss": "PDAR",
+  "paints": [
+    "#101010",
+    "#3c4a5c",
+    "#d0d0d0"
+  ],
+  "specs": {
+    "massKg": 1700,
+    "powerKw": 210,
+    "torqueNm": 400,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 250,
+    "zeroTo100s": 5.8,
+    "tyreWidthMm": 245,
+    "lengthMm": 4800,
+    "widthMm": 1830,
+    "heightMm": 1440,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 4,
+    "luggageL": 480,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 21,
+    "pricePerDayEur": 95,
+    "blurb": "Rear-wheel drive, strong engine and sharp handling: driving pleasure for business and leisure."
+  },
+  "tuning": {}
+}

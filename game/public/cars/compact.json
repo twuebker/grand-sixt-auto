@@ -1,0 +1,42 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "compact",
+  "name": "Compact hatchback",
+  "category": "car",
+  "class": "compact",
+  "acriss": "CDAR",
+  "paints": [
+    "#2b4c7e",
+    "#e6e6e6",
+    "#3a3a3a"
+  ],
+  "specs": {
+    "massKg": 1300,
+    "powerKw": 85,
+    "torqueNm": 200,
+    "drivetrain": "fwd",
+    "gearbox": "automatic",
+    "gears": 7,
+    "topSpeedKmh": 205,
+    "zeroTo100s": 9.8,
+    "tyreWidthMm": 205,
+    "lengthMm": 4280,
+    "widthMm": 1790,
+    "heightMm": 1450,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 5,
+    "luggageL": 380,
+    "fuel": "petrol",
+    "licence": "B",
+    "pricePerDayEur": 39,
+    "blurb": "The all-rounder: comfortable on the motorway, still easy in town."
+  },
+  "tuning": {}
+}

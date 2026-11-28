@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "electric",
+  "name": "Electric SUV",
+  "category": "car",
+  "class": "suv",
+  "acriss": "CFAC",
+  "paints": [
+    "#e8e8e8",
+    "#0f2a4a",
+    "#8c8c8c"
+  ],
+  "specs": {
+    "massKg": 1950,
+    "powerKw": 150,
+    "torqueNm": 310,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 1,
+    "topSpeedKmh": 160,
+    "zeroTo100s": 7.5,
+    "tyreWidthMm": 235,
+    "lengthMm": 4580,
+    "widthMm": 1850,
+    "heightMm": 1620,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 5,
+    "luggageL": 470,
+    "fuel": "electric",
+    "rangeKm": 450,
+    "licence": "B",
+    "pricePerDayEur": 65,
+    "blurb": "Quiet, instant pull from standstill and about 450 km of range."
+  },
+  "tuning": {}
+}

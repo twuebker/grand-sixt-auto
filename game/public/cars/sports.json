@@ -1,0 +1,43 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "sports",
+  "name": "Sports coupé",
+  "category": "car",
+  "class": "sports",
+  "acriss": "XCAR",
+  "paints": [
+    "#c8102e",
+    "#f2c200",
+    "#111111"
+  ],
+  "specs": {
+    "massKg": 1500,
+    "powerKw": 330,
+    "torqueNm": 530,
+    "drivetrain": "rwd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 290,
+    "zeroTo100s": 3.9,
+    "tyreWidthMm": 295,
+    "lengthMm": 4500,
+    "widthMm": 1900,
+    "heightMm": 1300,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 2,
+    "doors": 2,
+    "luggageL": 130,
+    "fuel": "petrol",
+    "licence": "B",
+    "minAge": 25,
+    "pricePerDayEur": 220,
+    "blurb": "Low, light and very fast. For drivers who want to feel every corner."
+  },
+  "tuning": {}
+}

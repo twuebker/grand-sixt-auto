@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "sample", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "sample", "run", "dev"], "port": 5173 }
+    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "game", "run", "dev"], "port": 5173 }
   ]
 }

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Car",
+  "description": "One rentable car: real-world data only. The game turns `specs` into driving physics; car selection and the AI advisor read `product`. See README.md in this folder.",
+  "type": "object",
+  "required": ["id", "name", "category", "class", "specs", "product"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "Unique, lowercase, used in URLs (?car=suv). Must match the file name.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "name": {
+      "description": "Display name. Generic: no real brand or model names.",
+      "type": "string"
+    },
+    "category": {
+      "description": "Top-level group, as in the rental shop.",
+      "enum": ["car", "van", "truck"]
+    },
+    "class": {
+      "description": "Vehicle class.",
+      "enum": ["economy", "compact", "midsize", "estate", "suv", "premium", "luxury", "sports", "convertible", "minibus", "transporter"]
+    },
+    "acriss": {
+      "description": "Optional 4-letter ACRISS code, the industry standard for rental car classes (e.g. CDAR).",
+      "type": "string",
+      "pattern": "^[A-Z]{4}$"
+    },
+    "model": {
+      "description": "3D models, relative to public/assets/. Leave out until a model exists: the game then uses the default sedan.",
+      "type": "object",
+      "required": ["hi", "lo"],
+      "additionalProperties": false,
+      "properties": {
+        "hi": { "description": "Detailed model for the car you drive.", "type": "string" },
+        "lo": { "description": "Simple model for traffic and parked cars.", "type": "string" }
+      }
+    },
+    "paints": {
+      "description": "Body colours to choose from, first one is the default.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+    },
+    "specs": {
+      "description": "Real-world numbers, as on a spec sheet. The game derives the physics from these.",
+      "type": "object",
+      "required": ["massKg", "powerKw", "torqueNm", "drivetrain", "gearbox", "gears", "topSpeedKmh", "zeroTo100s", "tyreWidthMm", "lengthMm", "widthMm", "heightMm", "aids"],
+      "additionalProperties": false,
+      "properties": {
+        "massKg": { "description": "Empty weight.", "type": "number", "minimum": 600, "maximum": 3500 },
+        "powerKw": { "type": "number", "minimum": 30, "maximum": 600 },
+        "torqueNm": { "type": "number", "minimum": 60, "maximum": 1000 },
+        "drivetrain": { "description": "Which wheels are driven.", "enum": ["fwd", "rwd", "awd"] },
+        "gearbox": { "enum": ["manual", "automatic"] },
+        "gears": { "description": "Forward gears; 1 for electric cars.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "topSpeedKmh": { "type": "number", "minimum": 80, "maximum": 330 },
+        "zeroTo100s": { "description": "0 to 100 km/h in seconds.", "type": "number", "minimum": 2.5, "maximum": 25 },
+        "tyreWidthMm": { "type": "number", "minimum": 145, "maximum": 335 },
+        "lengthMm": { "type": "number", "minimum": 2500, "maximum": 7500 },
+        "widthMm": { "description": "Without mirrors.", "type": "number", "minimum": 1400, "maximum": 2300 },
+        "heightMm": { "type": "number", "minimum": 1000, "maximum": 3000 },
+        "aids": {
+          "description": "Driver assistance systems.",
+          "type": "object",
+          "required": ["abs", "traction", "stability"],
+          "additionalProperties": false,
+          "properties": {
+            "abs": { "description": "Anti-lock brakes.", "type": "boolean" },
+            "traction": { "description": "Traction control (no wheelspin).", "type": "boolean" },
+            "stability": { "description": "Stability control (ESC/ESP).", "type": "boolean" }
+          }
+        }
+      }
+    },
+    "product": {
+      "description": "What the customer sees and what the AI advisor knows.",
+      "type": "object",
+      "required": ["seats", "doors", "luggageL", "fuel", "licence", "pricePerDayEur", "blurb"],
+      "additionalProperties": false,
+      "properties": {
+        "seats": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "doors": { "type": "integer", "minimum": 2, "maximum": 5 },
+        "luggageL": { "description": "Boot volume in litres (for vans: the cargo area).", "type": "number", "minimum": 0 },
+        "fuel": { "enum": ["petrol", "diesel", "hybrid", "electric"] },
+        "rangeKm": { "description": "Electric range; only for electric cars.", "type": "number", "minimum": 50 },
+        "cargoM3": { "description": "Cargo volume; only for vans and trucks.", "type": "number", "minimum": 0 },
+        "payloadKg": { "description": "Maximum load; only for vans and trucks.", "type": "number", "minimum": 0 },
+        "licence": { "description": "Driving licence class needed (EU).", "enum": ["B", "BE", "C1"] },
+        "minAge": { "description": "Minimum renter age, if higher than usual.", "type": "integer", "minimum": 18, "maximum": 30 },
+        "pricePerDayEur": { "description": "Placeholder price for the demo.", "type": "number", "minimum": 0 },
+        "blurb": { "description": "One or two sentences for the selection screen and the AI advisor.", "type": "string" }
+      }
+    },
+    "tuning": {
+      "description": "Optional expert overrides for the physics (names from CarSpec.tuning in src/car/carSpec.ts). Normally empty.",
+      "type": "object"
+    }
+  }
+}

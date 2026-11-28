@@ -10,28 +10,48 @@ in the situation you're worried about: rain, night, snow, a narrow old town, a m
 ## Run it
 
 ```bash
-cd sample
+cd game
 npm install
 npm run dev          # http://localhost:5173, also on your LAN IP for phones
 ```
 
-Controls: `WASD` drive or walk · `E` get in or out · `C` camera · `Space` handbrake or jump · `R` reset.
-On a phone, on-screen controls appear automatically.
+For the phone demo, use a production build: `npm run build && npm run preview`.
 
-Useful URL flags: `?quality=low|medium|high` locks the graphics tier.
+![Driving in the city](docs/driving.jpg)
+
+## Controls
+
+| | Keyboard and mouse | Phone (on-screen) |
+|---|---|---|
+| Walk or steer | `WASD` or arrow keys | joystick |
+| Gas, brake and reverse | `W` / `S` | GAS / BRAKE |
+| Handbrake | `Space` | DRIFT |
+| Jump (on foot) | `Space` | JUMP |
+| Run | `Shift` | push the joystick fully |
+| Get in or out | `E` | E |
+| Switch camera (chase, far, hood, cockpit) | `C` | CAM |
+| Reset a flipped car | `R` | automatic |
+| Mute engine sound | `M` | |
+| Look around | click, then move the mouse | drag on the right half |
+
+## URL flags
+
+| Flag | Effect |
+|---|---|
+| `?quality=low\|medium\|high` | Locks the graphics tier. Without it, desktops get High and phones Medium or Low. |
+
+New features are always off by default and switched on by their own flag.
 
 ## Where things are
 
 | Folder | What |
 |---|---|
-| `sample/` | The game (Vite + TypeScript + three.js + Rapier physics) |
-| `sample/src/` | Source code, one folder per system (see `CONTRIBUTING.md`) |
-| `sample/public/assets/` | Models and textures |
-| `sample/tools/` | Headless test tools: function test, performance gate, screenshots |
-| `sample/docs/` | Screenshots and performance results |
-| `sample/CREDITS.md` | Licences and credits for every third-party asset |
-| `plan/` | The plan for the base game and for environments |
-| `research/` | Background research: stack choice, open assets, ideas to stand out |
+| `game/` | The game (Vite + TypeScript + three.js + Rapier physics) |
+| `game/src/` | Source code, one folder per system (see `CONTRIBUTING.md`) |
+| `game/public/assets/` | Models and textures |
+| `game/public/cars/` | One JSON file per rentable car (see its README) |
+| `game/tools/` | Checks and asset build scripts (see `game/tools/README.md`) |
+| `game/CREDITS.md` | Licences and credits for every third-party asset |
 
 ## Working together
 
@@ -40,4 +60,4 @@ who owns which folder, and the checks every pull request must pass.
 
 ## Credits
 
-Third-party assets and their licences are listed in [sample/CREDITS.md](sample/CREDITS.md).
+Third-party assets and their licences are listed in [game/CREDITS.md](game/CREDITS.md).

@@ -1,0 +1,41 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "minibus",
+  "name": "9-seat minibus",
+  "category": "van",
+  "class": "minibus",
+  "acriss": "FVAR",
+  "paints": [
+    "#f4f4f4",
+    "#2b2b2b"
+  ],
+  "specs": {
+    "massKg": 2200,
+    "powerKw": 110,
+    "torqueNm": 340,
+    "drivetrain": "fwd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 175,
+    "zeroTo100s": 13.0,
+    "tyreWidthMm": 215,
+    "lengthMm": 5300,
+    "widthMm": 1990,
+    "heightMm": 1970,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 9,
+    "doors": 4,
+    "luggageL": 1000,
+    "fuel": "diesel",
+    "licence": "B",
+    "pricePerDayEur": 119,
+    "blurb": "Room for nine people and their luggage: teams, families, group trips."
+  },
+  "tuning": {}
+}

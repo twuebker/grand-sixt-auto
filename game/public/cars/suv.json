@@ -1,0 +1,42 @@
+{
+  "$schema": "./car.schema.json",
+  "id": "suv",
+  "name": "Mid-size SUV",
+  "category": "car",
+  "class": "suv",
+  "acriss": "IFAR",
+  "paints": [
+    "#ffffff",
+    "#2f2f2f",
+    "#6b7a5a"
+  ],
+  "specs": {
+    "massKg": 1750,
+    "powerKw": 140,
+    "torqueNm": 350,
+    "drivetrain": "awd",
+    "gearbox": "automatic",
+    "gears": 8,
+    "topSpeedKmh": 210,
+    "zeroTo100s": 8.4,
+    "tyreWidthMm": 235,
+    "lengthMm": 4650,
+    "widthMm": 1880,
+    "heightMm": 1680,
+    "aids": {
+      "abs": true,
+      "traction": true,
+      "stability": true
+    }
+  },
+  "product": {
+    "seats": 5,
+    "doors": 5,
+    "luggageL": 550,
+    "fuel": "hybrid",
+    "licence": "B",
+    "pricePerDayEur": 69,
+    "blurb": "High seating position and all-wheel drive for every road and season."
+  },
+  "tuning": {}
+}
