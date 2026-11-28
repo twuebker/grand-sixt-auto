@@ -16,11 +16,11 @@ export type Destination = 'city' | 'alps' | 'lake' | 'coast' | 'moving';
 /** Where the test drive happens: the city, the mountain road (snowy when the forecast says snow), the coast road. */
 export type TestEnv = 'city' | 'mountain' | 'snowy-mountain' | 'coast';
 
-/** The test drive follows the trip: moving house and Munich drive in the city, the seaside on the coast road, the Alps
- *  and the lake on the mountain road, with snow on it when the forecast has snow. */
+/** The test drive follows the trip: moving house and Munich drive in the city, the seaside and the lakes on the coast
+ *  road (roads along the water), the Alps on the mountain road, with snow on it when the forecast has snow. */
 export function testEnvFor(trip: Trip, w: Weather): TestEnv {
   if (trip.destination === 'city' || trip.destination === 'moving') return 'city';
-  if (trip.destination === 'coast') return 'coast';
+  if (trip.destination === 'coast' || trip.destination === 'lake') return 'coast';
   return w.snow ? 'snowy-mountain' : 'mountain';
 }
 
@@ -84,11 +84,52 @@ export function parsePeople(text: string): number | null {
 }
 export function parseDates(text: string, now = new Date()): { from: Date; to: Date } | null {
   const today = dayOnly(now);
+  const exact = parseExactDates(text, today);
+  if (exact) return exact;
   if (/weekend|周末/i.test(text)) return thisWeekend(now);
   if (/christmas|xmas|圣诞/i.test(text)) { const y = today.getMonth() === 11 && today.getDate() > 27 ? today.getFullYear() + 1 : today.getFullYear(); return { from: new Date(y, 11, 23), to: new Date(y, 11, 28) }; }
   const days = /(\d+)\s*(days?|天)/i.exec(text) ?? (/(a|one|1)\s*week|一周|一个星期/i.test(text) ? ['', '7'] : null);
   if (days) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + (parseInt(days[1], 10) - 1) * DAY) }; }
   if (/tomorrow|明天/i.test(text)) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + DAY) }; }
+  return null;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Dates written out: "2027-07-10 to 2027-07-17", "2027年6月10号到14号", "6月10日-6月14日", "June 10 to 14",
+ *  "10–14 June". Without a year: this year, or next year once the day has passed. One date alone: three days. */
+function parseExactDates(text: string, today: Date): { from: Date; to: Date } | null {
+  const make = (y: number | null, m: number, d: number) => {
+    let date = new Date(y ?? today.getFullYear(), m, d);
+    if (y === null && date < today) date = new Date(today.getFullYear() + 1, m, d);
+    return date;
+  };
+  const span = (from: Date, to: Date | null) => {
+    if (isNaN(from.getTime())) return null;
+    let end = to && !isNaN(to.getTime()) ? to : new Date(from.getTime() + 2 * DAY);
+    if (end < from) end = new Date(end.getFullYear() + 1, end.getMonth(), end.getDate());
+    return { from, to: end };
+  };
+  const iso = [...text.matchAll(/(\d{4})-(\d{1,2})-(\d{1,2})/g)];
+  if (iso.length) {
+    const d = (k: RegExpMatchArray) => new Date(+k[1], +k[2] - 1, +k[3]);
+    return span(d(iso[0]), iso[1] ? d(iso[1]) : null);
+  }
+  const zh = /(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[号日]?(?:\s*(?:到|至|-|–|~)\s*(?:(\d{1,2})月)?(\d{1,2})[号日]?)?/.exec(text);
+  if (zh) {
+    const y = zh[1] ? +zh[1] : null, from = make(y, +zh[2] - 1, +zh[3]);
+    return span(from, zh[5] ? new Date(from.getFullYear(), (zh[4] ? +zh[4] : +zh[2]) - 1, +zh[5]) : null);
+  }
+  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+  const md = new RegExp(`${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:-|–|to|until|till)\\s*(?:${mon}\\s+)?(\\d{1,2}))?`, 'i').exec(text);
+  if (md) {
+    const m = MONTHS.indexOf(md[1].toLowerCase()), from = make(null, m, +md[2]);
+    return span(from, md[4] ? new Date(from.getFullYear(), md[3] ? MONTHS.indexOf(md[3].toLowerCase()) : m, +md[4]) : null);
+  }
+  const dm = new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:-|–|to|until|till)\\s*(\\d{1,2})(?:st|nd|rd|th)?)?\\s+(?:of\\s+)?${mon}`, 'i').exec(text);
+  if (dm) {
+    const m = MONTHS.indexOf(dm[3].toLowerCase()), from = make(null, m, +dm[1]);
+    return span(from, dm[2] ? new Date(from.getFullYear(), m, +dm[2]) : null);
+  }
   return null;
 }
 

@@ -6,10 +6,10 @@ import type { Site } from './site';
 import { InstanceCuller } from './instanceCuller';
 import { makeInstanced, trs, type InstanceSpec } from './instancing';
 import { worldUVMaterial } from './materials';
-import { streetLightPole, streetLightHead } from './city';
-import { buildShowroom, SHOWROOM_BAYS, type Showroom, type ShowroomRow } from '../product/showroom';
+import { streetLightPole, streetLightHead, treeTrunk, treeCrown } from './city';
+import { buildShowroom, type Arrange, type Placement, type Showroom } from '../product/showroom';
 import { CarCard, testDriveIn } from '../product/carCard';
-import { LINEUP } from '../product/fleet';
+import { LINEUP, lookOf } from '../product/fleet';
 import { fetchCarFile } from '../car/carFile';
 import { MockAdvisor, type TestEnv } from '../advisor/advisor';
 import { LlmAdvisor } from '../advisor/llmAdvisor';
@@ -18,85 +18,212 @@ import type { DisplayCar } from '../product/showroom';
 import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
 import { registerLotChat } from '../product/visit';
+import { LOGO, logoMaterial } from '../product/livery';
+import { booking, saveBooking } from '../product/booking';
+import { showWelcome, welcomeOpen } from '../product/welcome';
 
 /**
- * The Sixt lot (where the game opens; also `?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
- * back, with the big Sixt sign behind it (both from src/product/showroom.ts); the test-drive car waits next to the
- * player. No traffic or pedestrians.
+ * The Sixt lot, where the game opens: a compact branch forecourt. A paved plaza with an aisle down the middle; the
+ * fleet stands on both sides at 45° (herringbone), noses toward the aisle and logo sides toward the entrance, the
+ * nice cars near the entrance and the vans and trucks further in. At the end the big Sixt sign between flags; on
+ * the left the branch building, on the right a welcome totem, planters and benches; hedges and trees around.
+ * The player starts at the entrance, a few steps from the first cars; a welcome card explains what to do.
  */
-const X0 = -56, X1 = 56, Z0 = -46, Z1 = 32;   // asphalt
-const BAY_W = 4.4, BAY_D = 8.5;
-/** the display row: fanned out by 30° toward the player (+Z), so every vehicle shows a logo side */
-const ROW: ShowroomRow = { front: -14, spacing: 5.4, depth: BAY_D, angle: Math.PI / 6 };
-const ROW_FRONT = ROW.front;
+const AISLE = 4.2;              // half width of the aisle, up to the cars' noses
+const ENTRY_Z = 13;             // the plaza's open (entrance) edge
 const KERB_H = 0.15;
+/** near the entrance → further in, on each side (the browsing order alternates sides) */
+const LEFT = ['sports', 'luxury', 'suv', 'pickup-electric', 'box-truck'];
+const RIGHT = ['supercar', 'premium', 'pickup', 'transporter'];
+let signZ = -34;
+
+/** The herringbone: every car's long axis at 45°, as close to the next as its width allows (plus room for doors). */
+const arrange: Arrange = (cars) => {
+  const half = new Map(cars.map((c) => [c.id, c.half]));
+  const out = new Map<string, Placement>();
+  let order = 0;
+  const orderOf = new Map<string, number>();
+  for (let k = 0; k < Math.max(LEFT.length, RIGHT.length); k++) for (const id of [LEFT[k], RIGHT[k]]) if (id) orderOf.set(id, order++);
+  let far = 0;
+  for (const [ids, side] of [[LEFT, -1], [RIGHT, 1]] as const) {
+    const yaw = side < 0 ? Math.PI / 4 : -Math.PI / 4, ux = Math.sin(yaw), uz = Math.cos(yaw);
+    let prev: { x: number; z: number; w: number } | null = null;
+    for (const id of ids) {
+      const h = half.get(id);
+      if (!h) continue;
+      // the nose corner nearest the aisle sits on its edge
+      const x = side * (AISLE + (h.z + h.x) * Math.SQRT1_2);
+      let z = side < 0 ? 5 : 2.5;
+      if (prev) {
+        const need = prev.w + h.x + 1.4;
+        z = prev.z - 1;
+        while (Math.abs((x - prev.x) * uz - (z - prev.z) * ux) < need) z -= 0.1;
+      }
+      out.set(id, { x, z, yaw, order: orderOf.get(id) ?? 99 });
+      prev = { x, z, w: h.x };
+      far = Math.min(far, z - h.z);
+    }
+  }
+  signZ = far - 7;
+  return cars.map((c) => out.get(c.id) ?? { x: 0, z: -60, yaw: 0, order: 99 });
+};
+
+const PLAZA_X = 19, PLAZA_FAR = -35, SIGN_Z = -27;
 
 function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
   const culler = new InstanceCuller();
   culler.shadowRadius = quality.shadowRange;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  const box = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number) =>
-    world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx, cy, cz).setFriction(0.8), fixed);
+  const box = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, yaw = 0) =>
+    world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx, cy, cz)
+      .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)).setFriction(0.8), fixed);
   const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const far = quality.fogFar + 20;
+  const addCulled = (m: THREE.InstancedMesh, dist: number) => { scene.add(m); culler.register(m, dist); };
+  const lo = quality.tier === 'low';
+  const plazaW = PLAZA_X * 2, plazaD = ENTRY_Z - PLAZA_FAR, plazaZ = (ENTRY_Z + PLAZA_FAR) / 2;
 
-  // ---------- ground: grass all around, the asphalt lot, a kerb around it ----------
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f7a45, roughness: 1 }));
+  // ---------- ground: lawn all round, the paved plaza, the aisle down its middle ----------
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f8f4e, roughness: 1 }));
   grass.receiveShadow = true;
   scene.add(grass);
   // 100 m collider tiles (one huge box makes the walking capsule's shape casts imprecise, see city.ts)
   for (let x = -250; x <= 250; x += 100) for (let z = -250; z <= 250; z += 100) box(x, -1, z, 50, 1, 50);
-  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2),
-    worldUVMaterial({ c: assets.tex.asphalt_c, n: assets.tex.asphalt_n, orm: assets.tex.asphalt_orm }, 4.5, { macro: 0.25, normalScale: 0.6 }));
-  asphalt.position.set((X0 + X1) / 2, 0.02, (Z0 + Z1) / 2);
-  asphalt.receiveShadow = true;
-  scene.add(asphalt);
-  const kerbs: InstanceSpec[] = [];
-  const K = 0.35;
-  const kerb = (cx: number, cz: number, sx: number, sz: number) => {
-    kerbs.push({ matrix: trs(cx, 0, cz, sx, KERB_H, sz), color: 0xc9c6c0 });
-    box(cx, KERB_H / 2, cz, sx / 2, KERB_H / 2, sz / 2);
-  };
-  kerb((X0 + X1) / 2, Z0 - K / 2, X1 - X0 + 2 * K, K); kerb((X0 + X1) / 2, Z1 + K / 2, X1 - X0 + 2 * K, K);
-  kerb(X0 - K / 2, (Z0 + Z1) / 2, K, Z1 - Z0); kerb(X1 + K / 2, (Z0 + Z1) / 2, K, Z1 - Z0);
-  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), kerbs));
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(plazaW, plazaD).rotateX(-Math.PI / 2),
+    worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 2.4, { color: 0xf1ece3, macro: 0.12 }));
+  plaza.position.set(0, 0.015, plazaZ);
+  plaza.receiveShadow = true;
+  scene.add(plaza);
+  const aisleLen = ENTRY_Z + 1 - (SIGN_Z + 3);
+  const aisle = new THREE.Mesh(new THREE.PlaneGeometry(AISLE * 2 + 0.6, aisleLen).rotateX(-Math.PI / 2),
+    worldUVMaterial({ c: assets.tex.asphalt_c, n: assets.tex.asphalt_n, orm: assets.tex.asphalt_orm }, 4.5, { color: 0x9a9ea4, macro: 0.2, normalScale: 0.5 }));
+  aisle.position.set(0, 0.022, ENTRY_Z + 1 - aisleLen / 2);
+  aisle.receiveShadow = true;
+  scene.add(aisle);
 
-  // ---------- markings: bay lines (one draw) ----------
+  // ---------- markings: orange aisle edges, a dashed centre line (one draw) and the Sixt logo on the floor ----------
   const lines: InstanceSpec[] = [];
-  const LW = 0.12, LY = 0.025;
-  /** a row of `n` bays centred on x = cx; `front` is the open side, the bays reach `BAY_D` toward `dir` (−1 = −Z) */
-  const bayRow = (cx: number, n: number, front: number, dir: 1 | -1) => {
-    const zc = front + (dir * BAY_D) / 2;
-    for (let i = 0; i <= n; i++) lines.push({ matrix: trs(cx + (i - n / 2) * BAY_W, LY, zc, LW, 0.01, BAY_D) });
-    lines.push({ matrix: trs(cx, LY, front + dir * BAY_D, n * BAY_W + LW, 0.01, LW) }); // back line
-  };
-  bayRow(-44, 4, ROW_FRONT, -1); bayRow(44, 4, ROW_FRONT, -1);   // empty bays beside the display
-  bayRow(-26, 9, 14, 1); bayRow(26, 9, 14, 1);          // empty bays along the front
-  // the display: a pale concrete apron under the fleet, edged in Sixt orange at the front
-  const padW = SHOWROOM_BAYS * ROW.spacing + 6, padD = ROW.depth + 3, padZ = ROW_FRONT + 1 - padD / 2;
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(padW, padD).rotateX(-Math.PI / 2),
-    worldUVMaterial({ c: assets.tex.sidewalk_c, n: assets.tex.sidewalk_n, orm: assets.tex.sidewalk_orm }, 3.0, { macro: 0.15 }));
-  pad.position.set(0, 0.022, padZ);
-  pad.receiveShadow = true;
-  scene.add(pad);
-  lines.push({ matrix: trs(0, LY, ROW_FRONT + 1.0, padW, 0.01, 0.4), color: 0xff5f00 });
-  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 }), lines.map((l) => ({ color: 0xf4f4f0, ...l }))));
+  const ORANGE = 0xff5f00, WHITE = 0xf4f4f0;
+  for (const s of [-1, 1]) lines.push({ matrix: trs(s * (AISLE + 0.3), 0.024, ENTRY_Z + 1 - aisleLen / 2, 0.22, 0.01, aisleLen), color: ORANGE });
+  for (let z = 2; z > SIGN_Z + 4; z -= 4) lines.push({ matrix: trs(0, 0.024, z, 0.16, 0.01, 2), color: WHITE });
+  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.6 }), lines));
+  const logoW = 5.2, floorLogo = new THREE.Mesh(new THREE.PlaneGeometry(logoW, logoW / LOGO.white.aspect).rotateX(-Math.PI / 2), logoMaterial(LOGO.white.texture));
+  floorLogo.position.set(0, 0.03, 8.6);
+  floorLogo.renderOrder = 1;
+  scene.add(floorLogo);
 
-  // ---------- light poles around the lot (3 draws) ----------
-  const poles: InstanceSpec[] = [];
-  const addLight = (x: number, z: number, dirX: number, dirZ: number) => {
-    poles.push({ matrix: trs(x, 0, z, 1, 1, 1, Math.atan2(dirX, dirZ)) });
-    world.createCollider(RAPIER.ColliderDesc.cylinder(3.5, 0.13).setTranslation(x, 3.5, z), fixed);
+  // ---------- kerb round the plaza, open at the entrance; hedges on the long sides (two draws) ----------
+  const kerbs: InstanceSpec[] = [], hedges: InstanceSpec[] = [];
+  const kerb = (cx: number, cz: number, sx: number, sz: number) => { kerbs.push({ matrix: trs(cx, 0, cz, sx, KERB_H, sz) }); box(cx, KERB_H / 2, cz, sx / 2, KERB_H / 2, sz / 2); };
+  kerb(0, PLAZA_FAR - 0.15, plazaW + 0.6, 0.3);
+  for (const s of [-1, 1]) {
+    kerb(s * (PLAZA_X + 0.15), plazaZ, 0.3, plazaD);
+    kerb(s * (PLAZA_X / 2 + AISLE / 2 + 2), ENTRY_Z + 0.15, PLAZA_X - AISLE - 4, 0.3); // the entrance stays open
+    hedges.push({ matrix: trs(s * (PLAZA_X + 1.3), 0, plazaZ - 3, 1.4, 1.1, plazaD - 10), color: new THREE.Color(0x3f6b34) });
+    box(s * (PLAZA_X + 1.3), 0.55, plazaZ - 3, 0.7, 0.55, (plazaD - 10) / 2);
+  }
+  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.85 }), kerbs));
+  addCulled(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.9 }), hedges, { castShadow: !lo }), far);
+
+  // ---------- the Sixt branch on the left: white box, glass front to the aisle, an orange band, the logo ----------
+  const bx = -PLAZA_X + 4.6, bz = -9, bw = 8, bd = 20, bh = 5.2;
+  const white = new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.6 });
+  const building = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd).translate(bx - 0.6, bh / 2, bz), white);
+  building.castShadow = building.receiveShadow = true;
+  scene.add(building);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, bh * 0.62, bd - 3).translate(bx + bw / 2 - 0.55, bh * 0.36, bz),
+    new THREE.MeshStandardMaterial({ color: 0x1a2430, roughness: 0.05, metalness: 0.6, envMapIntensity: 1.6 }));
+  scene.add(glass);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.3, 0.55, bd + 0.3).translate(bx - 0.6, bh - 0.1, bz), new THREE.MeshStandardMaterial({ color: ORANGE, roughness: 0.5 }));
+  scene.add(band);
+  const facadeLogo = new THREE.Mesh(new THREE.PlaneGeometry(5, 5 / LOGO.black.aspect), logoMaterial(LOGO.black.texture));
+  facadeLogo.rotation.y = Math.PI / 2;
+  facadeLogo.position.set(bx + bw / 2 - 0.55, bh * 0.82, bz + 4.5);
+  scene.add(facadeLogo);
+  box(bx - 0.6, bh / 2, bz, bw / 2, bh / 2, bd / 2);
+
+  // ---------- the welcome totem by the entrance, benches and planters on the right ----------
+  const totem = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.2, 0.5).translate(AISLE + 3.4, 2.1, 10.5), new THREE.MeshStandardMaterial({ color: ORANGE, roughness: 0.55 }));
+  totem.castShadow = true;
+  scene.add(totem);
+  const totemLogo = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0 / LOGO.white.aspect), logoMaterial(LOGO.white.texture));
+  totemLogo.position.set(AISLE + 3.4, 3.4, 10.76);
+  scene.add(totemLogo);
+  box(AISLE + 3.4, 2.1, 10.5, 0.6, 2.1, 0.25);
+  const planters: InstanceSpec[] = [], shrubs: InstanceSpec[] = [], benches: InstanceSpec[] = [];
+  const planter = (x: number, z: number) => {
+    planters.push({ matrix: trs(x, 0, z, 1.3, 0.6, 1.3) });
+    shrubs.push({ matrix: trs(x, 1.05, z, 0.9, 0.75, 0.9), color: new THREE.Color(0x4f7d3c).multiplyScalar(0.9 + Math.random() * 0.25) });
+    box(x, 0.3, z, 0.65, 0.3, 0.65);
   };
-  for (let z = Z0 + 8; z < Z1; z += 19) { addLight(X0 + 1.2, z, 1, 0); addLight(X1 - 1.2, z, -1, 0); }
-  for (const x of [-34, 34]) { addLight(x, Z0 + 1.2, 0, 1); addLight(x, Z1 - 1.2, 0, -1); }
+  for (const s of [-1, 1]) { planter(s * (AISLE + 1.6), ENTRY_Z - 1.2); planter(s * (AISLE + 1.6), SIGN_Z + 1); }
+  for (const z of [6, -2, -10, -18]) planter(PLAZA_X - 1.4, z);
+  for (const z of [3, -14]) { benches.push({ matrix: trs(PLAZA_X - 1.2, 0, z + 3.5, 0.6, 0.45, 2.2) }); box(PLAZA_X - 1.2, 0.22, z + 3.5, 0.3, 0.22, 1.1); }
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xc9c5bd, roughness: 0.9 });
+  scene.add(makeInstanced(unitBox, concrete, planters));
+  scene.add(makeInstanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.85 }), shrubs, { castShadow: !lo }));
+  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ color: 0x6b5442, roughness: 0.8 }), benches));
+
+  // ---------- flags either side of the sign (two draws) ----------
+  const poles: InstanceSpec[] = [], flags: InstanceSpec[] = [];
+  const FLAG = [ORANGE, WHITE, 0x1b1b1d];
+  for (let k = 0; k < 4; k++) for (const s of [-1, 1]) {
+    const x = s * (12.5 + k * 1.8), z = SIGN_Z + 1.5 - k * 0.5;
+    poles.push({ matrix: trs(x, 0, z, 0.08, 7.5, 0.08) });
+    flags.push({ matrix: trs(x + s * 0.02, 5.6, z + 0.75, 0.04, 1.8, 1.4), color: FLAG[k % 3] });
+    world.createCollider(RAPIER.ColliderDesc.cylinder(3.75, 0.1).setTranslation(x, 3.75, z), fixed);
+  }
   const metal = new THREE.MeshStandardMaterial({ color: 0x3c4046, roughness: 0.45, metalness: 0.7 });
-  const far = quality.fogFar + 20;
-  const addCulled = (m: THREE.InstancedMesh, dist: number) => { scene.add(m); culler.register(m, dist); };
-  addCulled(makeInstanced(streetLightPole(), metal, poles, { castShadow: true }), far);
-  addCulled(makeInstanced(streetLightHead(), metal, poles, { castShadow: quality.tier === 'high' }), far);
-  addCulled(makeInstanced(new THREE.BoxGeometry(0.3, 0.04, 0.55).translate(0, 7.05, 1.75), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d0, emissiveIntensity: 1.6 }), poles), far);
+  scene.add(makeInstanced(unitBox, metal, poles));
+  scene.add(makeInstanced(unitBox, new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide }), flags));
+
+  // ---------- trees round the plaza, light poles at its corners ----------
+  const trunks: InstanceSpec[] = [], crowns: InstanceSpec[] = [];
+  const tree = (x: number, z: number, s: number) => {
+    trunks.push({ matrix: trs(x, 0, z, s, s, s) });
+    crowns.push({ matrix: trs(x, 2.6 * s, z, s * 1.15, s * 1.15, s * 1.15), color: new THREE.Color(0x5b8a3e).multiplyScalar(0.85 + Math.random() * 0.3) });
+  };
+  for (let z = ENTRY_Z + 4; z > PLAZA_FAR - 8; z -= 7) for (const s of [-1, 1]) tree(s * (PLAZA_X + 4.5 + Math.random() * 2), z, 1.1 + Math.random() * 0.4);
+  for (let x = -PLAZA_X; x <= PLAZA_X; x += 6) tree(x + Math.random() * 2, PLAZA_FAR - 5 - Math.random() * 3, 1.2 + Math.random() * 0.4);
+  addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 }), trunks, { castShadow: !lo }), far);
+  addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: !lo }), far);
+  const lights: InstanceSpec[] = [];
+  for (const [x, z, yaw] of [[-AISLE - 2.6, ENTRY_Z - 2.5, Math.PI / 2], [AISLE + 1.4, ENTRY_Z - 4, -Math.PI / 2], [PLAZA_X - 1, -24, -Math.PI / 2]] as const) {
+    lights.push({ matrix: trs(x, 0, z, 1, 1, 1, yaw) });
+    world.createCollider(RAPIER.ColliderDesc.cylinder(3.5, 0.13).setTranslation(x, 3.5, z), fixed);
+  }
+  addCulled(makeInstanced(streetLightPole(), metal, lights, { castShadow: true }), far);
+  addCulled(makeInstanced(streetLightHead(), metal, lights), far);
 
   return { culler, addFurniture: () => { /* no street furniture on the lot */ } };
+}
+
+/** Painted bay lines on the paving (one draw), once the cars stand: one line between two neighbouring cars and one
+ *  at each end of a row, along the cars' 45°, from well behind their tails up to the aisle's edge (never on it). */
+function addPads(scene: THREE.Scene, cars: DisplayCar[]): void {
+  const lines: InstanceSpec[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const side of [-1, 1]) {
+    const row = cars.filter((c) => Math.sign(c.position.x) === side).sort((a, b) => b.position.z - a.position.z);
+    if (!row.length) continue;
+    const yaw = row[0].yaw, u = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, yaw);
+    const len = 2 * Math.max(...row.map((c) => c.half.z)) + 2.5;
+    // the line positions: between neighbours, and half a spacing beyond each end
+    const at: THREE.Vector3[] = [];
+    for (let k = 0; k + 1 < row.length; k++) at.push(row[k].position.clone().add(row[k + 1].position).multiplyScalar(0.5));
+    if (row.length > 1) {
+      at.unshift(row[0].position.clone().multiplyScalar(1.5).addScaledVector(row[1].position, -0.5));
+      const n = row.length;
+      at.push(row[n - 1].position.clone().multiplyScalar(1.5).addScaledVector(row[n - 2].position, -0.5));
+    }
+    for (const m of at) {
+      // along the line, the point at the aisle's edge (+0.4 m), and `len` back from there
+      const tEdge = (side * (AISLE + 0.4) - m.x) / u.x;
+      const mid = m.clone().addScaledVector(u, tEdge - len / 2);
+      lines.push({ matrix: trs(mid.x, 0.02, mid.z, 0.14, 0.012, len, yaw) });
+    }
+  }
+  scene.add(makeInstanced(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.6 }), lines));
 }
 
 let showroom: Showroom | null = null;
@@ -121,6 +248,8 @@ function startAdvisor(game: SiteControls): void {
   registerLotChat(() => chat?.open());
   controls = game;
   openPicked();
+  // first visit of the session: say hello (not when "Show me" brought the customer straight to a car)
+  if (!new URLSearchParams(location.search).get('pick')) showWelcome({ chat: () => chat?.open() });
 }
 
 /** `?pick=<car>` ("Show me" in the advisor chat during a test drive): that car's card, once the cars are there */
@@ -133,46 +262,63 @@ function openPicked(): void {
   showCar(i, controls);
 }
 
-/** Where to stand to look at a display car: three-quarters from the front, on its logo side (the side facing the
- *  aisle), and the heading that faces the car. */
+/** Where to stand to look at a display car: in the aisle, in front of its nose and a little toward the entrance,
+ *  facing it. */
 function viewpoint(car: DisplayCar): { position: THREE.Vector3; yaw: number } {
-  const side = car.position.x > 0 ? -1 : 1; // left half of the row shows its left (+X) sides, the right half its right
   const fwd = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
-  const sideways = new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw)).multiplyScalar(side);
-  const dir = fwd.multiplyScalar(Math.cos(0.6)).add(sideways.multiplyScalar(Math.sin(0.6))).normalize();
-  const position = car.position.clone().addScaledVector(dir, car.half.z + 2.2).setY(0.2);
+  const dir = fwd.add(new THREE.Vector3(-Math.sign(car.position.x) * 0.8, 0, 0)).normalize();
+  const position = car.position.clone().addScaledVector(dir, car.half.z + 2.3).setY(0.2);
   return { position, yaw: Math.atan2(-dir.x, -dir.z) };
 }
 
-/** Show car i of the row: walk the player there and open (or update) its card, with ← / → to the neighbours. The
- *  card's test drive goes to `env` (the city unless the advisor suggested the mountain road). */
+/** Show car i: walk the player there and open (or update) its card, with ← / → to the neighbours and, where the car
+ *  comes in more than one colour, the colours to pick. The card's test drive goes to `env` (the city unless the
+ *  advisor suggested another road). */
 function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   if (!showroom) return;
-  const cars = showroom.cars, car = cars[i];
+  const cars = showroom.cars, car = cars[i], id = car.file.id;
   const v = viewpoint(car);
   // desktop: the card covers the right of the screen, so look a little to the right and the car shows on the left.
   // Glide there (eased, 0.7 s) rather than cut: a cut made the chase camera swing and felt dizzy. The figure hides
   // while the card is open, so it neither slides across the picture nor stands in front of the car.
   game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32, 0.7);
   game.setPlayerHidden(true);
+  const paints = car.file.paints ?? [];
+  const canPaint = !!lookOf(id)?.paintKey && paints.length > 1;
   (card ??= new CarCard()).open(car.file, (f) => testDriveIn(f.id, env), {
     prev: i > 0 ? () => showCar(i - 1, game, env) : undefined,
     next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
     driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road', coast: 'Test drive on the coast road' }[env],
     label: `${i + 1} / ${cars.length}`,
     onClose: () => game.setPlayerHidden(false),
+    paint: canPaint ? {
+      current: booking().paint?.[id] ?? paints[0],
+      pick: (hex) => {
+        showroom?.paint(id, hex === paints[0] ? null : hex);
+        saveBooking({ paint: { ...booking().paint, [id]: hex } });
+      },
+    } : undefined,
   });
 }
 
 export const LOT_SITE: Site = {
   id: 'lot',
   build: buildLot,
-  // no loose car: every car stands in the display row; pick one there and test-drive it in the city
+  // no loose car: every car stands on display; pick one there and test-drive it
   cars: [],
-  player: new THREE.Vector3(0, 0.1, 4),
-  cameraYaw: Math.PI, // looking toward the display row and the sign
+  player: new THREE.Vector3(0, 0.1, ENTRY_Z - 3),
+  cameraYaw: Math.PI, // looking down the aisle toward the sign
   streetLife: false,
-  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); openPicked(); },
+  stream: async (scene, world, renderer, camera) => {
+    showroom = await buildShowroom(scene, world, renderer, camera, arrange, () => ({ x: 0, z: Math.min(SIGN_Z, signZ), width: 18 }));
+    addPads(scene, showroom.cars);
+    // the colours picked earlier in this visit
+    for (const [id, hex] of Object.entries(booking().paint ?? {})) {
+      const first = showroom.cars.find((c) => c.file.id === id)?.file.paints?.[0];
+      showroom.paint(id, hex === first ? null : hex);
+    }
+    openPicked();
+  },
   nearby: (p) => {
     const car = showroom?.nearest(p);
     if (!car) return null;
@@ -181,6 +327,6 @@ export const LOT_SITE: Site = {
       run: (game) => showCar(showroom!.cars.indexOf(car), game),
     };
   },
-  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false),
+  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false) || welcomeOpen(),
   start: (game) => startAdvisor(game),
 };
