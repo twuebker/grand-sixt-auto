@@ -1,5 +1,5 @@
 // usage: node tools/audit.mjs <url> <outdir>
-// Headless realism audit: hero-car close-ups from fixed angles, the on-foot / chase / cockpit views,
+// Headless realism audit: hero-car close-ups from fixed angles, the on-foot and chase views,
 // measured sizes (player, car, wheels, cones) and every HTTP error during load. Writes JPGs + audit.json.
 // Never opens a window. Needs playwright + its cached chromium (see shots.mjs).
 import { chromium } from 'playwright';
@@ -87,9 +87,6 @@ await page.screenshot({ path: `${out}/09-steer.jpg`, quality: 88 });
 await page.evaluate(() => { window.game.cam.update = window.__camUpdate; ku('KeyA'); });
 await page.evaluate(() => kd('KeyW')); await sleep(1500); await page.evaluate(() => ku('KeyW')); await sleep(300);
 await page.screenshot({ path: `${out}/10-chase.jpg`, quality: 85 });
-await page.evaluate(async () => { await press('KeyC'); await press('KeyC'); });
-await sleep(700);
-await page.screenshot({ path: `${out}/11-cockpit.jpg`, quality: 85 });
 const perf = await page.evaluate(() => ({ calls: window.game.stats.calls, tris: window.game.stats.triangles }));
 fs.writeFileSync(`${out}/audit.json`, JSON.stringify({ url, measures, perf, errors }, null, 2));
 console.log(JSON.stringify({ measures, perf, errors }, null, 1));

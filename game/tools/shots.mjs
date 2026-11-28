@@ -37,11 +37,6 @@ if (mode === 'shots') {
   await page.evaluate(() => ku('KeyW'));
   await sleep(250);
   await page.screenshot({ path: `${outdir}/${prefix}-chase.jpg`, quality: 85 });
-  await page.evaluate(async () => { placeCar(-125, -31, Math.PI / 2, 12); await press('KeyC'); await press('KeyC'); kd('KeyW'); });
-  await sleep(1300);
-  await page.evaluate(() => ku('KeyW'));
-  await sleep(250);
-  await page.screenshot({ path: `${outdir}/${prefix}-cockpit.jpg`, quality: 85 });
   results.desktopDriving = await page.evaluate(() => measure(3000));
 } else {
   // perf: desktop + mobile(4x CPU throttle)
