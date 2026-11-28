@@ -7,6 +7,7 @@ import { quality } from '../core/config';
 import { GRID, ROAD_W, mulberry32 } from '../world/layout';
 import { STOP_LINE, type TrafficSignals } from './signals';
 import { Leg, straightLeg, turnLeg, chooseExit, step, inGrid, type Node } from './laneGraph';
+import { TrafficKnock, type KnockState } from './knock';
 import { SEDAN_VARIANT, bodyMatrix, pickVariant, trafficCollider, wheelMatrix, type TrafficShape, type TrafficVariant } from './variants';
 
 /** Traffic is other people's cars: the car files without their own model, whichever car the player test-drives. */
@@ -32,6 +33,7 @@ interface AICar {
   pos: THREE.Vector3;
   fwd: THREE.Vector3;
   wheelSpin: number;
+  knock: KnockState;    // crash state (knock.ts): shoved by the player's car, then back to its lane
 }
 
 export interface Obstacle { position: THREE.Vector3; radius: number }
@@ -45,10 +47,14 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 const _d = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
+const _kv = new THREE.Vector3();
+const _kp = new THREE.Vector3();
+const _kf = new THREE.Vector3();
 
 /** Waypoint traffic on the lane graph. Cars are kinematic Rapier bodies (solid) rendered with 4 InstancedMeshes. */
 export class Traffic {
   readonly cars: AICar[] = [];
+  private knock: TrafficKnock;
   private rnd = mulberry32(7);
   private parts: THREE.InstancedMesh[] = [];
   private paintMesh!: THREE.InstancedMesh;
@@ -63,6 +69,7 @@ export class Traffic {
     variants: TrafficVariant[] = [SEDAN_VARIANT]) {
     const nextVariant = pickVariant(variants, mulberry32(11)); // its own stream: the spawn positions stay as they were
     const COUNT = quality.trafficCount;
+    this.knock = new TrafficKnock(world);
     const lo = loCarParts(carLo, CAR) as LoCarParts & { rim: THREE.BufferGeometry };
     const brake = new THREE.MeshStandardMaterial({ color: 0x3a0505, emissive: 0xff1a10, emissiveIntensity: 1.2 });
     const head = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: 0xfff4e0, emissiveIntensity: 1.5 });
@@ -106,8 +113,10 @@ export class Traffic {
       taken.push(pos);
       const v = nextVariant();
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, v.dims.rideHeight, pos.z));
-      world.createCollider(trafficCollider(v), body);
+      const collider = world.createCollider(trafficCollider(v), body);
+      const knock = this.knock.attach(body, collider, { x: v.dims.halfWidth, y: v.box.halfY, z: v.dims.halfLength }, { y: v.box.y, z: v.dims.centerZ });
       const car: AICar = {
+        knock,
         body, v, leg, t, node, dir, onTurn: false, speed: 8, cruise: 10 + this.rnd() * 4, stuck: 0, impatient: 0, beforeLine: false, waitingRed: false,
         pos, fwd: leg.tangent(t, new THREE.Vector3()), wheelSpin: 0,
       };
@@ -139,6 +148,10 @@ export class Traffic {
    */
   update(dt: number, obstacles: Obstacle[]): void {
     for (const car of this.cars) {
+      // --- crash: a knocked car is moved by physics until it settles (knock.ts) ---
+      const wasKnocked = car.knock.knocked >= 0;
+      if (this.knock.step(car.knock, car.body, dt, _kv.copy(car.fwd).multiplyScalar(car.speed), car.pos, car.fwd)) { car.speed = 0; continue; }
+      if (wasKnocked) this.knock.settle(car.knock, car.body, car.leg.point(car.t, _kp), car.leg.tangent(car.t, _kf));
       // --- look ahead for anything in our lane ---
       let limit = car.cruise * (car.leg.isTurn ? 0.55 : 1);
       // slow before reaching the end of a straight (approaching an intersection)
@@ -192,6 +205,8 @@ export class Traffic {
       }
       car.leg.point(car.t, car.pos);
       car.leg.tangent(car.t, car.fwd);
+      const yawOff = this.knock.blend(car.knock, dt, car.pos);
+      if (yawOff !== 0) car.fwd.applyAxisAngle(_up, yawOff);
       const yaw = Math.atan2(car.fwd.x, car.fwd.z);
       _q.setFromAxisAngle(_up, yaw);
       car.body.setNextKinematicTranslation({ x: car.pos.x, y: car.v.dims.rideHeight, z: car.pos.z });
