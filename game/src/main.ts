@@ -11,7 +11,7 @@ import { contactShadows } from './car/contactShadow';
 import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
 import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
-import { carExtras } from './product/fleet';
+import { carExtras, defaultPaint, paintKeysOf } from './product/fleet';
 import { startVisit, visitBusy } from './product/visit';
 import { cityKit, kitAlleys, kitCityEnabled, kitPlaced, loadCityKit } from './world/kitCity';
 import { booking } from './product/booking';
@@ -73,7 +73,7 @@ async function main() {
     trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
   ]);
   // the paint picked on the lot (if not the model's own) also picks the logo's colour (black on light, white on dark)
-  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] : undefined;
+  const pickedPaint = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint() ?? undefined : undefined;
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id, pickedPaint && pickedPaint !== ownModel.paints?.[0] ? pickedPaint : null)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
@@ -106,7 +106,7 @@ async function main() {
   // hero: the car's own colour (default dark blue metallic); parked: silver, deep red
   const colors = ACTIVE_CAR.paints ?? [ACTIVE_CAR.paint ?? 0x2a4466, 0xa7acb2, 0x7a1418];
   // the colour picked on the lot (product/booking.ts): the test-drive car's paint
-  const picked = ownModel ? booking().paint?.[ownModel.id] : undefined;
+  const picked = ownModel ? booking().paint?.[ownModel.id] ?? defaultPaint() ?? undefined : undefined;
   const ownPaint = picked && picked !== ownModel?.paints?.[0] ? picked : null;
   if (ownPaint) colors[0] = parseInt(ownPaint.slice(1), 16);
   // the full-detail hero model streams in after the first frame; until then every car shows the LOD model
@@ -156,7 +156,8 @@ async function main() {
     const h = buildHeroCar(gltf, colors[0]);
     // a model with its own colours takes the picked paint on its body colour (product/paint.ts)
     const look = ownModel ? lookOf(ownModel.id) : undefined;
-    if (ownPaint && look?.paintKey) repaintModel(h.group, look.paintKey, !!look.paintTexture, ownPaint);
+    // (a vehicle shown on the lot by a model of its own, `display`, drives another one: its paint material takes the colour)
+    if (ownPaint && look?.paintKey && !look.display) repaintModel(h.group, paintKeysOf(look), !!look.paintTexture, ownPaint);
     await renderer.compileAsync(h.group, cam.camera, scene);
     h.group.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial; if (!heroPaint && mm && mm.clearcoat === 1 && mm.metalness > 0.5) heroPaint = mm; });
     hero = h;

@@ -37,22 +37,36 @@ export interface FleetLook {
    *  display model. */
   paintKey?: string;
   paintTexture?: boolean;
+  /** more body colours of the model (a body in two shades, e.g. the motorbike's tank and fairing) */
+  paintKeys?: string[];
+  /** the body colour key is good for white mode only (the windows share it): no other paints on the card */
+  whiteOnly?: boolean;
 }
+
+/** `?white` (anywhere in the address): every vehicle comes in white (with black letters), on the lot and on its test
+ *  drive, unless the customer picks another of its paints. One-colour vehicles too: their body colour is a paintKey,
+ *  and with a single paint in their car file the card offers no other. */
+export const whiteMode = typeof location !== 'undefined' && new URLSearchParams(location.search).has('white');
+export const WHITE = '#f2f2f2';
+/** the paint a vehicle shows when the customer hasn't picked one: white in white mode, else its own (null) */
+export const defaultPaint = (): string | null => (whiteMode ? WHITE : null);
+/** every body colour key of a vehicle */
+export const paintKeysOf = (look: FleetLook | undefined): string[] => (look?.paintKey ? [look.paintKey, ...(look.paintKeys ?? [])] : []);
 
 // trucks and vans: a big logo on the cargo side, like the real Sixt vans; cars: on the doors
 export const LINEUP: FleetLook[] = [
   { car: 'box-truck', logo: 'black', y: 1.72, z: -1.25, width: 3.2 },
   { car: 'transporter', logo: 'black', y: 1.55, z: -1.0, width: 1.95 },
-  { car: 'pickup-electric', logo: 'black', y: 0.92, z: 0.55, width: 1.1 },
+  { car: 'pickup-electric', logo: 'black', y: 0.92, z: 0.55, width: 1.1, paintKey: '#3b3b3b', paintKeys: ['#686868'] },
   { car: 'suv', logo: 'white', y: 0.9, z: 0.2, width: 1.1, paintKey: '#405573' },
-  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb' }, // its display model is black all over (body, glass, trim): one colour
+  { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb', paintKey: '#000000', whiteOnly: true }, // its display model: body and windows #000000 (tyres #0d0d0d, trim #454545): white mode only; the drivable one has a paint material of its own
   { car: 'supercar', logo: 'white', y: 0.55, z: 0.25, width: 0.95, paintKey: '#c8102e', paintTexture: true },
   { car: 'sports', logo: 'white', y: 0.6, z: 0.25, width: 1.0, paintKey: '#ad5500' },
   { car: 'premium', logo: 'black', y: 0.62, z: 0.3, width: 1.0, paintKey: '#a8a8a8' },
-  { car: 'pickup', logo: 'white', y: 0.8, z: 0.4, width: 1.0 },
+  { car: 'pickup', logo: 'white', y: 0.8, z: 0.4, width: 1.0, paintKey: '#3f9a3a', paintTexture: true },
   { car: 'hyper-gt', logo: 'white', y: 0.55, z: 0.05, width: 0.95, paintKey: '#ff0000' }, // the fastest car on the lot
   // on the lot only for now (its car file has no model: no test ride until it has riding physics)
-  { car: 'motorbike', logo: 'white', y: 0.86, z: 0.8, width: 0.24, depth: 0.45, front: true, display: 'fleet/motorbike.glb' }, // on the front of the fairing
+  { car: 'motorbike', logo: 'white', y: 0.86, z: 0.8, width: 0.24, depth: 0.45, front: true, display: 'fleet/motorbike.glb', paintKey: '#530000', paintKeys: ['#951c1c'] }, // on the front of the fairing
 ];
 
 export function lookOf(carId: string): FleetLook | undefined {
