@@ -9,10 +9,10 @@ import { Emitter, type CrashEvents, type Impact } from './events';
 
 export type { CrashEvents, Impact } from './events';
 
-/** Crash effects are off by default; `?crash=1` turns them on. Without the flag nothing here is created. */
+/** Crash effects (with damage and total loss) are on by default; `?crash=0` turns them off, and then nothing here is created. */
 export function crashEnabled(search = location.search): boolean {
   const v = new URLSearchParams(search).get('crash');
-  return v === '1' || v === 'on' || v === 'true';
+  return !(v === '0' || v === 'off' || v === 'false');
 }
 
 /** Below MIN_SPEED (m/s, ≈ 11 km/h) a hit is a nudge: the damage system may still dent the car, but it's no crash

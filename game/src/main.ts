@@ -173,7 +173,7 @@ async function main() {
   // damage system, which detects the hits; off by default
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
   // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
-  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
+  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), audio: () => audio.output, onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
   // running into a traffic car dents the player's car too (the traffic car gives way, traffic/knock.ts)
   if (damage) traffic.knock.onKnock = (_body, speed, point, other) => damage.knock(other, speed, point);
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
@@ -312,7 +312,7 @@ async function main() {
   renderer.setAnimationLoop(() => {
     const realDt = Math.min(clock.getDelta(), 0.1);
     // the crash slow motion scales the game's time step here, and only here (?crash=1)
-    const dt = crash ? crash.frame(realDt) : realDt;
+    const dt = Math.min(crash ? crash.frame(realDt) : realDt, realDt * (damage?.timeScale ?? 1)); // and a total loss (damage/)
     input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
     const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
