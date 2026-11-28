@@ -32,22 +32,22 @@ and ask them to review it.
 
 | Area | Folders | Owner |
 |---|---|---|
-| Driving, physics, player, traffic, pedestrians, camera, controls | `sample/src/car/` (physics), `player/`, `traffic/`, `people/`, `camera/`, `input/`, `main.ts` | Base game |
-| Cars: models, look, lineup | `sample/public/cars/`, `sample/public/assets/car*/`, `sample/tools/build-car.mjs`, car presets in `sample/src/car/carSpec.ts` | Cars |
-| Map: city, roads, buildings, nature | `sample/src/world/`, `sample/public/assets/world/` | Map |
-| Product: car selection, booking, Sixt look | `sample/src/product/` (new) | Product |
-| AI advisor | `sample/src/advisor/` (new) and its server proxy | AI |
+| Driving, physics, player, traffic, pedestrians, camera, controls | `game/src/car/` (physics), `player/`, `traffic/`, `people/`, `camera/`, `input/`, `main.ts` | Base game |
+| Cars: models, look, lineup | `game/public/cars/`, `game/public/assets/car*/`, `game/tools/build-car.mjs`, car presets in `game/src/car/carSpec.ts` | Cars |
+| Map: city, roads, buildings, nature | `game/src/world/`, `game/public/assets/world/` | Map |
+| Product: car selection, booking, Sixt look | `game/src/product/` (new) | Product |
+| AI advisor | `game/src/advisor/` (new) and its server proxy | AI |
 
-Shared files (`sample/package.json`, `main.ts`, `CREDITS.md`): keep changes small and say so in the PR.
+Shared files (`game/package.json`, `main.ts`, `CREDITS.md`): keep changes small and say so in the PR.
 
 ## 4. Interfaces between the parts
 
 Parts talk to each other only through these, so one can change without breaking the others.
 
-- **Car files** (`sample/public/cars/<id>.json`): one rentable car as real-world data (weight, power,
+- **Car files** (`game/public/cars/<id>.json`): one rentable car as real-world data (weight, power,
   driven wheels, seats, boot, price...). A new car is a new JSON file, not new code. The game turns
-  it into a `CarSpec` (`sample/src/car/carSpec.ts`) for the physics. How to add one:
-  [`sample/public/cars/README.md`](sample/public/cars/README.md).
+  it into a `CarSpec` (`game/src/car/carSpec.ts`) for the physics. How to add one:
+  [`game/public/cars/README.md`](game/public/cars/README.md).
 - **The world** gives the game: a road network for traffic, spawn points, collision geometry and the
   ground height. A new map must keep providing these, so traffic, the player and the car still work.
 - **Feature flags:** anything new is **off by default** and switched on by a URL flag
@@ -58,7 +58,7 @@ Parts talk to each other only through these, so one can change without breaking 
 The CI on GitHub runs these automatically. Run them locally before you push:
 
 ```bash
-cd sample
+cd game
 npm run check:cars  # every car file matches the schema
 npm run typecheck
 npm run build
@@ -77,7 +77,7 @@ Extra detail goes into the High tier only.
 
 ## 7. Assets and licences
 
-- CC0 first (Poly Haven, ambientCG, Kenney, Quaternius). CC-BY is fine with a line in `sample/CREDITS.md`.
+- CC0 first (Poly Haven, ambientCG, Kenney, Quaternius). CC-BY is fine with a line in `game/CREDITS.md`.
 - No NC, ND, GPL or share-alike art.
 - **No real car manufacturer logos or badges.** The Sixt logo and livery are fine.
 - Map data from OpenStreetMap needs "© OpenStreetMap contributors".

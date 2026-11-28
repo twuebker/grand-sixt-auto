@@ -10,7 +10,7 @@ the game, the car selection and the AI advisor all read these files.
    underlines mistakes, because each file points at `car.schema.json`.
 3. Run the check:
    ```bash
-   cd sample
+   cd game
    npm run check:cars
    ```
 4. Open a pull request. CI runs the same check.

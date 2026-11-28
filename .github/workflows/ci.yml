@@ -11,14 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: sample
+        working-directory: game
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: sample/package-lock.json
+          cache-dependency-path: game/package-lock.json
       - run: npm ci
       - run: npm run check:cars
       - run: npm run typecheck
@@ -32,14 +32,14 @@ jobs:
     continue-on-error: true
     defaults:
       run:
-        working-directory: sample
+        working-directory: game
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: sample/package-lock.json
+          cache-dependency-path: game/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # GitHub runners have no GPU, so fps numbers here mean nothing.

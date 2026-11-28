@@ -7,7 +7,7 @@ Quick proof that **three.js + Rapier (TypeScript, Vite)** gives a fun third-pers
 ## Run
 
 ```bash
-cd sample
+cd game
 npm install
 npm run dev        # http://localhost:5173 (also on your LAN IP → open on a phone)
 ```

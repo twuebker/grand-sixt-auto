@@ -1,8 +1,8 @@
 # Selectable environments: route, weather, season, time of day
 
-Design for letting the customer pick the environment of their virtual test drive. **Design only.** Nothing here is built yet. It's written against `sample/src` as of 2026-11-28, while another session was still polishing the base, so it names modules rather than line numbers. Re-check the interface points against the committed base before building.
+Design for letting the customer pick the environment of their virtual test drive. **Design only.** Nothing here is built yet. It's written against `game/src` as of 2026-11-28, while another session was still polishing the base, so it names modules rather than line numbers. Re-check the interface points against the committed base before building.
 
-Rules this design follows (from `CLAUDE.md` → "Protect the base"): the feature is off by default, it plugs in through interfaces, the default config reproduces today's base exactly, it passes `verify-sample` in default mode after every step, and it's built on its own branch or worktree.
+Rules this design follows (from `CLAUDE.md` → "Protect the base"): the feature is off by default, it plugs in through interfaces, the default config reproduces today's base exactly, it passes `verify-game` in default mode after every step, and it's built on its own branch or worktree.
 
 ---
 
@@ -47,7 +47,7 @@ Consequences for the design:
 
 ## 2. `EnvironmentConfig`
 
-New file `sample/src/env/config.ts`. It's the new `env/` folder that this feature owns, and it imports nothing from the base.
+New file `game/src/env/config.ts`. It's the new `env/` folder that this feature owns, and it imports nothing from the base.
 
 ```ts
 export type RouteId    = 'city' | 'landstrasse' | 'mountain' | 'autobahn' | 'coast';
@@ -273,7 +273,7 @@ The Rapier `DynamicRayCastVehicleController` is a Bullet-style raycast vehicle: 
 
 ## 7. CC0 assets per environment
 
-General rules: CC0 only (CC-BY only with a `sample/CREDITS.md` entry), download to a temp folder, convert with the existing pipeline (LDR equirect + `sky.json` for HDRIs, 1k JPG or KTX2 for textures, meshopt GLB for models), and nothing above 1k on Low and Medium.
+General rules: CC0 only (CC-BY only with a `game/CREDITS.md` entry), download to a temp folder, convert with the existing pipeline (LDR equirect + `sky.json` for HDRIs, 1k JPG or KTX2 for textures, meshopt GLB for models), and nothing above 1k on Low and Medium.
 
 ### 7a. Shortlist (licences checked on the source sites on 2026-11-28; nothing downloaded yet)
 Licence basis: Poly Haven's /license page says every asset is CC0, and ambientCG's licence page states CC0 1.0. Kenney and Quaternius state CC0 on each pack page. Re-check each asset page when you download it.
@@ -318,7 +318,7 @@ Licence basis: Poly Haven's /license page says every asset is CC0, and ambientCG
 
 ---
 
-## 8. Implementation plan (each step on its own branch, behind a flag, `verify-sample` in default mode + with the flag)
+## 8. Implementation plan (each step on its own branch, behind a flag, `verify-game` in default mode + with the flag)
 
 **MVP = steps 1–11:** Landstraße and the Alpine pass (with one tunnel and one bridge), clear and rain, summer and winter, day and night, ABS/ASR/ESC, plus the menu. Steps 12+ are extras. If time runs short, cut in this order (lowest handling insight first, §0): bridge → tunnel → Landstraße villages → winter. **Never cut** rain and night together; on a wet night road they are the demo's best shot.
 

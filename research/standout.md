@@ -35,4 +35,4 @@ The track is "Reinvent the car rental system" (Sixt). In 2025 Sixt's challenge a
 - `<model-viewer>` AR: https://modelviewer.dev/examples/augmentedreality
 
 ## Rules that still apply
-Everything beyond the base is off by default, behind a flag, on its own branch or worktree, and passes verify-sample twice (CLAUDE.md "Protect the base").
+Everything beyond the base is off by default, behind a flag, on its own branch or worktree, and passes verify-game twice (CLAUDE.md "Protect the base").

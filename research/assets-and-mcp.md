@@ -63,7 +63,7 @@ Pin versions (e.g. `chrome-devtools-mcp@<x.y.z>`) instead of `@latest` if you wa
 
 ## Part B: open-asset catalog (completed 2026-11-28)
 
-Five parallel research agents checked each item on its source page. **Nothing was downloaded.** Markers: ✅ fits the phone budget (Low/Medium), ⚠️ needs decimation, a texture downscale, or High tier only, ❌ doesn't fit. **U / unverified / F** = not confirmed on the item's own page (F = it appeared under Freesound's CC0 filter, but its page wasn't opened). Re-check the licence on each asset page when you download it, and add every CC-BY item to `sample/CREDITS.md`.
+Five parallel research agents checked each item on its source page. **Nothing was downloaded.** Markers: ✅ fits the phone budget (Low/Medium), ⚠️ needs decimation, a texture downscale, or High tier only, ❌ doesn't fit. **U / unverified / F** = not confirmed on the item's own page (F = it appeared under Freesound's CC0 filter, but its page wasn't opened). Re-check the licence on each asset page when you download it, and add every CC-BY item to `game/CREDITS.md`.
 
 ### Summary: top picks per category
 | Category | Pick 1 | Pick 2 | Pick 3 |
@@ -100,7 +100,7 @@ Researched 2026-11-28, web only (nothing downloaded). Licence and triangle count
 | 11 | **Van** | Poly by Google | "Creative Commons Attribution" (links to **CC BY 3.0**) | OBJ, glTF | unverified (low) | flat colours | unverified | https://poly.pizza/m/aT_24cDaW1a | ✅ (stylised) |
 | 12 | **ToyCar** (Khronos sample) | Guido Odendahl, Eric Chadwick | CC0 1.0 | glTF/GLB | unverified | sheen/transmission/clearcoat demo | n/a | https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/ToyCar/README.md | ❌ (a toy and a material demo; not a road car) |
 
-**CC-BY credit lines (for `sample/CREDITS.md`):**
+**CC-BY credit lines (for `game/CREDITS.md`):**
 - "Generic passenger car pack" by Comrade1280, CC BY 4.0, https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5
 - "Generic civil service vehicles pack" by Comrade1280, CC BY 4.0, https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465
 - "Fairheaven LT '80 - Low poly model" by Daniel Zhabotinsky, CC BY 4.0, https://sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb
@@ -353,7 +353,7 @@ Legend: **V** = the sound page was fetched and shows "Creative Commons 0". **F**
 
 Researched 2026-11-28 (web only, nothing downloaded). "UNVERIFIED" means the claim comes from memory or a secondary source and was not confirmed on the primary page.
 
-**Finding about the current peds:** `sample/public/assets/peds/*.glb` (Quaternius, CC0) are 1.9k–2.8k tris with 31 bones, but each has **6–9 materials** and only the `Idle` and `Walk` clips. At 30 peds that is about 200 draw calls unless the materials are merged into 1 atlas per character, or the colours are baked into vertex colours and 1 material is shared. This matters more than which pack you pick.
+**Finding about the current peds:** `game/public/assets/peds/*.glb` (Quaternius, CC0) are 1.9k–2.8k tris with 31 bones, but each has **6–9 materials** and only the `Idle` and `Walk` clips. At 30 peds that is about 200 draw calls unless the materials are merged into 1 atlas per character, or the colours are baked into vertex colours and 1 material is shared. This matters more than which pack you pick.
 
 | Name | Source | Licence (exact) | Format | Tris | Rig | idle / walk / run / sit / enter-car | Direct URL | Phone |
 |---|---|---|---|---|---|---|---|---|
@@ -375,7 +375,7 @@ Researched 2026-11-28 (web only, nothing downloaded). "UNVERIFIED" means the cla
 | Sketchfab Walk-japanese-man (endonoriko), character girl walk v03 (shahabahmed) | sketchfab (API-verified) | CC Attribution | glTF | 21,962 / 6,602 | ? | walk only | uids 76b94edd6770459b8ae144ba11135775 / cac9f7a161bd4729b1222cfcca9f2b46 | ⚠️ |
 | Sketchfab "Male Basic Walk" (denysalmaral) | sketchfab | **"Free Standard"** (Sketchfab Standard licence, not CC) | — | 1,552 | — | walk | — | ❌ not CC, excluded |
 
-Note: Sketchfab CC-BY needs an exact line in `sample/CREDITS.md`, e.g. `"Low poly ordinary man in shirt and pants" by Agor_ (https://sketchfab.com/3d-models/f658b9e1bb324f2ab1e9f00d7d6b4065), licensed CC BY 4.0, modified (decimated/atlased)`. A Sketchfab API search with `license=cc0` + animated + rigged returned **0** results, so there is effectively no CC0 realistic animated pedestrian on Sketchfab.
+Note: Sketchfab CC-BY needs an exact line in `game/CREDITS.md`, e.g. `"Low poly ordinary man in shirt and pants" by Agor_ (https://sketchfab.com/3d-models/f658b9e1bb324f2ab1e9f00d7d6b4065), licensed CC BY 4.0, modified (decimated/atlased)`. A Sketchfab API search with `license=cc0` + animated + rigged returned **0** results, so there is effectively no CC0 realistic animated pedestrian on Sketchfab.
 
 **No CC0 or CC-BY source found that ships a proper enter-car / exit-car / open-door clip.** Only Mixamo (licence flag, UNVERIFIED) and paid Unity or Unreal marketplace packs have them.
 
