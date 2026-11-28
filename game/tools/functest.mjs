@@ -382,6 +382,29 @@ async function test(page, area, name, expect, fn, arg) {
     return { pass: false, detail: tries.join('; ') };
   });
   await P('peds', 'pedestrians make way on foot', 'peds slow down near the player', async () => ({ pass: null, detail: 'code path: speed ×0.2 within 1.1 m of the player (pedestrians.ts); not measured' }));
+  await P('physics', 'no creep on a slope', 'parked (handbrake) on a 12° ramp, nose up and nose down: < 2 cm in 5 s', async () => {
+    // a real inclined collider on the open ground (the city is flat): 12° = 21 %, a steep city street
+    await ensureDriving();
+    const R = game.RAPIER, d = game.driving, th = 12 * Math.PI / 180, X = 300, Z = -520;
+    const qr = { x: Math.sin(-th / 2), y: 0, z: 0, w: Math.cos(-th / 2) }; // +z rises
+    const ramp = game.world.createCollider(R.ColliderDesc.cuboid(12, 0.5, 30).setTranslation(X, 0, Z).setRotation(qr));
+    const T = game.THREE, out = [];
+    let worst = 0;
+    for (const [name, yw] of [['nose up', 0], ['nose down', Math.PI]]) {
+      if (!game.driving) await ensureDriving();
+      const q = new T.Quaternion(qr.x, qr.y, qr.z, qr.w).multiply(new T.Quaternion(0, Math.sin(yw / 2), 0, Math.cos(yw / 2)));
+      const b = d.body; b.setTranslation({ x: X, y: 0.5 / Math.cos(th) + 0.9, z: Z }, true); b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      await press('KeyE'); await sleep(1500); // get out: the parked car holds itself on the handbrake; settle first
+      const a = b.translation(); await sleep(5000); const c = b.translation();
+      const m = Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z); worst = Math.max(worst, m);
+      const p = d.body.rotation(), pitch = Math.asin(2 * (p.w * p.x - p.y * p.z)) * 180 / Math.PI;
+      out.push(`${name}: ${(m * 100).toFixed(1)} cm (pitch ${Math.abs(pitch).toFixed(1)}°)`);
+    }
+    game.world.removeCollider(ramp, true);
+    await ensureDriving();
+    return { pass: worst < 0.02, detail: out.join('; ') };
+  });
   for (const k of ['KeyA', 'KeyD']) await P('handling', `90° junction 35 km/h, ${k === 'KeyA' ? 'left' : 'right'} (default sedan)`, 'digital keys: no spin (slip < 20°), no plough (R < 18 m)', JUNCTION, k);
   await ctx.close();
 }

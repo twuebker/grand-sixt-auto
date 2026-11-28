@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { quality, isTouch, settingsFor, qualityLocked, type Tier } from './core/config';
-import { createPhysicsWorld, castStatic } from './core/physics';
+import { createPhysicsWorld, castStatic, RAPIER } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
@@ -297,7 +297,7 @@ async function main() {
 
   Object.assign(window, {
     game: {
-      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE,
+      scene, world, vehicles, player, traffic, signals, peds, cam, renderer, stats, culler, props, THREE, RAPIER,
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
