@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { World } from '../core/physics';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { Vehicle, type DriveInput, type VehicleOptions } from './vehicle';
-import type { CarVisual } from './carModel';
+import { LightSet, type CarVisual } from './carModel';
+import { buildLamps } from './lamps';
+import { toFloat32 } from './merge';
 import type { CarSpec } from './carSpec';
 import { seatRider } from '../player/riderPose';
 
@@ -217,13 +219,21 @@ export function buildBikeVisual(gltf: GLTF, spec: CarSpec): CarVisual {
   };
   const front = pivot('WheelF'), rear = pivot('WheelR');
   const none = () => { const p = new THREE.Object3D(); p.add(new THREE.Object3D()); return p; };
-  return {
+  // head lamp and tail / brake lamp: glow decals where the car file puts them (car/lamps.ts), like the cars'. The body
+  // in the model's own frame first (the file stores it compressed, its scale in the node)
+  const lights = new LightSet();
+  const body = model.getObjectByName('Body') as THREE.Mesh | undefined;
+  if (spec.lamps && body?.isMesh) {
+    model.updateMatrixWorld(true);
+    const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(body.matrixWorld);
+    lights.add(buildLamps(toFloat32(body.geometry).applyMatrix4(toModel), spec.lamps, lights.headGlow, lights.rearGlow), model);
+  }
+  return lights.bind({
     group,
     wheels: [front, none(), rear, none()],
     steering: null,
-    setLights: () => {},
-    headlights: true,
+    setLights: (b: number, h: boolean, r: boolean) => lights.set(b, h, r),
     dashboard: null,
     dispose: () => {},
-  };
+  });
 }

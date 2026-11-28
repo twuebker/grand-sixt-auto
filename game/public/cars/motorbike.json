@@ -6,7 +6,26 @@
   "class": "sports",
   "model": {
     "hi": "fleet/motorbike.glb",
-    "lo": "fleet/motorbike.glb"
+    "lo": "fleet/motorbike.glb",
+    "lamps": {
+      "front": [
+        {
+          "x": 0,
+          "y": 0.74,
+          "w": 0.17,
+          "h": 0.09,
+          "round": true
+        }
+      ],
+      "rear": [
+        {
+          "x": 0,
+          "y": 0.9,
+          "w": 0.13,
+          "h": 0.05
+        }
+      ]
+    }
   },
   "paints": [
     "#8f1414"
