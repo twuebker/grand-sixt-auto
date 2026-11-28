@@ -17,6 +17,7 @@ Then it runs `node game/tools/optimize-characters.mjs`, which writes the final f
 """
 import bpy
 import json
+import numpy as np
 import math
 import os
 import subprocess
@@ -37,6 +38,7 @@ CLIPS = {
     'look': 'idle_look_around_01',
     'walk': 'walk_neutral_01',
     'run': 'run_neutral_01',
+    'sprint': 'run_fast_01',
 }
 
 
@@ -76,6 +78,20 @@ def load_image(path):
     return img
 
 
+def bleed_hair_colour(img):
+    """Hair textures are black where transparent: when the texture is filtered or shrunk, strand edges turn
+    dark and gaps open up. Fill the transparent texels with the average hair colour (alpha unchanged)."""
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(-1, 4)
+    solid = px[:, 3] > 0.5
+    if solid.any():
+        px[~solid, :3] = px[solid, :3].mean(axis=0)
+        img.pixels.foreach_set(px.ravel())
+        img.update()
+
+
 def rebuild_material(mat, tex_dir):
     """Replace the 3ds Max material with a plain PBR one: colour (+alpha), normal map, no specular."""
     stem = mat.name.lower()             # e.g. m014_body, m014_opacity, m107_helmet
@@ -97,6 +113,7 @@ def rebuild_material(mat, tex_dir):
     if stem.endswith('_opacity'):
         # hair cards: alpha from the colour texture (alpha mode is set to MASK in the node step)
         nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
+        bleed_hair_colour(tex.image)
     if os.path.exists(normal):
         ntex = nt.nodes.new('ShaderNodeTexImage')
         ntex.image = load_image(normal)

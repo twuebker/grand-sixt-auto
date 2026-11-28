@@ -114,6 +114,10 @@
       "speed": 2.88,
       "duration": 0.733
     },
+    "m_sprint": {
+      "speed": 5.839,
+      "duration": 0.6
+    },
     "f_idle": {
       "speed": 0,
       "duration": 15.533
@@ -129,6 +133,10 @@
     "f_run": {
       "speed": 2.765,
       "duration": 0.767
+    },
+    "f_sprint": {
+      "speed": 5.379,
+      "duration": 0.7
     }
   }
 }

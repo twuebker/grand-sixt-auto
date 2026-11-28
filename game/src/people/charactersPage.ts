@@ -53,6 +53,7 @@ async function main() {
   const post = new PostFX(renderer, scene, camera);
   const setCam = (kind: string) => {
     if (kind === 'close') { camera.position.set(0.6, 1.6, 2.4); controls.target.set(0, 1.1, 0); }
+    else if (kind === 'head') { camera.position.set(0.5, 2.1, -1.6); controls.target.set(0, 1.6, 0.3); } // the chase cam's view of the head
     else if (kind === 'profile') { camera.position.set(-7, 1.0, 0); controls.target.set(0, 0.9, 0); } // side-on, for foot sliding
     else { camera.position.set(0.7, 1.75, -3.6); controls.target.set(0, 1.25, 1.5); } // over the shoulder, from behind
     controls.update();
@@ -88,7 +89,7 @@ async function main() {
       <div class="row"><b>Characters</b><small>${quality.tier}</small></div>
       <div class="row"><select id="ch-avatar">${manifest.avatars.map((a) => `<option value="${a.id}" ${a.id === avatarId ? 'selected' : ''}>${a.id}${a.player ? ' (player)' : ''}</option>`).join('')}</select>
         <select id="ch-variant">${['full', '512', 'lod'].map((v) => `<option ${v === variant ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="row">${(['idle', 'look', 'walk', 'run'] as ClipName[]).map((c) => `<button data-clip="${c}" class="${c === clip ? 'on' : ''}">${c}</button>`).join('')}</div>
+      <div class="row">${(['idle', 'look', 'walk', 'run', 'sprint'] as ClipName[]).map((c) => `<button data-clip="${c}" class="${c === clip ? 'on' : ''}">${c}</button>`).join('')}</div>
       <div class="row"><button id="ch-auto" class="${auto ? 'on' : ''}">auto</button><button id="ch-move" class="${move ? 'on' : ''}">move</button>
         <button data-cam="side">behind</button><button data-cam="close">close</button><button data-cam="profile">profile</button></div>
       <div id="ch-stats">${info.height.toFixed(2)} m · ${variant === 'lod' ? info.lodTris : info.tris} tris · ${clip} ${speed.toFixed(2)} m/s</div>`;

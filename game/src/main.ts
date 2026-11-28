@@ -20,7 +20,7 @@ import { Traffic, type Obstacle } from './traffic/traffic';
 import { TrafficSignals } from './traffic/signals';
 import { Pedestrians, type Hitter } from './people/pedestrians';
 import { AnimatedPedPool } from './people/animatedPeds';
-import { RocketboxCrowd, loadRocketboxCast, rocketboxEnabled } from './people/rocketboxCrowd';
+import { RocketboxCrowd, loadRocketboxCrowd, loadRocketboxPlayer, rocketboxEnabled } from './people/rocketboxCrowd';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
 import { Input, type InputState } from './input/input';
 import { Hud } from './ui/hud';
@@ -146,10 +146,12 @@ async function main() {
   // animated characters are fetched after the game is already playable
   let crowd: RocketboxCrowd | null = null;
   if (rocketboxEnabled) {
-    loadRocketboxCast(scene, renderer.capabilities.getMaxAnisotropy()).then(({ manifest, player: tpl, crowd: c }) => {
-      player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_run.speed);
-      crowd = c;
-    }).catch((e) => console.warn('Rocketbox characters failed to load', e));
+    // player first (small), then the pedestrians
+    const aniso = renderer.capabilities.getMaxAnisotropy();
+    loadRocketboxPlayer(aniso).then(({ manifest, player: tpl }) => {
+      player.setCharacter(tpl.instantiate(), manifest.clips.m_walk.speed, manifest.clips.m_sprint.speed);
+      return loadRocketboxCrowd(scene, aniso);
+    }).then((c) => { crowd = c; }).catch((e) => console.warn('Rocketbox characters failed to load', e));
   } else loadPedestrianModels().then((models) => {
     player.setModel(models[0]);
     pedPool = new AnimatedPedPool(scene, models, quality.animatedPeds);

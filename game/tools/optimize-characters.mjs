@@ -25,11 +25,12 @@ fs.mkdirSync(path.join(out, 'anims'), { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 await MeshoptEncoder.ready;
 
-/** Hair cards: cut-out alpha (no sorting problems, cheap on phones), visible from both sides. */
+/** Hair cards: cut-out alpha (no sorting problems, cheap on phones). Single-sided: the cards' back faces
+ *  light wrongly and show as bright streaks across the hair. */
 function fixMaterials(doc) {
   for (const m of doc.getRoot().listMaterials()) {
     m.setMetallicFactor(0).setRoughnessFactor(0.8);
-    if (/_opacity$/i.test(m.getName())) m.setAlphaMode('MASK').setAlphaCutoff(0.5).setDoubleSided(true);
+    if (/_opacity$/i.test(m.getName())) m.setAlphaMode('MASK').setAlphaCutoff(0.3).setDoubleSided(false);
     else m.setAlphaMode('OPAQUE');
   }
 }

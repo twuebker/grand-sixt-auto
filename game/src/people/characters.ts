@@ -10,7 +10,7 @@ import { gltfLoader } from '../core/assets';
  */
 
 export type Sex = 'm' | 'f';
-export type ClipName = 'idle' | 'look' | 'walk' | 'run';
+export type ClipName = 'idle' | 'look' | 'walk' | 'run' | 'sprint';
 /** full = full mesh, 1024 px textures; '512' = full mesh, 512 px; lod = decimated, 512 px */
 export type Variant = 'full' | '512' | 'lod';
 
@@ -22,7 +22,7 @@ export interface Manifest {
 }
 
 const BASE = import.meta.env.BASE_URL + 'assets/characters/';
-const CLIPS: ClipName[] = ['idle', 'look', 'walk', 'run'];
+const CLIPS: ClipName[] = ['idle', 'look', 'walk', 'run', 'sprint'];
 
 export function loadManifest(): Promise<Manifest> {
   return fetch(BASE + 'characters.json').then((r) => {
@@ -63,8 +63,8 @@ export class CharacterInstance {
     const prev = this.current ? this.actions.get(this.current)! : null;
     next.reset().setEffectiveWeight(1).play();
     if (prev) {
-      // keep walk and run in step when switching between them
-      if ((name === 'walk' || name === 'run') && (this.current === 'walk' || this.current === 'run')) {
+      // keep the feet in step when switching between walk, run and sprint
+      if (name !== 'idle' && name !== 'look' && this.current !== 'idle' && this.current !== 'look') {
         next.time = (prev.time / prev.getClip().duration) * next.getClip().duration;
       }
       prev.crossFadeTo(next, fade, false);
@@ -78,7 +78,7 @@ export class CharacterInstance {
 
 let clipCache: Promise<Map<string, THREE.AnimationClip>> | null = null;
 
-/** All eight clips (m_/f_ × idle, look, walk, run), loaded once. */
+/** All clips (m_/f_ × idle, look, walk, run, sprint), loaded once. */
 function loadClips(): Promise<Map<string, THREE.AnimationClip>> {
   clipCache ??= (async () => {
     const loader = gltfLoader();

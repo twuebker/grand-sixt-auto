@@ -57,15 +57,15 @@ export class Player {
   }
 
   /**
-   * Use a Rocketbox character. Moving speeds become realistic ones (a bit faster than the clips were
-   * recorded at), and the clips play at the matching rate so the feet don't slide.
+   * Use a Rocketbox character. Moving speeds follow the clips (walk a bit brisker than recorded, run =
+   * the sprint clip), and the clips play at the matching rate so the feet don't slide.
    */
-  setCharacter(ch: CharacterInstance, clipWalk: number, clipRun: number): void {
+  setCharacter(ch: CharacterInstance, clipWalk: number, clipSprint: number): void {
     if (this.model) this.model.root.visible = false;
     this.model = null;
-    this.character = { ch, walk: clipWalk, run: clipRun };
+    this.character = { ch, walk: clipWalk, run: clipSprint };
     this.walkSpeed = clipWalk * 1.45;
-    this.runSpeed = clipRun * 1.5;
+    this.runSpeed = clipSprint * 1.1;
     this.applyVisibility();
     ch.play('idle', 0);
     this.scene.add(ch.root);
@@ -135,7 +135,7 @@ export class Player {
       const v = this.hSpeed;
       if (v < 0.25) ch.play('idle', 0.3);
       else if (v < (this.walkSpeed + this.runSpeed) / 2) ch.play('walk', 0.25).timeScale = Math.max(v / walk, 0.5);
-      else ch.play('run', 0.25).timeScale = v / run;
+      else ch.play('sprint', 0.2).timeScale = v / run;
       ch.update(dt);
     }
     if (this.model) {
