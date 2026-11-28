@@ -163,7 +163,7 @@ async function main() {
   const setDriving = (v: Vehicle | null) => {
     driving = v;
     input.setOnFoot(!v);
-    hud.setMode(!!v, cam.modeName);
+    hud.setMode(!!v);
   };
   setDriving(null);
 
@@ -265,10 +265,11 @@ async function main() {
     if (x >= 1) glide = null;
   };
   // while a menu of the site is open (the car card on the lot) the player stands still
-  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lights: false, lookX: 0, lookY: 0 };
+  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, reset: false, lights: false, lookX: 0, lookY: 0 };
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
+    input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
     const busy = site.busy?.() ?? false;
     const s = busy ? idle : input.state;
@@ -286,7 +287,6 @@ async function main() {
         } else site.nearby?.(player.position(tmp))?.run(siteControls);
       }
     }
-    if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
     if (s.reset && driving) driving.flipUpright();
     if (s.lights && driving) {
       const v = driving.visual;

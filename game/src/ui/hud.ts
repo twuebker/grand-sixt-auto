@@ -25,12 +25,14 @@ export class Hud {
     this.fps = mk('hud-fps');
     this.toastEl = mk('hud-toast');
     if (isTouch) document.body.classList.add('touch');
+    // on a phone the fps · draws line is a developer tool: shown only with ?debug (the perf tools read window.game.stats)
+    if (new URLSearchParams(location.search).has('debug')) document.body.classList.add('debug');
   }
 
-  setMode(driving: boolean, camName: string): void {
+  setMode(driving: boolean): void {
     this.speed.style.display = driving ? 'block' : 'none';
     const keys = driving
-      ? '<kbd>W</kbd><kbd>S</kbd> gas / brake·reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br><kbd>E</kbd> exit · <kbd>C</kbd> camera (' + camName + ') · <kbd>R</kbd> reset · <kbd>L</kbd> lights · <kbd>M</kbd> mute · mouse drag: look'
+      ? '<kbd>W</kbd><kbd>S</kbd> gas / brake·reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br><kbd>E</kbd> exit · <kbd>R</kbd> reset · <kbd>L</kbd> lights · <kbd>M</kbd> mute · mouse drag: look'
       : '<kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump<br><kbd>E</kbd> enter car · click: mouse look';
     this.help.innerHTML = `<b>${driving ? 'Driving' : 'On foot'}</b><div class="keys">${keys}</div>`;
   }
