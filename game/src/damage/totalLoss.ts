@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import type { Vehicle } from '../car/vehicle';
 import type { Zone } from './damageHud';
 import { backToLot } from '../product/backToLot';
+import { RAPIER } from '../core/physics';
 
 /**
- * Total loss (with ?damage=1 or ?crash=1): one hard crash, or enough small ones, and the engine dies. The car rolls
- * out (brakes and steering still work), black smoke rises from the bonnet, and after the crash close-up an overlay
- * offers a fresh car or the way back to the lot.
+ * Total loss (with ?damage=1 or ?crash=1): one hard crash, or enough small ones, and the engine dies. No text at
+ * that moment: time slows almost to a stop for a few seconds (`timeScale`, which main.ts applies), the picture goes
+ * grey and dark at the edges, the sound is muffled and the camera slowly pulls back and drifts round the wreck while
+ * black smoke rises from the bonnet. Then time comes back and a small overlay offers a fresh car or the lot.
  */
 
 /** a single hit this fast (km/h), any side this damaged (0..1), or all sides together this much, is a total loss */
@@ -20,7 +22,14 @@ export function isTotalLoss(kmh: number, zones: Record<Zone, number>): boolean {
 /** puffs alive at once, seconds each, metres per second up */
 const MAX = 56, LIFE = 4.6, EVERY = LIFE / 52, RISE = 1.4;
 const WIND = new THREE.Vector3(0.7, 0, 0.35);
-const _p = new THREE.Vector3(), _s = new THREE.Vector2();
+const _p = new THREE.Vector3(), _s = new THREE.Vector2(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+
+/** the moment, in real seconds: slow down, hold, speed up again; the overlay then */
+const SLOW = 0.12, RAMP = 0.2, HOLD_END = 3.6, BACK_END = 4.3;
+/** the picture is grey this soon (s); the title fades in after it */
+const GREY = 1.1, TITLE_IN = 1.0, TITLE_FADE = 0.7;
+const smooth = (x: number) => { const t = Math.min(Math.max(x, 0), 1); return t * t * (3 - 2 * t); };
 
 /** a lumpy puff (a few soft blobs, so a turning puff shows it), drawn once on a canvas; all inside the inscribed
  *  circle, so any rotation of it fits the point sprite */
@@ -133,22 +142,19 @@ class Smoke {
 
 const CSS = `
 .tl-back{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;
-  background:rgba(10,10,12,.55);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:tl-in .35s ease-out}
-.tl-card{max-width:360px;width:100%;background:#16171a;color:#f2f2f2;border-radius:14px;padding:22px 20px 18px;
-  box-shadow:0 12px 40px rgba(0,0,0,.5);text-align:center}
-.tl-card h2{margin:0 0 6px;font-size:26px;letter-spacing:.02em}
-.tl-card p{margin:0 0 6px;color:#bbb;font-size:15px;line-height:1.35}
+  background:rgba(10,10,12,.25);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:tl-in .6s ease-out}
+.tl-card{max-width:300px;width:100%;background:rgba(22,23,26,.92);color:#f2f2f2;border-radius:12px;padding:16px 16px 14px;
+  box-shadow:0 8px 28px rgba(0,0,0,.35);text-align:center}
+.tl-card h2{margin:0 0 4px;font-size:18px;font-weight:700}
+.tl-card p{margin:0 0 4px;color:#b8b8b8;font-size:13px;line-height:1.35}
 .tl-card p b{color:#ff7a00}
-.tl-btns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
-.tl-btns button{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:10px;padding:12px;cursor:pointer}
+.tl-btns{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.tl-btns button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:8px;padding:10px;cursor:pointer}
 .tl-go{background:#ff7a00;color:#111}.tl-lot{background:#2a2c31;color:#eee}
 @keyframes tl-in{from{opacity:0}to{opacity:1}}
-.tl-banner{position:fixed;left:0;right:0;top:22%;z-index:61;text-align:center;pointer-events:none;color:#fff;
-  font:900 clamp(40px,11vw,88px)/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.04em;
-  text-shadow:0 3px 18px rgba(0,0,0,.7);animation:tl-pop .35s cubic-bezier(.2,1.6,.4,1)}
-.tl-banner span{display:inline-block;padding:10px 22px;background:#d8261b;border-radius:10px}
-.tl-banner small{display:block;margin-top:10px;font-size:clamp(15px,4vw,22px);font-weight:700;letter-spacing:.02em}
-@keyframes tl-pop{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}`;
+.tl-title{position:fixed;left:0;right:0;top:50%;z-index:59;transform:translateY(-50%);text-align:center;pointer-events:none;
+  font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:700;font-size:clamp(40px,10vw,96px);letter-spacing:.12em;
+  color:#ececec;text-shadow:0 2px 24px rgba(0,0,0,.55);opacity:0}`;
 
 function addCss(): void {
   if (document.getElementById('tl-css')) return;
@@ -157,59 +163,124 @@ function addCss(): void {
   document.head.appendChild(st);
 }
 
+export type AudioOut = () => { ctx: AudioContext; bus: AudioNode } | null;
+
 export class TotalLoss {
   private car: Vehicle | null = null;
   private smoke: Smoke;
-  private shown = false;
   private overlay: HTMLElement | null = null;
-  private banner: HTMLElement | null = null;
+  /** real seconds since the total loss (-1 before) */
+  private t = -1;
+  private last = 0;
+  private vignette: HTMLElement | null = null;
+  private title: HTMLElement | null = null;
+  private canvas: HTMLElement | null = null;
+  private lowpass: BiquadFilterNode | null = null;
+  /** the camera's start, relative to the car: distance, height, angle round it */
+  private orbit: { r: number; h: number; a: number } | null = null;
 
-  constructor(scene: THREE.Scene) { this.smoke = new Smoke(scene); }
+  constructor(scene: THREE.Scene, private world: RAPIER.World, private audio?: AudioOut) { this.smoke = new Smoke(scene); }
 
   get active(): boolean { return !!this.car; }
-  /** the overlay is open: the game takes no driving input */
-  get open(): boolean { return !!this.overlay; }
+  /** the slow moment or the overlay is on: the game takes no driving input */
+  get open(): boolean { return this.t >= 0; }
 
-  /** the engine of `car` dies now */
+  /** the game's time scale: 1, or near 0 during the moment (real time) */
+  get timeScale(): number {
+    const t = this.t;
+    if (t < 0 || t >= BACK_END) return 1;
+    const down = t < RAMP ? smooth(t / RAMP) : t < HOLD_END ? 1 : 1 - smooth((t - HOLD_END) / (BACK_END - HOLD_END));
+    return 1 - (1 - SLOW) * down;
+  }
+
+  /** the engine of `car` dies now, and the moment starts */
   start(car: Vehicle): void {
     if (this.car) return;
     this.car = car;
     car.engineDead = true;
-    // at once (just after the hit): a big TOTAL LOSS banner, until the overlay with the buttons comes
-    setTimeout(() => {
-      if (this.overlay) return;
-      addCss();
-      const b = document.createElement('div');
-      b.className = 'tl-banner';
-      b.innerHTML = '<span>TOTAL LOSS</span><small>The engine is dead</small>';
-      document.body.appendChild(b);
-      this.banner = b;
-    }, 300);
+    this.t = 0; this.last = performance.now(); this.orbit = null;
+    this.canvas = document.querySelector('canvas');
+    const v = this.vignette = document.createElement('div');
+    v.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,.7) 100%)';
+    document.body.appendChild(v);
+    addCss();
+    const ti = this.title = document.createElement('div');
+    ti.className = 'tl-title'; ti.textContent = 'TOTAL LOSS';
+    document.body.appendChild(ti);
+    // muffle: the master bus through a low-pass that closes down
+    const out = this.audio?.();
+    if (out) {
+      try {
+        const f = this.lowpass = out.ctx.createBiquadFilter();
+        f.type = 'lowpass'; f.frequency.value = 18000;
+        out.bus.disconnect(); out.bus.connect(f).connect(out.ctx.destination);
+        f.frequency.setTargetAtTime(350, out.ctx.currentTime, 0.12);
+      } catch { /* no muffle */ }
+    }
   }
 
-  /** Once per frame. `closeUp`: the crash close-up is still on (the overlay waits for it). */
-  update(dt: number, closeUp: boolean): void {
+  /** Once per frame, after the camera has been placed (it takes it over during the moment). */
+  update(dt: number, camera: THREE.PerspectiveCamera): void {
     const car = this.car;
     let from: THREE.Vector3 | null = null;
     if (car) {
       const D = car.spec.dims, g = car.visual.group;
       g.updateMatrixWorld(true);
       from = _p.set(0, -D.rideHeight + D.height * 0.72, D.centerZ + D.halfLength * 0.6).applyMatrix4(g.matrixWorld);
-      if (!closeUp && !this.shown) { this.shown = true; setTimeout(() => this.show(), 600); }
+      const now = performance.now();
+      this.t += Math.min((now - this.last) / 1000, 0.1); this.last = now;
+      this.moment(car, camera);
+      if (this.t >= BACK_END && !this.overlay) this.show();
     }
     const lv = car?.body.linvel();
     this.smoke.update(dt, from, lv ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3());
   }
 
+  /** grey, vignette, the camera drifting out and round */
+  private moment(car: Vehicle, camera: THREE.PerspectiveCamera): void {
+    const t = this.t, k = smooth(t / GREY);
+    const s = `grayscale(${(0.88 * k).toFixed(3)}) brightness(${(1 - 0.12 * k).toFixed(3)})`;
+    if (this.canvas && this.canvas.style.filter !== s) this.canvas.style.filter = s;
+    if (this.vignette) this.vignette.style.opacity = k.toFixed(3);
+    if (this.title) { // in once the picture is grey, out as time comes back
+      const o = smooth((t - TITLE_IN) / TITLE_FADE) * (1 - smooth((t - HOLD_END) / (BACK_END - HOLD_END)));
+      this.title.style.opacity = o.toFixed(3);
+      if (t >= BACK_END) { this.title.remove(); this.title = null; }
+    }
+    if (this.lowpass && t >= HOLD_END) { // the sound opens up again with time
+      const f = this.lowpass;
+      f.frequency.setTargetAtTime(6000, f.context.currentTime, 0.3);
+      this.lowpass = null;
+    }
+    const b = car.body.translation();
+    _c.set(b.x, b.y + 0.4, b.z);
+    if (!this.orbit) {
+      _d.subVectors(camera.position, _c);
+      this.orbit = { r: Math.max(Math.hypot(_d.x, _d.z), 3), h: Math.max(_d.y, 1), a: Math.atan2(_d.x, _d.z) };
+    }
+    const o = this.orbit, e = smooth(t / BACK_END) * 0.75 + smooth((t - BACK_END) / 8) * 0.25; // keeps drifting a little behind the overlay
+    const r = o.r + 4 * e, h = o.h + 1.6 * e, a = o.a + 0.55 * e;
+    _d.set(Math.sin(a) * r, h, Math.cos(a) * r);
+    // never behind a wall: come closer if something is between the wreck and the spot
+    const len = _d.length();
+    const hit = this.world.castRay(new RAPIER.Ray(_c, _d.clone().divideScalar(len)), len, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, car.body);
+    if (hit) _d.setLength(Math.max(hit.timeOfImpact - 0.3, 1.5));
+    const w = smooth(t / 0.6);
+    _p.addVectors(_c, _d);
+    // once the overlay comes, aim a little above the wreck, so it shows below the card
+    _c.y += smooth((t - HOLD_END) / (BACK_END - HOLD_END)) * _d.length() * 0.28;
+    _q.setFromRotationMatrix(_m.lookAt(_p, _c, _up));
+    camera.position.lerp(_p, w);
+    camera.quaternion.slerp(_q, w);
+  }
+
   private show(): void {
     addCss();
-    this.banner?.remove();
-    this.banner = null;
     const el = document.createElement('div');
     el.className = 'tl-back';
     el.innerHTML = `<div class="tl-card" role="dialog" aria-label="Total loss">
       <h2>Total loss</h2>
-      <p>The engine is gone. This car won’t drive any further.</p>
+      <p>This car won’t drive any further.</p>
       <p>With full protection, you’d pay <b>€0</b> for this.</p>
       <div class="tl-btns"><button class="tl-go">Restart test drive</button><button class="tl-lot">Back to the lot</button></div>
     </div>`;

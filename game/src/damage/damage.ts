@@ -59,6 +59,8 @@ export interface DamageHooks {
   onHit?(hit: HitInfo): void;
   /** shown at the close-up of a crash from 10 km/h; the camera goes back when the promise settles */
   offer?(crash: CrashInfo): Promise<void>;
+  /** the game's audio output, to muffle it at a total loss */
+  audio?(): { ctx: AudioContext; bus: AudioNode } | null;
 }
 
 /** a crash this fast (km/h) gets the close-up */
@@ -99,17 +101,21 @@ export class DamageSystem {
   constructor(scene: THREE.Scene, private world: RAPIER.World, private hooks: DamageHooks) {
     this.debris = new Debris(scene);
     this.focus = new CrashFocus(world);
-    this.total = new TotalLoss(scene);
+    this.total = new TotalLoss(scene, world, hooks.audio);
   }
 
   /** the crash close-up (and what it shows) is on: the game takes no driving input */
   get busy(): boolean { return this.focus.active || this.total.open; }
 
+  /** the game's time scale (the total-loss slow motion, totalLoss.ts): main.ts applies it */
+  get timeScale(): number { return this.total.timeScale; }
+
   /** Once per frame, after the camera has been placed. `car` is the car the player drives, or null on foot. */
   update(dt: number, car: Vehicle | null, camera: THREE.PerspectiveCamera): void {
     this.debris.update(dt);
     this.focus.update(dt, camera);
-    this.total.update(dt, this.focus.active);
+    this.total.update(dt, camera);
+    if (this.total.open) this.shake = 0; // the moment holds the camera still
     if (this.shake > 0.001) {
       // the follow camera aims afresh every frame, so a small extra turn here never accumulates
       const k = this.shake * this.shake * 0.035;
@@ -209,9 +215,9 @@ export class DamageSystem {
 
     const kmh = speed * 3.6;
     if (isTotalLoss(kmh, this.zones)) this.total.start(car); // the engine dies (totalLoss.ts)
-    if (kmh >= CLOSE_UP_KMH && !this.focus.active) {
+    if (kmh >= CLOSE_UP_KMH && !this.focus.active && !this.total.active) { // a total loss has its own moment
       const info: CrashInfo = { zone, kmh, zones: { ...this.zones }, lampsBroken: broken };
-      const offer = this.total.active ? undefined : this.hooks.offer; // a total loss gets its own screen instead
+      const offer = this.hooks.offer;
       this.focus.start(car, _c.clone(), _j.clone(), offer ? () => offer(info) : null);
     }
     const strength = Math.min(1, speed / 12);
