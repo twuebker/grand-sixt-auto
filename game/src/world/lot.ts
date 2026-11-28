@@ -12,10 +12,12 @@ import { CarCard, testDriveIn } from '../product/carCard';
 import { LINEUP } from '../product/fleet';
 import { fetchCarFile } from '../car/carFile';
 import { MockAdvisor, type TestEnv } from '../advisor/advisor';
+import { LlmAdvisor } from '../advisor/llmAdvisor';
 import { AdvisorChat } from '../advisor/chat';
 import type { DisplayCar } from '../product/showroom';
 import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
+import { registerLotChat } from '../product/visit';
 
 /**
  * The Sixt lot (where the game opens; also `?scene=lot`): a clean, open parking lot. The rental fleet stands in a row of marked bays at the
@@ -104,7 +106,10 @@ let chat: AdvisorChat | null = null;
 /** The advisor chat (src/advisor/): recommends cars of the lineup; "Show me" walks to the car on the lot. */
 function startAdvisor(game: SiteControls): void {
   const cars = () => (showroom ? Promise.resolve(showroom.cars.map((c) => c.file)) : Promise.all(LINEUP.map((l) => fetchCarFile(l.car))));
-  chat = new AdvisorChat(new MockAdvisor(cars), {
+  // Claude through the game's server; the simulated advisor without AI (?advisor=mock, or when the AI is offline)
+  const mock = new MockAdvisor(cars);
+  const advisor = new URLSearchParams(location.search).get('advisor') === 'mock' ? mock : new LlmAdvisor(cars, mock);
+  chat = new AdvisorChat(advisor, {
     show: (carId, env) => {
       const i = showroom?.cars.findIndex((c) => c.file.id === carId) ?? -1;
       if (i < 0) return;
@@ -113,6 +118,19 @@ function startAdvisor(game: SiteControls): void {
     },
     testDrive: (carId, env) => testDriveIn(carId, env),
   });
+  registerLotChat(() => chat?.open());
+  controls = game;
+  openPicked();
+}
+
+/** `?pick=<car>` ("Show me" in the advisor chat during a test drive): that car's card, once the cars are there */
+let controls: SiteControls | null = null;
+function openPicked(): void {
+  const id = new URLSearchParams(location.search).get('pick');
+  const i = showroom?.cars.findIndex((c) => c.file.id === id) ?? -1;
+  if (!id || i < 0 || !controls) return;
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]pick=[^&]*/, '').replace(/^&/, '?'));
+  showCar(i, controls);
 }
 
 /** Where to stand to look at a display car: three-quarters from the front, on its logo side (the side facing the
@@ -154,7 +172,7 @@ export const LOT_SITE: Site = {
   player: new THREE.Vector3(0, 0.1, 4),
   cameraYaw: Math.PI, // looking toward the display row and the sign
   streetLife: false,
-  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); },
+  stream: async (scene, world, renderer, camera) => { showroom = await buildShowroom(scene, world, renderer, camera, ROW); openPicked(); },
   nearby: (p) => {
     const car = showroom?.nearest(p);
     if (!car) return null;

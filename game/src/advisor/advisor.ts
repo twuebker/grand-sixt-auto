@@ -5,10 +5,11 @@ import type { CarFile } from '../car/carFile';
  * there, and recommends cars from the fleet, each with a test drive in a matching environment (the city, or the
  * snowy mountain road).
  *
- * `Advisor` is the interface the chat UI (chat.ts) talks to. Today it is `MockAdvisor`: scripted questions, keyword
- * understanding (English and Chinese), a simulated forecast and rule-based scoring, all in the browser. An LLM version
- * will implement the same interface by calling a server-side proxy (CONTRACTS.md: no API key in client code) that
- * returns the same `AdvisorReply` shape, e.g. with tool calls for the forecast and the car search.
+ * `Advisor` is the interface the chat UI (chat.ts) talks to. Two implementations: `LlmAdvisor` (llmAdvisor.ts, the
+ * default) asks Claude through the game's server (server/advisorProxy.ts; CONTRACTS.md: no API key in client code);
+ * `MockAdvisor` below needs no AI - scripted questions, keyword understanding (English and Chinese), rule-based
+ * scoring - and takes over when the AI isn't available (or with `?advisor=mock`). Both use the simulated forecast
+ * and the test-drive routing below.
  */
 
 export type Destination = 'city' | 'alps' | 'lake' | 'moving';
@@ -43,6 +44,8 @@ export interface AdvisorReply {
 export interface Advisor {
   start(): AdvisorReply;
   send(input: UserInput): Promise<AdvisorReply>;
+  /** shown in the chat header, e.g. "AI" or "Demo" */
+  readonly label?: string;
 }
 
 const DAY = 86400000;

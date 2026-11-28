@@ -12,7 +12,7 @@ import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
 import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
-import { addBackToLot } from './product/backToLot';
+import { startVisit, visitBusy } from './product/visit';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -68,7 +68,8 @@ async function main() {
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
-  if (ownModel && activeSite().id !== 'lot') addBackToLot();
+  // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)
+  startVisit(activeSite().id, ownModel?.id ?? null);
   performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -284,7 +285,7 @@ async function main() {
     const dt = crash ? crash.frame(realDt) : realDt;
     input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
-    const busy = (site.busy?.() ?? false) || !!damage?.busy; // a menu, or the crash close-up
+    const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
     const s = busy ? idle : input.state;
     glideStep(dt);
 
