@@ -58,9 +58,7 @@ export const CITY_SITE: Site = {
   id: 'city',
   build: buildCity,
   cars: [
-    { pos: carSpawn, yaw: Math.PI / 2 },
-    { pos: new THREE.Vector3(roadCoord(1) - LANE_OFFSET, 0, roadCoord(2) + 20), yaw: Math.PI },
-    { pos: new THREE.Vector3(roadCoord(3) + 16, 0, roadCoord(3) - LANE_OFFSET), yaw: -Math.PI / 2 },
+    { pos: carSpawn, yaw: Math.PI / 2 }, // only the picked test-drive car: no other Sixt cars on the streets
   ],
   player: new THREE.Vector3(carSpawn.x - 1.5, 0.15, roadCoord(2) + ROAD_W / 2 + 1.2),
   cameraYaw: 2.55,
