@@ -90,26 +90,32 @@ const SEDAN_BODY = { lowY: 0.5, lowHalfH: 0.27, cabY: 0.97, cabHalfH: 0.2, cabHa
  * spec-sheet wheelbase / track, their centre one radius above the ground; the suspension rest length keeps the
  * sedan's spring margin, so the body sits at the scaled ride height relative to its wheels like the sedan does
  * (Rapier's spring force is per unit mass, so the static compression does not depend on the weight).
+ * A base with its own measured 3D model (car/carFile.ts) already has this car's size: its body width, length,
+ * centre and ride height are kept, and only the collider shape comes from the sedan's.
  */
 function bodyDims(s: CarJson['specs'], base: CarSpec) {
   const b = base.dims, g = geometry(s);
+  const own = b !== DEFAULT_CAR.dims;
   const sx = s.widthMm / 1000 / SEDAN_WIDTH, sy = s.heightMm / 1000 / b.height, sz = s.lengthMm / 1000 / (b.halfLength * 2);
-  const rideHeight = round(b.rideHeight * sy);
+  // the sedan's collider shape scales from the sedan's own size (for the sedan base the same as sy / sz)
+  const by = s.heightMm / 1000 / DEFAULT_CAR.dims.height, bz = s.lengthMm / 1000 / (DEFAULT_CAR.dims.halfLength * 2);
+  const rideHeight = own ? b.rideHeight : round(b.rideHeight * sy);
   // the sedan's margin between the spawn height and the unloaded spring (0.05 m); the body then settles the
   // same ~9 cm on its springs as the sedan does
   const sag = base.tuning.suspRest + b.wheelCenterY + base.tuning.connectionY - b.rideHeight;
   const midZ = ((b.wheelZFront + b.wheelZRear) / 2) * sz; // the axles' midpoint keeps its offset from the body centre
   const dims: CarSpec['dims'] = {
-    halfWidth: round(b.halfWidth * sx), halfLength: round(b.halfLength * sz), centerZ: round(b.centerZ * sz),
+    halfWidth: own ? b.halfWidth : round(b.halfWidth * sx),
+    halfLength: own ? b.halfLength : round(b.halfLength * sz), centerZ: own ? b.centerZ : round(b.centerZ * sz),
     height: s.heightMm / 1000,
     wheelRadius: g.wheelRadius, wheelX: round(g.track / 2, 4),
     wheelZFront: round(midZ + g.wheelbase / 2, 4), wheelZRear: round(midZ - g.wheelbase / 2, 4),
     wheelCenterY: g.wheelRadius,
     rideHeight,
     body: {
-      lowY: round(SEDAN_BODY.lowY * sy - rideHeight), lowHalfH: round(SEDAN_BODY.lowHalfH * sy),
-      cabY: round(SEDAN_BODY.cabY * sy - rideHeight), cabHalfH: round(SEDAN_BODY.cabHalfH * sy),
-      cabHalfL: round(SEDAN_BODY.cabHalfL * sz), cabZ: round(SEDAN_BODY.cabZ * sz),
+      lowY: round(SEDAN_BODY.lowY * by - rideHeight), lowHalfH: round(SEDAN_BODY.lowHalfH * by),
+      cabY: round(SEDAN_BODY.cabY * by - rideHeight), cabHalfH: round(SEDAN_BODY.cabHalfH * by),
+      cabHalfL: round(SEDAN_BODY.cabHalfL * bz), cabZ: round(SEDAN_BODY.cabZ * bz),
     },
   };
   const suspRest = round(rideHeight - g.wheelRadius - base.tuning.connectionY + sag);
