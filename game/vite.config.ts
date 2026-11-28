@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'crypto';
+import { fileURLToPath } from 'url';
 
 /**
  * rapier3d-compat inlines its 3 MB wasm as base64 in the JS (1.6 MB gzipped). In the production build,
@@ -43,5 +44,10 @@ export default defineConfig({
   plugins: [rapierWasmFile()],
   server: { port: 5173 },
   optimizeDeps: { exclude: ['@dimforge/rapier3d-compat'] },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1500,
+    // map.html is the map team's dev page (fly or drive around the tile map, road-graph overlay)
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), map: fileURLToPath(new URL('./map.html', import.meta.url)) } },
+  },
 });
