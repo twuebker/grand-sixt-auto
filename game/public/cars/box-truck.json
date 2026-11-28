@@ -6,7 +6,15 @@
   "class": "transporter",
   "model": {
     "hi": "fleet/box_truck.glb",
-    "lo": "fleet/box_truck_lo.glb"
+    "lo": "fleet/box_truck_lo.glb",
+    "lamps": {
+      "front": [
+        { "x": 0.62, "y": 0.84, "w": 0.28, "h": 0.14 }
+      ],
+      "rear": [
+        { "x": 0.66, "y": 0.555, "w": 0.24, "h": 0.08 }
+      ]
+    }
   },
   "paints": [
     "#f2f2f2"

@@ -254,7 +254,7 @@ async function main() {
     if (x >= 1) glide = null;
   };
   // while a menu of the site is open (the car card on the lot) the player stands still
-  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lookX: 0, lookY: 0 };
+  const idle: InputState = { ...input.state, moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false, enter: false, camera: false, reset: false, lights: false, lookX: 0, lookY: 0 };
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
@@ -277,6 +277,11 @@ async function main() {
     }
     if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
     if (s.reset && driving) driving.flipUpright();
+    if (s.lights && driving) {
+      const v = driving.visual;
+      v.headlights = !v.headlights;
+      hud.toast(v.headlights ? 'Lights on' : 'Lights off');
+    }
 
     drive.throttle = s.throttle;
     drive.brake = s.brake;

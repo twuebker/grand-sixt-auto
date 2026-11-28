@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DEFAULT_CAR, type CarSpec, type LiverySpec } from './carSpec';
 import { carFromJson, type CarJson } from './carCatalog';
 import { wheelNode } from './carModel';
+import type { LampSpec } from './lamps';
 
 /**
  * Car files (public/cars/<id>.json, schema: car.schema.json): one rentable car as real-world data. The full file (with
@@ -13,7 +14,7 @@ export interface CarFile {
   category: 'car' | 'van' | 'truck';
   class: string;
   acriss?: string;
-  model?: { hi: string; lo: string };
+  model?: { hi: string; lo: string; lamps?: LampSpec };
   paints?: string[];
   specs: {
     massKg: number; powerKw: number; torqueNm: number; drivetrain: 'fwd' | 'rwd' | 'awd'; gearbox: 'manual' | 'automatic';
@@ -124,6 +125,7 @@ export function carSpecFromFile(file: CarFile, model: THREE.Object3D, extras: Ca
     },
     paints: file.paints?.map((p) => parseInt(p.slice(1), 16)),
     livery: extras.livery?.(m.halfWidth / 0.95),
+    lamps: file.model?.lamps,
     hollowCabin: extras.hollowCabin,
     driverView: glass ? 'cabin' : 'windscreen',
   };

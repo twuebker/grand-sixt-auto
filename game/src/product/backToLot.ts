@@ -1,7 +1,7 @@
 import { isTyping } from '../input/input';
 
 /**
- * During a test drive of a car picked on the Sixt lot: a button (and the L key) to go back to the lot and pick another
+ * During a test drive of a car picked on the Sixt lot: a button (and the B key) to go back to the lot and pick another
  * car. Keeps the other flags (e.g. ?quality, ?touch) and drops ?car.
  */
 export function addBackToLot(): void {
@@ -17,7 +17,7 @@ body.touch .btl kbd { display: none; }`;
   document.head.appendChild(st);
   const btn = document.createElement('button');
   btn.className = 'btl';
-  btn.innerHTML = '← Sixt lot <kbd>L</kbd>';
+  btn.innerHTML = '← Sixt lot <kbd>B</kbd>';
   btn.title = 'Back to the Sixt lot to test-drive another car';
   const go = () => {
     btn.disabled = true;
@@ -28,6 +28,6 @@ body.touch .btl kbd { display: none; }`;
     location.assign(`${location.pathname}?${q}`);
   };
   btn.addEventListener('click', go);
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && !btn.disabled && !isTyping(e)) go(); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyB' && !e.repeat && !btn.disabled && !isTyping(e)) go(); });
   document.body.appendChild(btn);
 }
