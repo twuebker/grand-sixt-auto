@@ -76,9 +76,9 @@ body.touch .adv-launch { left: 50%; transform: translateX(-50%); bottom: auto; t
 body.touch .adv-launch kbd { display: none; }
 /* the opening logo (index.html): over everything, also the phone's start screen; clicks go through (a click skips it).
    One CSS animation, so it runs smoothly on the compositor while the game loads on the main thread */
-#intro { position: fixed; inset: 0; z-index: 3000; background: #fff; display: grid; place-items: center; pointer-events: none;
+#intro { position: fixed; inset: 0; z-index: 3000; background: #000; display: grid; place-items: center; pointer-events: none;
   animation: intro-bg 3.6s ease forwards; }
-#intro img { width: min(72vw, 46vh, 460px); height: auto; opacity: 0; animation: intro-logo 3.6s ease forwards; }
+#intro img { width: min(80vw, 56vh, 560px); height: auto; opacity: 0; animation: intro-logo 3.6s ease forwards; }
 #intro.skip { animation: intro-bg-out .5s ease forwards; }
 #intro.skip img { animation: none; opacity: 0; transition: opacity .3s; }
 @keyframes intro-logo { 0%, 7% { opacity: 0; transform: scale(.94); } 32% { opacity: 1; } 70% { opacity: 1; transform: scale(1); } 86%, 100% { opacity: 0; transform: scale(1.03); } }
