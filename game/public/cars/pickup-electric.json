@@ -6,7 +6,15 @@
   "class": "suv",
   "model": {
     "hi": "fleet/pickup_steel.glb",
-    "lo": "fleet/pickup_steel_lo.glb"
+    "lo": "fleet/pickup_steel_lo.glb",
+    "lamps": {
+      "front": [
+        { "x": 0, "y": 1.01, "w": 1.85, "h": 0.05 }
+      ],
+      "rear": [
+        { "x": 0, "y": 1.31, "w": 1.9, "h": 0.05 }
+      ]
+    }
   },
   "paints": [
     "#8a8d91"

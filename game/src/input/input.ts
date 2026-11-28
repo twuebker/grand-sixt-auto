@@ -14,8 +14,8 @@ export interface InputState {
   sprint: boolean;
   jump: boolean;
   enter: boolean;     // edge: pressed this frame
-  camera: boolean;    // edge
   reset: boolean;     // edge
+  lights: boolean;    // edge: the head lamp switch
   lookX: number;      // accumulated look delta (pixels) this frame
   lookY: number;
 }
@@ -29,7 +29,7 @@ export function isTyping(e: KeyboardEvent): boolean {
 export class Input {
   readonly state: InputState = {
     moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false,
-    enter: false, camera: false, reset: false, lookX: 0, lookY: 0,
+    enter: false, reset: false, lights: false, lookX: 0, lookY: 0,
   };
   private keys = new Set<string>();
   private touch: TouchControls | null = null;
@@ -41,8 +41,8 @@ export class Input {
       if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); return; }
       this.keys.add(e.code);
       if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') this.state.enter = true;
-      if (e.code === 'KeyC') this.state.camera = true;
       if (e.code === 'KeyR') this.state.reset = true;
+      if (e.code === 'KeyL') this.state.lights = true;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -62,6 +62,11 @@ export class Input {
     });
 
     if (isTouch) this.touch = new TouchControls(this.state);
+  }
+
+  /** Driving state for the touch controls (steering curve, hold-to-exit at speed). Call every frame. */
+  setDriveContext(driving: boolean, speedMs: number): void {
+    this.touch?.setDriveContext(driving, speedMs);
   }
 
   setOnFoot(onFoot: boolean): void {
@@ -89,8 +94,8 @@ export class Input {
   /** Clear per-frame edges and deltas. */
   endFrame(): void {
     this.state.enter = false;
-    this.state.camera = false;
     this.state.reset = false;
+    this.state.lights = false;
     this.state.lookX = 0;
     this.state.lookY = 0;
   }

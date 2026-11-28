@@ -29,8 +29,9 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | Jump (on foot) | `Space` | JUMP |
 | Run | `Shift` | push the joystick fully |
 | Get in or out | `E` | E |
-| Switch camera (chase, far, hood, cockpit) | `C` | CAM |
 | Reset a flipped car | `R` | automatic |
+| Head lamps on or off (on when you get in) | `L` | |
+| Back to the Sixt lot (test drive of a lot car) | `B` | ← Sixt lot button |
 | Mute engine sound | `M` | |
 | Look around | click, then move the mouse | drag on the right half |
 

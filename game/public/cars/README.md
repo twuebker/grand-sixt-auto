@@ -63,6 +63,26 @@ A car's own model must put its wheels at exactly these numbers, so that what you
 - So `|FL.z − RL.z|` = `wheelbaseMm` / 1000, `|FL.x − FR.x|` = `trackMm` / 1000, and each wheel centre sits
   one radius (from `tyreSize`) above the ground.
 
+### Lamps
+
+A model whose lamps are painted into its colours (the low-poly fleet) says where they are in `model.lamps`, and
+the game lights them up while you drive: head lamps (`L` switches them), a dim tail glow, brighter brake lights.
+Same model frame as above:
+
+```json
+"lamps": {
+  "front": [{ "x": 0.63, "y": 0.69, "w": 0.2, "h": 0.12 }],
+  "rear":  [{ "x": 0.69, "y": 0.815, "w": 0.19, "h": 0.19, "round": true }]
+}
+```
+
+- `x`: the lamp centre's distance from the centre line; the lamp is mirrored to the other side. `x: 0` is one
+  lamp across the middle (a light bar), with `w` its full width.
+- `y`: height of the lamp centre above the ground; `w` × `h`: the size of the lit face; `round`: a round lamp.
+- The game finds the body surface itself (looking at the lamp from in front, or from behind), so there is no z.
+
+Models with their own `Headlight` and `Brakelight` materials (the sedan, the luxury car) need no `lamps`.
+
 ## Lineup
 
 | File | Class | Example of |

@@ -162,8 +162,9 @@ export class Pedestrians {
   /** Lightweight per-ped view for the animated pool. */
   getViews(): PedView[] {
     this.peds.forEach((p, i) => {
-      const v = this.views[i] ?? (this.views[i] = { pos: p.pos, yaw: 0, speed: 0, model: p.model, down: false });
+      const v = this.views[i] ?? (this.views[i] = { pos: p.pos, yaw: 0, speed: 0, model: p.model, down: false, tilt: 0, airborne: false });
       v.yaw = p.yaw; v.down = p.down > 0; v.speed = p.down > 0 || p.pause > 0 ? 0 : p.speed;
+      v.tilt = p.tilt; v.airborne = p.vel.lengthSq() > 0;
     });
     return this.views;
   }

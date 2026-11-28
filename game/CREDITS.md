@@ -16,6 +16,7 @@
 | `tex/facade_*` | ambientCG Facade006, Facade001, Bricks101, PaintedPlaster017 | ambientCG | CC0 | 2×2 atlas, windows added, WebP |
 | `sky/sky_*.jpg`, `sky/sky.json` | Poly Haven `kloofendal_48d_partly_cloudy_puresky` | Poly Haven | CC0 | baked to LDR, sun direction and colours extracted |
 | `peds/*.glb` | Quaternius Animated Men / Women (via poly.pizza) | Quaternius | CC0 | only the Walk and Idle clips kept |
+| `characters/*.glb` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars: Male_Adult_04, 08, 12, 13, 17; Female_Adult_05, 08, 12, 14; Business_Male_02, Business_Female_01, Construction_Male_07. Animations: m/f_idle_neutral_01, m/f_idle_look_around_01, m/f_walk_neutral_01, m/f_run_neutral_01 | Microsoft | **MIT** (licence text below) | converted to GLB, textures resized (1024 / 512 px), decimated low-poly variant, root motion removed from walk/run; built by `tools/convert_characters.py` |
 | `props/bench.glb`, `trash_can.glb`, `hydrant.glb` | Poly Haven painted_wooden_bench, metal_trash_can, fire_hydrant | Poly Haven | CC0 | decimated |
 
 Car attribution, as required by CC-BY 4.0 (credit line exactly as the licence asks):
@@ -33,6 +34,34 @@ This work is based on "Low Poly Car - De Tomaso P72 2020" (https://sketchfab.com
 This work is based on "VEHICLE - GMC Syclone" (https://sketchfab.com/3d-models/vehicle-gmc-syclone-12813b7007604b69ab12d2fbce0b4eba) by Thcyrax (https://sketchfab.com/thcyrax) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 Modified as listed above. No manufacturer logos or badges are shown. (The earlier Khronos CarConcept model is no longer shipped.)
+
+Rocketbox licence (required by MIT, applies to `characters/*.glb`):
+
+```
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Everything else (buildings, roads, trees, street lights, cones, the on-foot figure) is generated in code.
 
 The titles in these credit lines are the authors' own and are kept as the licence asks; the game shows only generic
 names and no manufacturer logos or badges.
