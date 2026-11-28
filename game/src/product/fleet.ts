@@ -40,7 +40,7 @@ export interface FleetLook {
   /** more body colours of the model (a body in two shades, e.g. the motorbike's tank and fairing) */
   paintKeys?: string[];
   /** the colour it comes in on the lot and on its test drive until the customer picks one, if not the model's own
-   *  (one of the car file's paints; the Hypercar is purple, so it isn't mistaken for the red Hyper GT) */
+   *  (one of the car file's paints; the Hypercar is deep purple, so it isn't mistaken for the red Hyper GT) */
   startPaint?: string;
 }
 
@@ -66,7 +66,7 @@ export const LINEUP: FleetLook[] = [
   { car: 'pickup-electric', logo: 'black', y: 0.92, z: 0.55, width: 1.1, paintKey: '#3b3b3b', paintKeys: ['#686868'] },
   { car: 'suv', logo: 'white', y: 0.9, z: 0.2, width: 1.1, paintKey: '#405573' },
   { car: 'luxury', logo: 'white', y: 0.6, z: 0.3, width: 1.4, hollowCabin: true, eye: [0.37, 1.06, -0.45], display: 'fleet/concept_black.glb' }, // its display model is black all over (body, glass, trim): one colour, black in white mode too
-  { car: 'supercar', logo: 'white', y: 0.55, z: 0.25, width: 0.95, paintKey: '#c8102e', paintTexture: true, startPaint: '#5b2a9e' },
+  { car: 'supercar', logo: 'white', y: 0.55, z: 0.25, width: 0.95, paintKey: '#c8102e', paintTexture: true, startPaint: '#34125e' },
   { car: 'sports', logo: 'white', y: 0.6, z: 0.25, width: 1.0, paintKey: '#ad5500' },
   { car: 'premium', logo: 'black', y: 0.62, z: 0.3, width: 1.0, paintKey: '#a8a8a8' },
   { car: 'pickup', logo: 'white', y: 0.8, z: 0.4, width: 1.0, paintKey: '#3f9a3a', paintTexture: true },
