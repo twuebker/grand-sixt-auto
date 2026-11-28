@@ -47,7 +47,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    // map.html is the map team's dev page (fly or drive around the tile map, road-graph overlay)
-    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), map: fileURLToPath(new URL('./map.html', import.meta.url)) } },
+    // dev pages: map.html (tile map, road-graph overlay), characters.html (player, pedestrians, enter/exit)
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), map: fileURLToPath(new URL('./map.html', import.meta.url)), characters: fileURLToPath(new URL('./characters.html', import.meta.url)) } },
   },
 });
