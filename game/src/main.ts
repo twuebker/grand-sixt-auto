@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { quality, isTouch, settingsFor, qualityLocked, type Tier } from './core/config';
-import { createPhysicsWorld, castStatic } from './core/physics';
+import { createPhysicsWorld } from './core/physics';
 import { loadAssets, makeManager, loadPedestrianModels, loadHeroModel, loadFurniture } from './core/assets';
 import { PostFX } from './core/postfx';
 import { Environment } from './world/environment';
@@ -16,7 +16,8 @@ import { Player } from './player/player';
 import { Traffic, type Obstacle } from './traffic/traffic';
 import { TrafficSignals } from './traffic/signals';
 import { Pedestrians, type Hitter } from './people/pedestrians';
-import { AnimatedPedPool } from './people/animatedPeds';
+import { gridCityWalkNetwork } from './people/walkNetwork';
+import { events } from './core/events';
 import { FollowCamera, type CameraTarget } from './camera/followCamera';
 import { Input } from './input/input';
 import { Hud } from './ui/hud';
@@ -95,7 +96,7 @@ async function main() {
   scene.add(signals.mesh);
   culler.register(signals.mesh, quality.cameraFar * 0.5);
   const traffic = new Traffic(scene, world, carSpawn, assets.carLo, signals);
-  const peds = new Pedestrians(scene);
+  const peds = new Pedestrians(scene, gridCityWalkNetwork());
 
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
   cam.setYaw(2.55);
@@ -114,13 +115,16 @@ async function main() {
   const input = new Input(renderer.domElement);
   const hud = new Hud();
   const audio = new CarAudio();
-  peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
+  // bumping a pedestrian: they stumble, fall and get back up (no injuries); it counts as a crash
+  peds.onHit = (speed, carId) => {
+    hud.toast(['WATCH IT!', 'SORRY!', 'HEY!'][Math.floor(Math.random() * 3)]);
+    events.emit('crash', { carId, speed, what: 'pedestrian' });
+  };
 
-  let pedPool: AnimatedPedPool | null = null;
   // animated characters are fetched after the game is already playable
   loadPedestrianModels().then((models) => {
     player.setModel(models[0]);
-    pedPool = new AnimatedPedPool(scene, models, quality.animatedPeds);
+    peds.setModels(models);
   }).catch((e) => console.warn('pedestrian models failed to load', e));
 
   let driving: Vehicle | null = null;
@@ -177,26 +181,17 @@ async function main() {
     return best;
   };
   const exitVehicle = (v: Vehicle) => {
-    const c = v.position(new THREE.Vector3());
-    const spots = [v.exitPoint(new THREE.Vector3())];
-    const fwd = v.forward(new THREE.Vector3()).setY(0).normalize();
-    spots.push(c.clone().addScaledVector(new THREE.Vector3(fwd.z, 0, -fwd.x), -2.0), c.clone().addScaledVector(fwd, -3.6));
-    let spot = spots[spots.length - 1];
-    for (const s of spots) {
-      const d = s.clone().sub(c).setY(0);
-      const len = d.length();
-      if (castStatic(world, c.x, c.y + 0.3, c.z, d.x / len, 0, d.z / len, len + 0.5) === null) { spot = s; break; }
-    }
-    spot.y = Math.max(c.y - 0.5, 0.2);
-    player.setActive(true, spot, Math.atan2(fwd.x, fwd.z));
+    player.exitVehicle(v);
     v.occupied = false;
     setDriving(null);
+    events.emit('playerExitedCar', { carId: v.spec.id });
   };
+
 
   // ---------- loop ----------
   const drive: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const obstacles: Obstacle[] = [];
-  const hitters: Hitter[] = [{ position: new THREE.Vector3(), forward: new THREE.Vector3(), velocity: new THREE.Vector3() }];
+  const hitters: Hitter[] = [{ position: new THREE.Vector3(), forward: new THREE.Vector3(), velocity: new THREE.Vector3(), player: true }];
   const focus = new THREE.Vector3();
   const clock = new THREE.Clock();
   const playerObstacle: Obstacle = { position: new THREE.Vector3(), radius: 0.5 };
@@ -215,13 +210,14 @@ async function main() {
     if (s.enter) {
       if (driving) exitVehicle(driving);
       else {
-        const v = nearestVehicle();
-        if (v) {
-          player.setActive(false);
+        const v = player.active ? nearestVehicle() : null;
+        // walk to the driver door and duck in; control goes to the car once seated
+        if (v) player.enterVehicle(v, () => {
           v.occupied = true;
           giveHero(v);
           setDriving(v);
-        }
+          events.emit('playerEnteredCar', { carId: v.spec.id });
+        });
       }
     }
     if (s.camera) { cam.cycleMode(); hud.setMode(!!driving, cam.modeName); }
@@ -235,6 +231,7 @@ async function main() {
     obstacles.length = 0;
     vehicles.forEach((v, i) => { v.position(vehicleObstacles[i].position); obstacles.push(vehicleObstacles[i]); });
     if (!driving) { player.position(playerObstacle.position); obstacles.push(playerObstacle); }
+    peds.obstacles(obstacles);
 
     const n = Math.max(1, Math.ceil(dt / PHYSICS_DT - 0.01));
     const h = dt / n;
@@ -255,13 +252,11 @@ async function main() {
     if (driving) {
       const d: Vehicle = driving;
       d.position(hitters[0].position); d.forward(hitters[0].forward); d.velocity(hitters[0].velocity);
+      hitters[0].carId = d.spec.id;
+      if (s.horn) peds.scare(hitters[0].position, 18);
     } else hitters[0].velocity.set(0, 0, 0);
-    peds.update(dt, hitters, driving ? null : player.position(tmp));
-    if (pedPool) {
-      pedPool.update(dt, peds.getViews(), cam.camera.position);
-      peds.hidden = pedPool.assigned;
-    }
-    peds.sync();
+    if (driving) (driving as Vehicle).position(focus); else player.position(focus);
+    peds.update(dt, focus, cam.camera, hitters, driving ? null : player.position(tmp));
 
     let target: CameraTarget;
     if (driving) {
@@ -273,7 +268,7 @@ async function main() {
     } else {
       player.position(focus);
       target = { kind: 'foot', position: focus.clone(), facingYaw: player.facingYaw, moving: Math.abs(s.moveX) + Math.abs(s.moveY) > 0.1 };
-      hud.showPrompt(nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : null);
+      hud.showPrompt(player.active && nearestVehicle() ? (isTouch ? 'Tap E to drive' : 'Press E to drive') : null);
     }
     cam.update(dt, s, target);
     env.follow(focus);
@@ -297,7 +292,7 @@ async function main() {
       get hero() { return hero; },
       get quality() { return quality.tier; },
       get driving() { return driving; },
-      get pedPool() { return pedPool; },
+      events,
     },
   });
 }

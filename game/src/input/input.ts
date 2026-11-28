@@ -16,6 +16,7 @@ export interface InputState {
   enter: boolean;     // edge: pressed this frame
   camera: boolean;    // edge
   reset: boolean;     // edge
+  horn: boolean;      // edge: H (pedestrians hurry out of the way)
   lookX: number;      // accumulated look delta (pixels) this frame
   lookY: number;
 }
@@ -23,7 +24,7 @@ export interface InputState {
 export class Input {
   readonly state: InputState = {
     moveX: 0, moveY: 0, throttle: 0, brake: 0, handbrake: false, sprint: false, jump: false,
-    enter: false, camera: false, reset: false, lookX: 0, lookY: 0,
+    enter: false, camera: false, reset: false, horn: false, lookX: 0, lookY: 0,
   };
   private keys = new Set<string>();
   private touch: TouchControls | null = null;
@@ -36,6 +37,7 @@ export class Input {
       if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'Enter') this.state.enter = true;
       if (e.code === 'KeyC') this.state.camera = true;
       if (e.code === 'KeyR') this.state.reset = true;
+      if (e.code === 'KeyH') this.state.horn = true;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -84,6 +86,7 @@ export class Input {
     this.state.enter = false;
     this.state.camera = false;
     this.state.reset = false;
+    this.state.horn = false;
     this.state.lookX = 0;
     this.state.lookY = 0;
   }
