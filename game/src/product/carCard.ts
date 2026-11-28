@@ -166,12 +166,15 @@ export function testDrive(file: CarFile): void {
   testDriveIn(file.id, 'city');
 }
 
-/** Leave for a test drive of car `carId` in the city or on the snowy mountain road (`?env=mountain`). */
-export function testDriveIn(carId: string, env: 'city' | 'mountain'): void {
+/** Leave for a test drive of car `carId` in the city, on the mountain road (`?env=mountain&weather=clear`) or on the
+ *  snowy mountain road (`?env=mountain`). */
+export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mountain'): void {
   const q = new URLSearchParams(location.search);
   q.delete('scene');
   q.set('car', carId);
-  if (env === 'mountain') q.set('env', 'mountain');
-  else q.delete('env');
+  q.delete('env');
+  q.delete('weather');
+  if (env !== 'city') q.set('env', 'mountain');
+  if (env === 'mountain') q.set('weather', 'clear');
   location.assign(`${location.pathname}?${q}`);
 }

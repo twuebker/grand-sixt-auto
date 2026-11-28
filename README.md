@@ -43,7 +43,7 @@ For the phone demo, use a production build: `npm run build && npm run preview`.
 | `?esc=normal\|sport\|off` | Stability control mode. Default `normal`; `sport` allows more slide; `off` leaves only ABS. |
 | `?tyre=legacy` | Uses the old Rapier tyre friction instead of the slip-based tyre model, for comparison. |
 | `?scene=lot` | Opens the Sixt lot: the fleet on display. **E** in front of a car shows its card (**← →** browse, **Enter** test drive); **T** opens the advisor chat (simulated for now), which asks about the trip and recommends cars. |
-| `?env=mountain` | Drives on a snowy mountain road instead of the city (packed-snow grip). The advisor sends snow trips here. |
+| `?env=mountain` | Drives on a snowy mountain road instead of the city (packed-snow grip). Add `&weather=clear` for a dry summer day. The advisor sends Alps and lake trips here (snowy when the forecast has snow); Munich and moving house test-drive in the city. |
 | `?touch=0` / `?touch=1` | Forces the desktop (keyboard and mouse) or the phone (touch) version, e.g. on a laptop with a touch screen. |
 | `?livery=none` | Hides the Sixt logos on the cars. |
 

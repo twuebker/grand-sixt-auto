@@ -11,15 +11,18 @@ import { treeTrunk, treeCrown } from './city';
 import { mulberry32 } from './layout';
 
 /**
- * A snowy mountain road (`?env=mountain`): a 1.1 km loop that winds around a peak and climbs ~30 m, through snow-covered
- * terrain, under an overcast sky with falling snow. The tyres grip like on packed snow (Site.grip). No traffic or
- * pedestrians. Everything is generated in code, in the style of the tile city (world/tilemap): the same asphalt,
+ * A mountain road (`?env=mountain`): a 1.1 km loop that winds around a peak and climbs ~30 m. By default in winter:
+ * snow-covered terrain, an overcast sky with falling snow, and tyres that grip like on packed snow (Site.grip).
+ * With `&weather=clear` (the advisor's lake and summer trips): green slopes and rock, the normal sky, dry grip.
+ * No traffic or pedestrians. Everything is generated in code, in the style of the tile city (world/tilemap): the same asphalt,
  * the same white edge and yellow centre markings, the same trees (city.ts) and the same dark metal for the guard rails.
  * Draw calls: terrain, road, markings, rail posts, rails, tree trunks, tree crowns, far peaks, snowfall (+ shadows).
  */
 const ROAD_HALF = 4.2;            // 8.4 m wide road
 const SAMPLES = 640;              // centre line points around the loop
 const GRID = 640, SEG = 128;      // terrain: 640 m square, 5 m cells
+/** winter (default) or a clear, dry day (`&weather=clear`) */
+const SNOWY = typeof location === 'undefined' || new URLSearchParams(location.search).get('weather') !== 'clear';
 
 /** centre line of the loop at parameter a (0..2π): radius and height vary smoothly; max grade ≈ 12 % */
 function roadPoint(a: number, out = new THREE.Vector3()): THREE.Vector3 {
@@ -67,7 +70,8 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   const rnd = mulberry32(2026);
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
 
-  // ---------- overcast winter light ----------
+  // ---------- overcast winter light (a clear day keeps the sky of world/environment.ts) ----------
+  if (SNOWY) {
   scene.background = new THREE.Color(0xc5ced6);
   scene.fog = new THREE.Fog(0xcbd3da, quality.fogNear * 0.5, Math.min(quality.fogFar, 300));
   scene.environmentIntensity = quality.envIntensity * 0.75;
@@ -75,6 +79,7 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
     if ((o as THREE.DirectionalLight).isDirectionalLight) (o as THREE.DirectionalLight).intensity *= 0.55;
     if ((o as THREE.HemisphereLight).isHemisphereLight) (o as THREE.HemisphereLight).intensity *= 2.2;
   });
+  }
 
   // ---------- terrain: the land, carved flat under and beside the road ----------
   const height = (x: number, z: number) => {
@@ -85,9 +90,10 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   const tp = terrain.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < tp.count; i++) tp.setY(i, height(tp.getX(i), tp.getZ(i)));
   terrain.computeVertexNormals();
-  // snow everywhere, grey rock where it is steep, a little dirty snow beside the road
+  // winter: snow everywhere, grey rock where it is steep, a little dirty snow beside the road. Clear day: the city's
+  // grass green, rock where it is steep, a gravel verge beside the road
   const tn = terrain.getAttribute('normal') as THREE.BufferAttribute, colors = new Float32Array(tp.count * 3), c = new THREE.Color();
-  const snow = new THREE.Color(0xf1f4f8), rock = new THREE.Color(0x6e6a66), slush = new THREE.Color(0xbcc0c4);
+  const snow = new THREE.Color(SNOWY ? 0xf1f4f8 : 0x5f7a45), rock = new THREE.Color(0x6e6a66), slush = new THREE.Color(SNOWY ? 0xbcc0c4 : 0x8a8478);
   for (let i = 0; i < tp.count; i++) {
     const steep = smoothstep(0.82, 0.62, tn.getY(i)), d = road.nearest(tp.getX(i), tp.getZ(i)).d;
     c.copy(snow).lerp(slush, smoothstep(ROAD_HALF + 4, ROAD_HALF + 0.5, d)).lerp(rock, steep * 0.85);
@@ -174,7 +180,7 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
     if (road.nearest(x, z).d < ROAD_HALF + 9 || Math.hypot(x, z) < 40) continue;
     const sc = 1.1 + rnd() * 0.7, y = height(x, z) - 0.15, g = 0.75 + rnd() * 0.3;
     trunks.push({ matrix: trs(x, y, z, sc, sc * 1.3, sc, rnd() * 6) });
-    crowns.push({ matrix: trs(x, y + 3.4 * sc, z, sc * 0.75, sc * 1.7, sc * 0.75, rnd() * 6), color: new THREE.Color(0.55 * g, 0.75 * g, 0.62 * g) });
+    crowns.push({ matrix: trs(x, y + 3.4 * sc, z, sc * 0.75, sc * 1.7, sc * 0.75, rnd() * 6), color: SNOWY ? new THREE.Color(0.55 * g, 0.75 * g, 0.62 * g) : new THREE.Color(0.6 * g, 0.8 * g, 0.55 * g) });
   }
   addCulled(makeInstanced(treeTrunk(), new THREE.MeshStandardMaterial({ color: 0x4e3d2e, roughness: 1 }), trunks, { castShadow: quality.tier !== 'low' }), far);
   addCulled(makeInstanced(treeCrown(quality.treeDetail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), crowns, { castShadow: quality.tier !== 'low' }), far);
@@ -188,7 +194,7 @@ function buildMountain(scene: THREE.Scene, world: RAPIER.World, assets: Assets) 
   }
   const peakGeo = mergeGeometries(peaks)!;
   peakGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(peakGeo, new THREE.MeshStandardMaterial({ color: 0xe4e9ee, roughness: 1, fog: true })));
+  scene.add(new THREE.Mesh(peakGeo, new THREE.MeshStandardMaterial({ color: SNOWY ? 0xe4e9ee : 0x8c939b, roughness: 1, fog: true })));
 
   return { culler, addFurniture: () => { /* none on the mountain */ } };
 }
@@ -216,7 +222,7 @@ export const MOUNTAIN_SITE: Site = {
   id: 'mountain',
   build: (scene, world, assets) => {
     const out = buildMountain(scene, world, assets);
-    snowfall = makeSnowfall(scene);
+    if (SNOWY) snowfall = makeSnowfall(scene);
     return out;
   },
   // the test-drive car at the start of the loop, heading along the road; the player at the roadside next to it
@@ -224,7 +230,7 @@ export const MOUNTAIN_SITE: Site = {
   player: ROAD_START[0].clone().addScaledVector(startSide, ROAD_HALF - 1.0).setY(ROAD_START[0].y + 0.3),
   cameraYaw: startYaw,
   streetLife: false,
-  grip: 0.55, // packed snow, winter tyres
+  grip: SNOWY ? 0.55 : undefined, // packed snow, winter tyres; dry asphalt on a clear day
   update: (dt, camera) => {
     if (!snowfall) return;
     // flakes live in world space (so they stream past a moving car), fall at ~1.6 m/s with a little drift, and wrap

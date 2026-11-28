@@ -52,7 +52,7 @@ const CSS = `
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const ENV_LABEL: Record<TestEnv, string> = { city: 'City', mountain: 'Snowy mountain road' };
+const ENV_LABEL: Record<TestEnv, string> = { city: 'City', mountain: 'Mountain road', 'snowy-mountain': 'Snowy mountain road' };
 
 export interface ChatActions {
   /** walk to this car on the lot and open its card (its test drive in `env`) */
