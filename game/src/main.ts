@@ -12,7 +12,7 @@ import { ACTIVE_CAR, DEFAULT_CAR, setActiveCar, withGrip } from './car/carSpec';
 import { fetchCarFile, carSpecFromFile } from './car/carFile';
 import { readHandlingFlags } from './car/handlingFlags';
 import { carExtras } from './product/fleet';
-import { addBackToLot } from './product/backToLot';
+import { startVisit, visitBusy } from './product/visit';
 import { Vehicle, type DriveInput } from './car/vehicle';
 import { buildHeroCar, buildLoCar, type CarVisual } from './car/carModel';
 import { Player } from './player/player';
@@ -63,12 +63,14 @@ async function main() {
   if (ownModel) flagSearch.delete('car');
   const [world, assets, handling, carVariants] = await Promise.all([
     createPhysicsWorld(), loadAssets(manager, renderer, ownModel?.model?.lo ?? DEFAULT_CAR.models.lo), readHandlingFlags(`?${flagSearch}`),
-    trafficVariants(activeSite().streetLife ? quality.trafficShapes : 0), // traffic cars in their own sizes and shapes (none off the city)
+    // traffic cars in their own sizes and shapes (the city, and the scenic sites with traffic of their own)
+    trafficVariants(activeSite().streetLife || activeSite().ambient ? quality.trafficShapes : 0),
   ]);
   if (ownModel) setActiveCar(carSpecFromFile(ownModel, assets.carLo.scene, carExtras(ownModel.id)));
   else if (handling.spec !== DEFAULT_CAR) setActiveCar(handling.spec);
   // a test drive of a car from the Sixt lot: a way back to pick another one
-  if (ownModel && activeSite().id !== 'lot') addBackToLot();
+  // the menu (pick another car, the SIXT advisor, checkout) on the lot and on test drives (product/visit.ts)
+  startVisit(activeSite().id, ownModel?.id ?? null);
   performance.mark('critical-assets-loaded'); // tools/load-profile.mjs splits the waterfall here
   setProgress(0.92, 'Building city…');
   await new Promise((r) => setTimeout(r, 0));
@@ -125,6 +127,9 @@ async function main() {
     culler.register(signals.mesh, quality.cameraFar * 0.5);
   }
   const traffic = new Traffic(scene, world, carSpawn, assets.trafficLo, signals, carVariants);
+  // a scenic site's own cars and people, on its curved roads (scenic/ambient.ts)
+  const ambient = site.ambient?.({ scene, world, trafficLo: assets.trafficLo, variants: carVariants, avoid: carSpawn }) ?? null;
+  const mover = { pos: new THREE.Vector3(), vel: new THREE.Vector3() };
   const peds = new Pedestrians(scene);
 
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
@@ -151,6 +156,8 @@ async function main() {
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
   // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
   const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
+  // running into a traffic car dents the player's car too (the traffic car gives way, traffic/knock.ts)
+  if (damage) traffic.knock.onKnock = (_body, speed, point, other) => damage.knock(other, speed, point);
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
 
   let pedPool: AnimatedPedPool | null = null;
@@ -283,7 +290,7 @@ async function main() {
     const dt = crash ? crash.frame(realDt) : realDt;
     input.setDriveContext(!!driving, driving ? (driving as Vehicle).speed : 0);
     input.update();
-    const busy = (site.busy?.() ?? false) || !!damage?.busy; // a menu, or the crash close-up
+    const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
     const s = busy ? idle : input.state;
     glideStep(dt);
 
@@ -318,17 +325,20 @@ async function main() {
     const n = Math.max(1, Math.ceil(dt / PHYSICS_DT - 0.01));
     const h = dt / n;
     world.timestep = h;
+    if (driving) { driving.position(mover.pos); driving.velocity(mover.vel); } else { player.position(mover.pos); mover.vel.set(0, 0, 0); }
     for (let k = 0; k < n; k++) {
       for (const v of vehicles) v.prePhysics(h, v === driving ? drive : null);
       if (!driving) player.update(h, s, cam.viewYaw);
       signals?.update(h);
       traffic.update(h, obstacles);
+      ambient?.step(h, mover);
       world.step();
     }
 
     for (const v of vehicles) v.sync(dt);
     if (!driving) player.sync(dt);
     traffic.sync();
+    ambient?.sync();
     props?.sync();
 
     if (driving) {
@@ -336,12 +346,14 @@ async function main() {
       d.position(hitters[0].position); d.forward(hitters[0].forward); d.velocity(hitters[0].velocity);
     } else hitters[0].velocity.set(0, 0, 0);
     peds.update(dt, hitters, driving ? null : player.position(tmp));
+    ambient?.walk(dt, driving ? mover : null, () => peds.onHit?.());
+    const pedViews = ambient ? ambient.peds() : peds.getViews();
     if (pedPool) {
-      pedPool.update(dt, peds.getViews(), cam.camera.position);
+      pedPool.update(dt, pedViews, cam.camera.position);
       peds.hidden = pedPool.assigned;
     }
     if (crowd) {
-      crowd.update(dt, peds.getViews(), cam.camera);
+      crowd.update(dt, pedViews, cam.camera);
       peds.hidden = crowd.assigned;
     }
     peds.sync();

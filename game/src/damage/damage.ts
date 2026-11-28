@@ -166,7 +166,36 @@ export class DamageSystem {
     // a kerb (or a wheel dropping off one) also jolts the car sideways: only something at bumper height is a crash
     if (!this.obstacleAt(car, _c, _j)) return;
     this.quiet = 0.2; // one crash, not one per frame of it
+    this.apply(car, speed);
+  }
 
+  /**
+   * A traffic car the player's car ran into (traffic/knock.ts onKnock: the hit body, the closing speed in m/s, a
+   * point between the two cars, the hitter). The knocked car turns dynamic and gives way, so the motion detector
+   * may see too small a jolt: the dent is placed here from where the other car is. One crash per knock.
+   */
+  knock(hitter: RAPIER.RigidBody, speed: number, point: THREE.Vector3): void {
+    const car = this.car;
+    if (!car || hitter !== car.body || speed < 1.5) return;
+    const D = car.spec.dims, b = car.body, r = b.rotation(), t = b.translation();
+    _q.set(r.x, r.y, r.z, r.w).invert();
+    // the push: from the other car toward this one, in the car's frame
+    _j.set(t.x - point.x, 0, t.z - point.z).applyQuaternion(_q).setY(0);
+    if (_j.lengthSq() < 1e-6) return;
+    _j.normalize();
+    // from the centre of mass toward the other car, to the footprint's edge
+    const tx = Math.abs(_j.x) > 1e-4 ? (Math.sign(-_j.x) * D.halfWidth) / -_j.x : Infinity;
+    const tz = Math.abs(_j.z) > 1e-4 ? (D.centerZ + Math.sign(-_j.z) * D.halfLength - 0.05) / -_j.z : Infinity;
+    const s = Math.max(0, Math.min(tx, tz));
+    const y = THREE.MathUtils.clamp(D.height * 0.38, 0.42, 0.8) - D.rideHeight;
+    _c.set(-_j.x * s, y, 0.05 - _j.z * s);
+    this.quiet = 0.4; // the motion detector leaves this crash alone
+    this.apply(car, speed);
+  }
+
+  /** Dent, zone, close-up, shake, sound, toast, particles and onHit for a crash at _c (car frame), pushed along _j. */
+  private apply(car: Vehicle, speed: number): void {
+    const D = car.spec.dims, b = car.body;
     const vis = car.visual;
     const broken = dent(vis, {
       center: _c, dir: _j,

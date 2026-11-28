@@ -2,14 +2,17 @@
  * Device detection + quality tiers.
  *   ?quality=low|medium|high overrides; otherwise phones/tablets get medium (low on weak devices),
  *   desktops get high. A runtime fps governor (in main.ts) can step down a tier.
- *   ?touch=0 forces the desktop version (keyboard + mouse, desktop quality), e.g. on a laptop with a touch screen;
- *   ?touch=1 forces the phone version. Without the flag the device decides.
+ *   The phone version (touch controls, phone quality) is for devices whose main input is a finger: the primary pointer
+ *   is coarse, or the device has touch and no fine pointer at all. A computer with a mouse or trackpad gets the
+ *   desktop version even when its screen takes touch (most Windows laptops).
+ *   ?touch=0 forces the desktop version (keyboard + mouse, desktop quality); ?touch=1 forces the phone version.
  */
 const touchFlag = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('touch') : null;
 export const isTouch =
   typeof window !== 'undefined' &&
   (touchFlag === '0' ? false : touchFlag === '1' ? true :
-    'ontouchstart' in window || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+    matchMedia('(pointer: coarse)').matches ||
+    (('ontouchstart' in window || navigator.maxTouchPoints > 0) && !matchMedia('(any-pointer: fine)').matches));
 
 export type Tier = 'low' | 'medium' | 'high';
 
@@ -27,7 +30,7 @@ export interface QualitySettings {
   fogNear: number;
   fogFar: number;
   trafficCount: number;
-  trafficShapes: number;  // traffic shapes with their own model (SUV, van, pickup: traffic/variants.ts), ~2 draws each
+  trafficShapes: number;  // traffic shapes built in code (SUV, van, pickup: traffic/shapes.ts), ~3 draws each
   pedCount: number;
   animatedPeds: number;   // nearest N pedestrians use skinned, animated models
   treeDetail: number;     // icosphere detail of tree crowns

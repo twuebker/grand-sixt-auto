@@ -5,20 +5,22 @@ import type { CarFile } from '../car/carFile';
  * there, and recommends cars from the fleet, each with a test drive in a matching environment (the city, or the
  * snowy mountain road).
  *
- * `Advisor` is the interface the chat UI (chat.ts) talks to. Today it is `MockAdvisor`: scripted questions, keyword
- * understanding (English and Chinese), a simulated forecast and rule-based scoring, all in the browser. An LLM version
- * will implement the same interface by calling a server-side proxy (CONTRACTS.md: no API key in client code) that
- * returns the same `AdvisorReply` shape, e.g. with tool calls for the forecast and the car search.
+ * `Advisor` is the interface the chat UI (chat.ts) talks to. Two implementations: `LlmAdvisor` (llmAdvisor.ts, the
+ * default) asks Claude through the game's server (server/advisorProxy.ts; CONTRACTS.md: no API key in client code);
+ * `MockAdvisor` below needs no AI - scripted questions, keyword understanding (English and Chinese), rule-based
+ * scoring - and takes over when the AI isn't available (or with `?advisor=mock`). Both use the simulated forecast
+ * and the test-drive routing below.
  */
 
-export type Destination = 'city' | 'alps' | 'lake' | 'moving';
-/** Where the test drive happens: the city, or the mountain road (snowy when the forecast says snow). */
-export type TestEnv = 'city' | 'mountain' | 'snowy-mountain';
+export type Destination = 'city' | 'alps' | 'lake' | 'coast' | 'moving';
+/** Where the test drive happens: the city, the mountain road (snowy when the forecast says snow), the coast road. */
+export type TestEnv = 'city' | 'mountain' | 'snowy-mountain' | 'coast';
 
-/** The test drive follows the trip: moving house and Munich drive in the city, the Alps and the lake on the mountain
- *  road, with snow on it when the forecast has snow. */
+/** The test drive follows the trip: moving house and Munich drive in the city, the seaside on the coast road, the Alps
+ *  and the lake on the mountain road, with snow on it when the forecast has snow. */
 export function testEnvFor(trip: Trip, w: Weather): TestEnv {
   if (trip.destination === 'city' || trip.destination === 'moving') return 'city';
+  if (trip.destination === 'coast') return 'coast';
   return w.snow ? 'snowy-mountain' : 'mountain';
 }
 
@@ -43,6 +45,8 @@ export interface AdvisorReply {
 export interface Advisor {
   start(): AdvisorReply;
   send(input: UserInput): Promise<AdvisorReply>;
+  /** shown in the chat header, e.g. "AI" or "Demo" */
+  readonly label?: string;
 }
 
 const DAY = 86400000;
@@ -60,7 +64,8 @@ export function thisWeekend(now = new Date()): { from: Date; to: Date } {
 const DEST_WORDS: [Destination, RegExp, string][] = [
   ['moving', /mov(e|ing)|furniture|ikea|umzug|搬家|搬运|家具/i, 'moving house'],
   ['alps', /ski|alp|mountain|snow|berg|garmisch|innsbruck|zugspitze|dolomit|滑雪|雪山|山区|山路|阿尔卑斯|下雪/i, 'the Alps'],
-  ['lake', /lake|garda|coast|beach|sea|italy|riviera|see\b|湖|海边|海滩|意大利/i, 'Lake Garda'],
+  ['coast', /coast|beach|seaside|\bsea\b|riviera|amalfi|c[oô]te d|\bnice\b|mallorca|sardini|algarve|海边|海滩|沙滩|海岸|海滨/i, 'the coast'],
+  ['lake', /lake|garda|italy|see\b|湖|意大利/i, 'Lake Garda'],
   ['city', /city|munich|münchen|town|downtown|urban|城市|市区|慕尼黑|城里/i, 'Munich'],
 ];
 export function parseDestination(text: string): { destination: Destination; place: string } | null {
@@ -96,6 +101,10 @@ export function forecast(dest: Destination, from: Date, days: number): Weather {
     if (winter) return { summary: `Snow on ${Math.max(1, Math.round(days / 2))} of ${days} days`, tempMin: -9 + wob, tempMax: -1 + wob, snow: true, roads: 'snow-covered pass roads, winter tyres required, chains possible above 1500 m' };
     return { summary: summer ? 'Mostly sunny, afternoon storms possible' : 'Changeable, cool', tempMin: summer ? 9 : 2, tempMax: summer ? 22 + wob : 12 + wob, snow: false, roads: 'dry, winding mountain roads' };
   }
+  if (dest === 'coast') {
+    if (summer) return { summary: 'Hot and sunny, a sea breeze', tempMin: 21, tempMax: 31 + wob, snow: false, roads: 'dry, winding coast roads, busy near the beaches' };
+    return { summary: winter ? 'Mild, windy, some rain' : 'Pleasant, mostly sunny', tempMin: winter ? 7 : 13, tempMax: winter ? 14 + wob : 22 + wob, snow: false, roads: winter ? 'wet coast roads' : 'dry coast roads' };
+  }
   if (dest === 'lake') {
     if (summer) return { summary: 'Sunny and warm', tempMin: 19, tempMax: 30 + wob, snow: false, roads: 'dry, busy lakeside roads' };
     return { summary: winter ? 'Cool, some rain' : 'Mild, mixed', tempMin: winter ? 2 : 9, tempMax: winter ? 9 + wob : 18 + wob, snow: false, roads: winter ? 'wet roads, snow on the Brenner pass on the way' : 'mostly dry' };
@@ -127,6 +136,11 @@ export function recommend(cars: CarFile[], trip: Trip, w: Weather): Recommendati
       if (s.aids.stability && s.aids.traction) add(0.5);
       if (p.fuel === 'electric') add(-0.5);
       if (p.luggageL >= 450) add(1, `${p.luggageL} L of boot space for skis and luggage`);
+    }
+    if (trip.destination === 'coast') {
+      if (c.class === 'convertible') add(4, 'top down along the sea');
+      else if (isSporty(c) && trip.people <= 2) add(2.5, 'made for winding coast roads');
+      if (p.luggageL >= 400) add(1, `${p.luggageL} L of boot space for beach gear`);
     }
     if (trip.destination === 'lake' && !w.snow) {
       if (isSporty(c) && trip.people <= 2) add(3, 'made for winding lakeside roads');
@@ -191,7 +205,7 @@ export class MockAdvisor implements Advisor {
     const where = trip.destination === 'moving' ? 'Munich' : trip.place;
     return {
       text: `Forecast for ${where}, ${fmt(trip.from)}–${fmt(trip.to)} (simulated): ${weather.summary}, ${weather.tempMin} to ${weather.tempMax} °C; ${weather.roads}. `
-        + `Here is what I'd take, and you can try each one ${{ city: 'in the city', mountain: 'on a mountain road', 'snowy-mountain': 'on a snowy mountain road' }[testEnvFor(trip, weather)]} first:`,
+        + `Here is what I'd take, and you can try each one ${{ city: 'in the city', mountain: 'on a mountain road', 'snowy-mountain': 'on a snowy mountain road', coast: 'on a coast road' }[testEnvFor(trip, weather)]} first:`,
       ask: null, trip, weather, picks, chips: ['Start over'],
     };
   }

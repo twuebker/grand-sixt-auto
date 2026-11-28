@@ -1,5 +1,6 @@
 import type { CarFile } from '../car/carFile';
 import type { CrashInfo } from '../damage/damage';
+import { booking, eur, prices, saveBooking, TIER_NAME, type Tier } from './booking';
 
 /**
  * The Sixt protection offer after a crash in a test drive (shown by the crash close-up, src/damage/). Kept short and
@@ -10,15 +11,13 @@ import type { CrashInfo } from '../damage/damage';
  *  - Basic, in every rental: third-party liability and collision damage / theft cover with a deductible
  *  - Smart: the deductible goes to €0
  *  - All Inclusive: €0 deductible plus tyre and glass protection and 24/7 roadside assistance
- * Repair estimates, deductibles and daily prices here are demo numbers scaled by the car's price; in a real rental
- * they are in the rental agreement.
+ * Repair estimates, deductibles and daily prices here are demo numbers scaled by the car's price (booking.ts); in a
+ * real rental they are in the rental agreement.
  *
- * The first crash of a test drive shows the full offer; later ones a short note, which reopens the offer when the
- * customer hasn't added protection. The choice is kept for the browser session (sessionStorage).
+ * Every real crash shows the offer until the customer adds protection, each time a little more pointed, with what the
+ * dents so far would cost them. Once covered, a crash gets a one-line "you pay €0". The choice is part of the booking
+ * (booking.ts), so checkout shows it too.
  */
-export type Tier = 'basic' | 'smart' | 'all';
-
-const KEY = 'sixt.protection';
 const css = `
 .po-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: flex-end; padding: 24px;
   background: linear-gradient(90deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.4)); opacity: 0; transition: opacity .25s;
@@ -32,7 +31,10 @@ const css = `
 .po-x { position: absolute; top: 14px; right: 14px; background: none; border: 0; color: #888; font-size: 22px; cursor: pointer; line-height: 1; }
 .po h2 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
 .po-sub { margin: 6px 0 16px; font-size: 15px; color: #cfcfcf; }
-.po-sub b { color: #6fdc8c; }
+.po-sub b { color: #6fdc8c; } .po-sub b.bad { color: #ff6b5a; }
+.po-wrap.hot .po { box-shadow: 0 0 0 2px #ff6b5a, 0 20px 60px rgba(0,0,0,.55); }
+.po-wrap.hot.open .po { animation: po-shake .45s; }
+@keyframes po-shake { 20% { transform: translateX(-8px) rotate(-1deg); } 45% { transform: translateX(7px) rotate(1deg); } 70% { transform: translateX(-4px); } }
 .po-t { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); margin-bottom: 8px; }
 .po-t.rec { border-color: #ff5f00; box-shadow: 0 0 0 1px #ff5f00 inset; }
 .po-t .n { flex: 1; font-size: 14px; font-weight: 800; }
@@ -65,67 +67,54 @@ const css = `
   .po { width: 100%; border-radius: 18px 18px 0 0; max-height: 80vh; transform: translateY(40px); }
 }`;
 
-const eur = (n: number) => '€' + Math.round(n).toLocaleString('en-US');
-const round50 = (n: number) => Math.round(n / 50) * 50;
-
-/** Demo numbers for a car: what a crash costs, the Basic deductible, the daily price of the upgrades. */
-function pricing(file: CarFile | null) {
-  const day = file?.product.pricePerDayEur ?? 70, big = file?.category === 'van' || file?.category === 'truck';
-  return {
-    deductible: big ? 1500 : day < 100 ? 1100 : day < 200 ? 1500 : 2500,
-    smart: Math.round(day * 0.12 + 8),
-    all: Math.round(day * 0.2 + 13),
-    repair: (c: CrashInfo) => round50((350 + c.kmh * c.kmh * 2.2 + c.lampsBroken * 450) * (0.7 + day / 150)),
-  };
-}
-
-const NAME: Record<Tier, string> = { basic: 'Basic protection', smart: 'Smart protection', all: 'All Inclusive protection' };
-const SHORT: Record<Tier, string> = { basic: 'Basic', smart: 'Smart', all: 'All Inclusive' };
-
-export function chosenTier(): Tier | null {
-  try { const t = sessionStorage.getItem(KEY); return t === 'smart' || t === 'all' ? t : null; } catch { return null; }
-}
+type Prices = ReturnType<typeof prices>;
 
 /** The hook for the damage system: (crash) => a promise that settles when the customer is done with it. */
 export function protectionOffer(file: CarFile | null): (crash: CrashInfo) => Promise<void> {
   const style = document.createElement('style');
   style.textContent = css;
   document.head.appendChild(style);
-  const p = pricing(file);
-  let offered = false;
-  let last: CrashInfo | null = null;
+  const p = prices(file);
   return (crash) => {
-    last = crash;
-    if (!offered) { offered = true; return showOffer(crash, p); }
-    return showNote(crash, p, () => last && showOffer(last, p));
+    const covered = booking().protection;
+    if (covered && covered !== 'basic') return showNote(covered);
+    const own = Math.min(p.repair(crash.kmh, crash.lampsBroken), p.deductible);
+    const b = saveBooking({ owed: booking().owed + own });
+    return showOffer(own, b.owed, b.declined, p);
   };
 }
 
-/** a line to start with, picked at random: short, a little funny, no blame */
-const OOPS = ['Oops! That’ll leave a mark.', 'Ouch. The car felt that one.', 'Well, that’s a new dent.', 'Bump! Happens to the best of us.'];
+/** The opening line, sharper with every offer turned down: short, a little funny, no blame. */
+const FIRST = ['Oops! That’ll leave a mark.', 'Ouch. The car felt that one.', 'Well, that’s a new dent.', 'Bump! Happens to the best of us.'];
+function headline(declined: number, owed: number): { h: string; sub: string } {
+  if (declined === 0) return { h: FIRST[Math.floor(Math.random() * FIRST.length)], sub: 'With SIXT protection, you’d pay <b>€0</b> for this.' };
+  if (declined === 1) return { h: 'Again? Your wallet just flinched.', sub: `That’s <b class="bad">${eur(owed)}</b> so far. Protected: <b>€0</b>.` };
+  if (declined === 2) return { h: 'Okay, this is getting expensive.', sub: `<b class="bad">${eur(owed)}</b> and counting. One click and it’s <b>€0</b>.` };
+  return { h: `Seriously. ${eur(owed)}. 😬`, sub: 'We’re not judging. Just saying: <b>€0</b> with protection.' };
+}
 
-function showOffer(crash: CrashInfo, p: ReturnType<typeof pricing>): Promise<void> {
+function showOffer(own: number, owed: number, declined: number, p: Prices): Promise<void> {
   document.exitPointerLock?.();
-  const own = Math.min(p.repair(crash), p.deductible), chosen = chosenTier();
   const wrap = document.createElement('div');
-  wrap.className = 'po-wrap';
-  const row = (t: Tier, pay: number, price: string | null, rec = false) => `
+  wrap.className = 'po-wrap' + (declined >= 2 ? ' hot' : '');
+  const row = (t: Tier, pay: number, rec = false) => `
     <div class="po-t${rec ? ' rec' : ''}">
-      <div class="n">${rec ? '<small>Best cover</small>' : ''}${SHORT[t]}</div>
+      <div class="n">${rec ? '<small>Best cover</small>' : ''}${TIER_NAME[t]}</div>
       <div class="pay ${pay ? 'bad' : 'ok'}"><span>You pay</span>${eur(pay)}</div>
-      ${price ? `<button data-tier="${t}">${chosen === t ? 'Added ✓' : `+${price}/day`}</button>` : '<div class="incl">Included</div>'}
+      ${t !== 'basic' ? `<button data-tier="${t}">+${eur(p.tier[t])}/day</button>` : '<div class="incl">Included</div>'}
     </div>`;
+  const { h, sub } = headline(declined, owed);
   wrap.innerHTML = `<div class="po" role="dialog" aria-modal="true" aria-label="SIXT protection">
     <img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="SIXT">
     <button class="po-x" aria-label="Close">×</button>
-    <h2>${OOPS[Math.floor(Math.random() * OOPS.length)]}</h2>
-    <p class="po-sub">With SIXT protection, you’d pay <b>€0</b> for this.</p>
-    ${row('all', 0, eur(p.all), true)}
-    ${row('smart', 0, eur(p.smart))}
-    ${row('basic', own, null)}
-    <div class="po-row"><button class="po-link">What’s covered?</button><button class="po-skip">No thanks, keep driving</button></div>
+    <h2>${h}</h2>
+    <p class="po-sub">${sub}</p>
+    ${row('all', 0, true)}
+    ${row('smart', 0)}
+    ${row('basic', own)}
+    <div class="po-row"><button class="po-link">What’s covered?</button><button class="po-skip">${declined ? 'Still no, thanks' : 'No thanks, keep driving'}</button></div>
     <div class="po-more">
-      <p><b>Basic</b> (in every rental): third-party liability, collision damage and theft, with a deductible of up to ${eur(p.deductible)}.</p>
+      <p><b>Basic</b> (in every rental): third-party liability, collision damage and theft, with a deductible of up to ${eur(p.deductible)} per damage.</p>
       <p><b>Smart</b>: the same, with a €0 deductible.</p>
       <p><b>All Inclusive</b>: €0 deductible, plus tyre and glass protection and 24/7 roadside assistance.</p>
       <small>Demo prices and amounts. In a real rental, the deductible and what is covered are in your rental agreement. No protection covers intentional damage, gross negligence or driving under the influence.</small>
@@ -134,8 +123,10 @@ function showOffer(crash: CrashInfo, p: ReturnType<typeof pricing>): Promise<voi
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('open'));
   return new Promise((resolve) => {
+    let chose = false;
     const close = () => {
       window.removeEventListener('keydown', onKey, true);
+      if (!chose) saveBooking({ declined: booking().declined + 1 }); // closing it is a "no" too
       wrap.classList.remove('open');
       setTimeout(() => wrap.remove(), 250);
       resolve();
@@ -148,37 +139,28 @@ function showOffer(crash: CrashInfo, p: ReturnType<typeof pricing>): Promise<voi
     link.addEventListener('click', () => { link.textContent = more.classList.toggle('on') ? 'Hide details' : 'What’s covered?'; });
     wrap.querySelectorAll<HTMLButtonElement>('[data-tier]').forEach((b) => b.addEventListener('click', () => {
       const t = b.dataset.tier as Tier;
-      try { sessionStorage.setItem(KEY, t); } catch { /* private mode: the choice lasts this page */ }
+      chose = true;
+      saveBooking({ protection: t });
       const po = wrap.querySelector('.po')!;
       po.innerHTML = `<img src="${import.meta.env.BASE_URL}assets/livery/sixt_white.webp" alt="SIXT">
         <div class="po-done"><div class="big">🛡️</div><h2>You’re covered!</h2>
-        <p class="po-sub">${SHORT[t]} is in your booking. This dent: <b>€0</b>.</p>
+        <p class="po-sub">${TIER_NAME[t]} is in your booking. ${owed > own ? `All ${eur(owed)} of dents` : 'This dent'}: <b>€0</b>.</p>
         <button>Keep driving</button></div>`;
       po.querySelector('.po-done button')!.addEventListener('click', close);
     }));
   });
 }
 
-/** A later crash: a short note at the bottom for 3 s. Covered: "you pay €0"; not covered: what it would cost, and a
- *  button to see the protection again. */
-function showNote(crash: CrashInfo, p: ReturnType<typeof pricing>, reopen: () => Promise<void> | null): Promise<void> {
-  const chosen = chosenTier(), own = Math.min(p.repair(crash), p.deductible);
+/** A crash while covered: a one-line note at the bottom for 3 s. */
+function showNote(tier: Tier): Promise<void> {
   const el = document.createElement('div');
-  el.className = 'po-note' + (chosen ? ' ok' : '');
-  el.innerHTML = chosen
-    ? `<i>✓</i> Covered by ${NAME[chosen]}: you pay €0`
-    : `<i>!</i> That one: ${eur(own)} without protection <button>Get covered</button>`;
+  el.className = 'po-note ok';
+  el.innerHTML = `<i>✓</i> Covered by ${TIER_NAME[tier]} protection: you pay €0`;
   document.body.appendChild(el);
-  if (!chosen) document.exitPointerLock?.(); // the button needs the mouse
   requestAnimationFrame(() => el.classList.add('on'));
-  return new Promise((resolve) => {
-    let reopened: Promise<void> | null = null;
-    el.querySelector('button')?.addEventListener('click', () => { document.exitPointerLock?.(); el.remove(); reopened = reopen(); reopened?.then(resolve); });
-    setTimeout(() => {
-      if (reopened) return;
-      el.classList.remove('on');
-      setTimeout(() => el.remove(), 250);
-      resolve();
-    }, 3000);
-  });
+  return new Promise((resolve) => setTimeout(() => {
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 250);
+    resolve();
+  }, 3000));
 }
