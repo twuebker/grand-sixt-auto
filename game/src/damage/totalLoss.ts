@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Vehicle } from '../car/vehicle';
 import type { Zone } from './damageHud';
 import { backToLot } from '../product/backToLot';
+import { booking } from '../product/booking';
+import { closeProtectionOffer } from '../product/protectionOffer';
 import { RAPIER } from '../core/physics';
 
 /**
@@ -20,9 +22,9 @@ export function isTotalLoss(kmh: number, zones: Record<Zone, number>): boolean {
 }
 
 /** puffs alive at once, seconds each, metres per second up */
-const MAX = 56, LIFE = 4.6, EVERY = LIFE / 52, RISE = 1.4;
+const MAX = 80, LIFE = 4.6, EVERY = LIFE / 76, RISE = 1.4;
 const WIND = new THREE.Vector3(0.7, 0, 0.35);
-const _p = new THREE.Vector3(), _s = new THREE.Vector2(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+const _from = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector2(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 
 /** the moment, in real seconds: slow down, hold, speed up again; the overlay then */
@@ -102,11 +104,11 @@ class Smoke {
   }
 
   /** `from` (world) the bonnet, or null to stop making new puffs */
-  update(dt: number, from: THREE.Vector3 | null, carVel: THREE.Vector3): void {
+  update(dt: number, from: THREE.Vector3 | null, carVel: THREE.Vector3, spawnDt = dt): void {
     let alive = 0;
     const { pos, vel, data, drift } = this;
     if (from) {
-      this.timer -= dt;
+      this.timer -= spawnDt; // real time: a dense column even during the slow motion
       while (this.timer <= 0) {
         this.timer += EVERY;
         const i = this.next; this.next = (i + 1) % MAX;
@@ -129,9 +131,9 @@ class Smoke {
       vel[k] = tx + (vel[k] - tx) * drag; vel[k + 1] = ty + (vel[k + 1] - ty) * drag; vel[k + 2] = tz + (vel[k + 2] - tz) * drag;
       for (let j = 0; j < 3; j++) pos[k + j] += vel[k + j] * dt;
       data[d] = 0.8 + Math.sqrt(t) * 4.4;                                   // wider as it rises
-      data[d + 1] = Math.min(1, a * 4) * Math.pow(1 - t, 1.1) * 0.42;       // see-through: density comes from overlap
+      data[d + 1] = Math.min(1, a * 4) * Math.pow(1 - t, 1.1) * 0.6;        // see-through: density comes from overlap
       data[d + 2] += drift[k + 2] * dt;                                       // turns slowly
-      data[d + 3] = 0.07 + t * 0.3;                                          // near black at the bonnet, lighter up high
+      data[d + 3] = 0.04 + t * 0.22;                                          // near black at the bonnet, lighter up high
     }
     const g = this.points.geometry;
     g.getAttribute('position').needsUpdate = true;
@@ -198,6 +200,7 @@ export class TotalLoss {
     if (this.car) return;
     this.car = car;
     car.engineDead = true;
+    closeProtectionOffer(); // one card at a time: the total loss replaces an open offer
     this.t = 0; this.last = performance.now(); this.orbit = null;
     this.canvas = document.querySelector('canvas');
     const v = this.vignette = document.createElement('div');
@@ -223,17 +226,19 @@ export class TotalLoss {
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     const car = this.car;
     let from: THREE.Vector3 | null = null;
+    let realDt = dt;
     if (car) {
       const D = car.spec.dims, g = car.visual.group;
       g.updateMatrixWorld(true);
-      from = _p.set(0, -D.rideHeight + D.height * 0.72, D.centerZ + D.halfLength * 0.6).applyMatrix4(g.matrixWorld);
+      from = _from.set(0, -D.rideHeight + D.height * 0.72, D.centerZ + D.halfLength * 0.6).applyMatrix4(g.matrixWorld);
       const now = performance.now();
-      this.t += Math.min((now - this.last) / 1000, 0.1); this.last = now;
+      realDt = Math.min((now - this.last) / 1000, 0.1);
+      this.t += realDt; this.last = now;
       this.moment(car, camera);
       if (this.t >= BACK_END && !this.overlay) this.show();
     }
     const lv = car?.body.linvel();
-    this.smoke.update(dt, from, lv ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3());
+    this.smoke.update(dt, from, lv ? new THREE.Vector3(lv.x, lv.y, lv.z) : new THREE.Vector3(), realDt);
   }
 
   /** grey, vignette, the camera drifting out and round */
@@ -281,7 +286,7 @@ export class TotalLoss {
     el.innerHTML = `<div class="tl-card" role="dialog" aria-label="Total loss">
       <h2>Total loss</h2>
       <p>This car can’t drive anymore.</p>
-      <p>With <b>full protection</b>, you’d pay <b>€0</b>.</p>
+      ${booking().protection ? '<p>You’re protected: you pay <b>€0</b>.</p>' : '<p>With <b>Sixt Protection</b>, you’d pay <b>€0</b>.</p>'}
       <div class="tl-btns"><button class="tl-go">Try again</button><button class="tl-lot">Pick another car</button></div>
     </div>`;
     // a fresh start of the same test drive: same car, same settings, no damage

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CarVisual } from '../car/carModel';
 import type { LampRange } from '../car/lamps';
+import { toFloat32 } from '../car/merge';
 
 /**
  * Dents in a car visual: the vertices of the body (and of the logo and lamp decals on it) near the impact are pushed
@@ -36,7 +37,9 @@ function shellMeshes(v: CarVisual): THREE.Mesh[] {
     const m = o as THREE.Mesh;
     if (!m.isMesh || skip.has(m)) return;
     const p = m.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (p && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && p.array instanceof Float32Array) out.push(m);
+    const plain = p && p.array instanceof Float32Array && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute;
+    // a compressed mesh marked `dentable` (the motorbike's body: quantized) gets a plain float copy when first dented
+    if (p && (plain || m.userData.dentable)) out.push(m);
   });
   return out;
 }
@@ -44,6 +47,16 @@ function shellMeshes(v: CarVisual): THREE.Mesh[] {
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 const _toGroup = new THREE.Matrix4(), _toMesh = new THREE.Matrix4(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _s = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3();
+
+/** The mesh's own copy of its geometry (made the first time, as plain floats), which may be changed. */
+function own(mesh: THREE.Mesh): THREE.BufferGeometry {
+  if (originals.has(mesh)) return mesh.geometry;
+  const g0 = mesh.geometry, p0 = g0.getAttribute('position') as THREE.BufferAttribute;
+  originals.set(mesh, g0);
+  const plain = p0.array instanceof Float32Array && !(p0 as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute;
+  mesh.geometry = plain ? g0.clone() : Object.assign(toFloat32(g0), { userData: { ...g0.userData }, groups: g0.groups.map((x) => ({ ...x })) });
+  return mesh.geometry;
+}
 
 /** Dents the visual; returns how many lamps broke. */
 export function dent(v: CarVisual, d: Dent): number {
@@ -61,8 +74,7 @@ export function dent(v: CarVisual, d: Dent): number {
     const g0 = mesh.geometry;
     if (!g0.boundingSphere) g0.computeBoundingSphere();
     if (g0.boundingSphere!.distanceToPoint(_c) > R) continue;
-    if (!originals.has(mesh)) { originals.set(mesh, g0); mesh.geometry = g0.clone(); }
-    const g = mesh.geometry;
+    const g = own(mesh);
     const pos = g.getAttribute('position') as THREE.BufferAttribute, p = pos.array as Float32Array;
     const total: Float32Array = g.userData.dentTotal ??= new Float32Array(pos.count);
     const moved = new Uint8Array(pos.count);
@@ -109,6 +121,53 @@ export function dent(v: CarVisual, d: Dent): number {
     }
   }
   return broken;
+}
+
+/**
+ * A bent part: the vertices of the body near `center` turn by `angle` about the axis through `pivot` (all in the
+ * visual's frame), fully within `radius`·0.6 of the centre, fading out to `radius`; only those on the `keep` side
+ * of the pivot (dot(p − pivot, keep) > 0) if it is given. For a motorbike's fork and handlebar (bikeBend.ts).
+ */
+export interface Twist { center: THREE.Vector3; radius: number; pivot: THREE.Vector3; axis: THREE.Vector3; angle: number; keep?: THREE.Vector3 }
+
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _k = new THREE.Vector3(), _ax = new THREE.Vector3();
+
+export function twist(v: CarVisual, t: Twist): void {
+  v.group.updateMatrixWorld(true);
+  const groupInv = new THREE.Matrix4().copy(v.group.matrixWorld).invert();
+  for (const mesh of shellMeshes(v)) {
+    _toGroup.multiplyMatrices(groupInv, mesh.matrixWorld);
+    _toMesh.copy(_toGroup).invert();
+    const scale = _s.setFromMatrixScale(_toGroup).x || 1;
+    _c.copy(t.center).applyMatrix4(_toMesh);
+    const R = t.radius / scale;
+    const g0 = mesh.geometry;
+    if (!g0.boundingSphere) g0.computeBoundingSphere();
+    if (g0.boundingSphere!.distanceToPoint(_c) > R) continue;
+    _d.copy(t.pivot).applyMatrix4(_toMesh);
+    _ax.copy(t.axis).transformDirection(_toMesh);
+    if (t.keep) _k.copy(t.keep).transformDirection(_toMesh);
+    const g = own(mesh);
+    const pos = g.getAttribute('position') as THREE.BufferAttribute, nor = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    let any = false;
+    for (let i = 0; i < pos.count; i++) {
+      _p.fromBufferAttribute(pos, i);
+      const dist = _p.distanceTo(_c);
+      if (dist >= R) continue;
+      _p.sub(_d);
+      if (t.keep && _p.dot(_k) <= 0) continue;
+      const w = 1 - THREE.MathUtils.smoothstep(dist, R * 0.6, R);
+      _q.setFromAxisAngle(_ax, t.angle * w);
+      _p.applyQuaternion(_q).add(_d);
+      pos.setXYZ(i, _p.x, _p.y, _p.z);
+      if (nor) { _p.fromBufferAttribute(nor, i).applyQuaternion(_q); nor.setXYZ(i, _p.x, _p.y, _p.z); }
+      any = true;
+    }
+    if (!any) continue;
+    pos.needsUpdate = true;
+    if (nor) nor.needsUpdate = true;
+    g.computeBoundingSphere();
+  }
 }
 
 /** Undoes every dent (and broken lamp) of the visual. */

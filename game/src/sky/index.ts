@@ -9,6 +9,7 @@ export { timeMenuItem } from './settings';
 import { DayNight } from './dayNight';
 import { CityNeon } from './neon';
 import { StreetLights } from './streetLights';
+import { HeadlightBeam } from './headlightBeam';
 
 /** The car the player drives, as far as the night lights care (car/vehicle.ts Vehicle fits). */
 export interface LitCar {
@@ -25,7 +26,8 @@ export interface Sky { readonly time: TimeOfDay; update(dt: number, car: LitCar 
  * Every site gets the changing light and sky; the city (which knows its buildings and lamps) also gets the neon and
  * the street lights.
  */
-export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, culler: InstanceCuller, site: string, spots?: CitySpots): Sky | null {
+/** `ground(car)`: the ground's height under the driven car (a ray down, main.ts), for its headlight beam */
+export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, culler: InstanceCuller, site: string, spots?: CitySpots, ground?: (car: LitCar) => number | null): Sky | null {
   const flags = timeFlags(site);
   if (!flags) return null;
   const time = new TimeOfDay(flags);
@@ -33,16 +35,24 @@ export function createSky(scene: THREE.Scene, env: Environment, assets: Assets, 
   const light = new DayNight(scene, env, assets);
   const neon = spots ? new CityNeon(scene, spots, culler) : null;
   const lamps = spots?.lamps.length ? new StreetLights(scene, spots.lamps) : null;
+  const beam = new HeadlightBeam(scene); // every route
   const pos = new THREE.Vector3(), fwd = new THREE.Vector3();
-  const carView = { position: pos, forward: fwd };
+  const carView = { position: pos, forward: fwd, groundY: 0 };
   light.apply(time.hour);
   return {
     time,
     update(dt, car, view) {
       time.tick(dt);
       light.apply(time.hour);
-      const lit = car && car.visual.headlights !== false ? (car.position(pos), car.forward(fwd).setY(0).normalize(), carView) : null;
-      neon?.update(light.night, lit);
+      let lit: typeof carView | null = null;
+      if (car && car.visual.headlights !== false) {
+        car.position(pos); car.forward(fwd).normalize();
+        const g = ground?.(car);
+        carView.groundY = g ?? pos.y - 0.5;
+        lit = carView;
+      }
+      neon?.update(light.night);
+      beam.update(light.night, lit);
       lamps?.update(light.night, view);
     },
   };
