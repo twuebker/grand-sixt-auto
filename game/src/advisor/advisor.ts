@@ -1,0 +1,198 @@
+import type { CarFile } from '../car/carFile';
+
+/**
+ * The Sixt advisor: a short chat that asks when and where the customer travels, looks at the weather and the roads
+ * there, and recommends cars from the fleet, each with a test drive in a matching environment (the city, or the
+ * snowy mountain road).
+ *
+ * `Advisor` is the interface the chat UI (chat.ts) talks to. Today it is `MockAdvisor`: scripted questions, keyword
+ * understanding (English and Chinese), a simulated forecast and rule-based scoring, all in the browser. An LLM version
+ * will implement the same interface by calling a server-side proxy (CONTRACTS.md: no API key in client code) that
+ * returns the same `AdvisorReply` shape, e.g. with tool calls for the forecast and the car search.
+ */
+
+export type Destination = 'city' | 'alps' | 'lake' | 'moving';
+/** Where the test drive happens: the city, or the mountain road (snowy when the forecast says snow). */
+export type TestEnv = 'city' | 'mountain' | 'snowy-mountain';
+
+/** The test drive follows the trip: moving house and Munich drive in the city, the Alps and the lake on the mountain
+ *  road, with snow on it when the forecast has snow. */
+export function testEnvFor(trip: Trip, w: Weather): TestEnv {
+  if (trip.destination === 'city' || trip.destination === 'moving') return 'city';
+  return w.snow ? 'snowy-mountain' : 'mountain';
+}
+
+export interface Trip { from: Date; to: Date; days: number; destination: Destination; place: string; people: number }
+export interface Weather { summary: string; tempMin: number; tempMax: number; snow: boolean; roads: string }
+export interface Recommendation { car: CarFile; reasons: string[]; totalEur: number; env: TestEnv }
+
+/** What the customer answered: free text, or a structured answer from the chat's controls. */
+export interface UserInput { text?: string; dates?: { from: Date; to: Date } }
+
+export interface AdvisorReply {
+  text: string;
+  /** what the next answer is about (the chat shows the matching controls) */
+  ask?: 'dates' | 'destination' | 'people' | null;
+  /** quick answers to offer */
+  chips?: string[];
+  trip?: Trip;
+  weather?: Weather;
+  picks?: Recommendation[];
+}
+
+export interface Advisor {
+  start(): AdvisorReply;
+  send(input: UserInput): Promise<AdvisorReply>;
+}
+
+const DAY = 86400000;
+const dayOnly = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** Next Friday to Sunday, from `now`. */
+export function thisWeekend(now = new Date()): { from: Date; to: Date } {
+  const d = dayOnly(now), toFri = (5 - d.getDay() + 7) % 7;
+  const from = new Date(d.getTime() + toFri * DAY);
+  return { from, to: new Date(from.getTime() + 2 * DAY) };
+}
+
+// ---------- understanding the answers (keywords; the LLM version replaces this) ----------
+const DEST_WORDS: [Destination, RegExp, string][] = [
+  ['moving', /mov(e|ing)|furniture|ikea|umzug|搬家|搬运|家具/i, 'moving house'],
+  ['alps', /ski|alp|mountain|snow|berg|garmisch|innsbruck|zugspitze|dolomit|滑雪|雪山|山区|山路|阿尔卑斯|下雪/i, 'the Alps'],
+  ['lake', /lake|garda|coast|beach|sea|italy|riviera|see\b|湖|海边|海滩|意大利/i, 'Lake Garda'],
+  ['city', /city|munich|münchen|town|downtown|urban|城市|市区|慕尼黑|城里/i, 'Munich'],
+];
+export function parseDestination(text: string): { destination: Destination; place: string } | null {
+  for (const [destination, re, place] of DEST_WORDS) if (re.test(text)) return { destination, place };
+  return null;
+}
+export function parsePeople(text: string): number | null {
+  if (/just me|alone|myself|solo|一个人|我自己|就我/i.test(text)) return 1;
+  // a number with a counting word first ("4 people", "四口", "三个人"), so "一家四口" reads 4, not 1
+  const m = /([1-9]|[一二两三四五六七八九])\s*(people|persons?|adults|个人|人|口|位)/i.exec(text)
+    ?? (/family|kids|children|家人|全家|孩子|一家/i.test(text) ? ['', '4'] : null)
+    ?? /(\d+)/.exec(text) ?? /([一二两三四五六七八九])/.exec(text);
+  if (!m) return null;
+  const zh: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  return Math.min(9, Math.max(1, zh[m[1]] ?? parseInt(m[1], 10)));
+}
+export function parseDates(text: string, now = new Date()): { from: Date; to: Date } | null {
+  const today = dayOnly(now);
+  if (/weekend|周末/i.test(text)) return thisWeekend(now);
+  if (/christmas|xmas|圣诞/i.test(text)) { const y = today.getMonth() === 11 && today.getDate() > 27 ? today.getFullYear() + 1 : today.getFullYear(); return { from: new Date(y, 11, 23), to: new Date(y, 11, 28) }; }
+  const days = /(\d+)\s*(days?|天)/i.exec(text) ?? (/(a|one|1)\s*week|一周|一个星期/i.test(text) ? ['', '7'] : null);
+  if (days) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + (parseInt(days[1], 10) - 1) * DAY) }; }
+  if (/tomorrow|明天/i.test(text)) { const from = new Date(today.getTime() + DAY); return { from, to: new Date(from.getTime() + DAY) }; }
+  return null;
+}
+
+// ---------- the simulated forecast ----------
+/** Deterministic pseudo-forecast for a destination and dates (the real advisor asks a weather service). */
+export function forecast(dest: Destination, from: Date, days: number): Weather {
+  const m = from.getMonth(), winter = m <= 2 || m >= 10, summer = m >= 5 && m <= 8;
+  const wob = ((from.getDate() * 7 + days * 3) % 5) - 2; // a little day-to-day variation, stable per trip
+  if (dest === 'alps') {
+    if (winter) return { summary: `Snow on ${Math.max(1, Math.round(days / 2))} of ${days} days`, tempMin: -9 + wob, tempMax: -1 + wob, snow: true, roads: 'snow-covered pass roads, winter tyres required, chains possible above 1500 m' };
+    return { summary: summer ? 'Mostly sunny, afternoon storms possible' : 'Changeable, cool', tempMin: summer ? 9 : 2, tempMax: summer ? 22 + wob : 12 + wob, snow: false, roads: 'dry, winding mountain roads' };
+  }
+  if (dest === 'lake') {
+    if (summer) return { summary: 'Sunny and warm', tempMin: 19, tempMax: 30 + wob, snow: false, roads: 'dry, busy lakeside roads' };
+    return { summary: winter ? 'Cool, some rain' : 'Mild, mixed', tempMin: winter ? 2 : 9, tempMax: winter ? 9 + wob : 18 + wob, snow: false, roads: winter ? 'wet roads, snow on the Brenner pass on the way' : 'mostly dry' };
+  }
+  if (winter) return { summary: 'Cold, chance of sleet', tempMin: -3 + wob, tempMax: 4 + wob, snow: m === 0 || m === 11, roads: 'wet or slushy city streets' };
+  return { summary: summer ? 'Warm and sunny' : 'Mild with showers', tempMin: summer ? 15 : 6, tempMax: summer ? 27 + wob : 14 + wob, snow: false, roads: 'city traffic' };
+}
+
+// ---------- the recommendation ----------
+const isSporty = (c: CarFile) => c.class === 'sports' || c.class === 'convertible';
+export function recommend(cars: CarFile[], trip: Trip, w: Weather): Recommendation[] {
+  const env = testEnvFor(trip, w);
+  const scored = cars.filter((c) => c.product.seats >= trip.people).map((c) => {
+    const s = c.specs, p = c.product, reasons: string[] = [];
+    let score = 0;
+    const add = (v: number, why?: string) => { score += v; if (why && v > 0) reasons.push(why); };
+    if (trip.destination === 'moving') {
+      add((p.cargoM3 ?? 0) / 3, p.cargoM3 ? `${p.cargoM3} m³ of cargo space${p.payloadKg ? `, ${(p.payloadKg / 1000).toFixed(1)} t payload` : ''}` : undefined);
+      add(c.category === 'car' ? -4 : 2, p.licence === 'B' ? 'drivable with a normal (B) licence' : undefined);
+    } else {
+      add(c.category === 'car' ? 0 : c.category === 'van' ? -2 : -4);
+    }
+    if (w.snow || trip.destination === 'alps') {
+      if (s.drivetrain === 'awd') add(4, 'all-wheel drive for snowy pass roads');
+      else if (s.drivetrain === 'fwd') add(1, 'front-wheel drive, steady in the snow');
+      else add(-3);
+      if (c.class === 'suv') add(2, 'high ground clearance for snow and ruts');
+      if (isSporty(c)) add(-4);
+      if (s.aids.stability && s.aids.traction) add(0.5);
+      if (p.fuel === 'electric') add(-0.5);
+      if (p.luggageL >= 450) add(1, `${p.luggageL} L of boot space for skis and luggage`);
+    }
+    if (trip.destination === 'lake' && !w.snow) {
+      if (isSporty(c) && trip.people <= 2) add(3, 'made for winding lakeside roads');
+      if (p.luggageL >= 400) add(1, `${p.luggageL} L of boot space`);
+    }
+    if (trip.destination === 'city') {
+      if (s.lengthMm < 4800) add(1.5, `easy to park (${(s.lengthMm / 1000).toFixed(1)} m long)`);
+      if (p.fuel === 'electric' || p.fuel === 'hybrid') add(1, p.fuel === 'electric' ? 'electric: quiet and cheap in city traffic' : 'hybrid: efficient in stop-and-go traffic');
+      if (s.lengthMm > 5500) add(-2);
+    }
+    if (trip.people >= 4) add(p.seats >= 5 ? 2 : 0, p.seats >= 5 ? `${p.seats} seats for the whole group` : undefined);
+    if (trip.people === 1 && isSporty(c) && !w.snow) add(1, 'a treat for a solo trip');
+    add(-p.pricePerDayEur / 250);
+    return { car: c, score, reasons: reasons.slice(0, 3), totalEur: p.pricePerDayEur * trip.days, env };
+  });
+  return scored.sort((a, b) => b.score - a.score).slice(0, 3).map(({ score: _s, ...r }) => r);
+}
+
+// ---------- the scripted conversation ----------
+/** The advisor without AI: asks for the dates, the destination and the people, then recommends. */
+export class MockAdvisor implements Advisor {
+  private dates: { from: Date; to: Date } | null = null;
+  private dest: { destination: Destination; place: string } | null = null;
+  private people: number | null = null;
+  private asked: AdvisorReply['ask'] = null;
+  constructor(private cars: () => Promise<CarFile[]>) {}
+
+  start(): AdvisorReply {
+    this.dates = this.dest = null; this.people = null; this.asked = 'dates';
+    return {
+      text: "Hi, I'm your Sixt advisor (demo: answers are simulated). Let's find the right car for your trip. When do you need it?",
+      ask: 'dates', chips: ['This weekend', 'One week from tomorrow', 'Christmas holidays'],
+    };
+  }
+
+  async send(input: UserInput): Promise<AdvisorReply> {
+    const text = input.text ?? '';
+    // take whatever the answer contains (people often say several things at once)
+    if (input.dates) this.dates = input.dates;
+    else if (!this.dates && text) this.dates = parseDates(text);
+    if (text) this.dest = parseDestination(text) ?? this.dest;
+    // a number counts as people only when asked for them, or next to a word for people ("5 days" is not 5 people)
+    if (text && (this.asked === 'people' || /people|persons?|adults|family|kids|\bme\b|人|家/i.test(text))) this.people = parsePeople(text) ?? this.people;
+    const reply = await this.next();
+    this.asked = reply.ask ?? null;
+    return reply;
+  }
+
+  private async next(): Promise<AdvisorReply> {
+
+    if (!this.dates) return { text: "Sorry, I didn't catch the dates. Pick them below, or tell me e.g. \"this weekend\" or \"5 days\".", ask: 'dates', chips: ['This weekend', 'One week from tomorrow'] };
+    const days = Math.max(1, Math.round((dayOnly(this.dates.to).getTime() - dayOnly(this.dates.from).getTime()) / DAY) + 1);
+    if (!this.dest) return {
+      text: `${fmt(this.dates.from)} to ${fmt(this.dates.to)}, ${days} day${days > 1 ? 's' : ''}. Where are you heading?`,
+      ask: 'destination', chips: ['Around Munich', 'Ski trip to the Alps', 'Lake Garda road trip', 'Moving house'],
+    };
+    if (!this.people) return { text: `${this.dest.place}, nice. How many people are travelling?`, ask: 'people', chips: ['Just me', '2 people', 'Family of 4–5'] };
+
+    const trip: Trip = { from: this.dates.from, to: this.dates.to, days, destination: this.dest.destination, place: this.dest.place, people: this.people };
+    const weather = forecast(trip.destination, trip.from, days);
+    const picks = recommend(await this.cars(), trip, weather);
+    const where = trip.destination === 'moving' ? 'Munich' : trip.place;
+    return {
+      text: `Forecast for ${where}, ${fmt(trip.from)}–${fmt(trip.to)} (simulated): ${weather.summary}, ${weather.tempMin} to ${weather.tempMax} °C; ${weather.roads}. `
+        + `Here is what I'd take, and you can try each one ${{ city: 'in the city', mountain: 'on a mountain road', 'snowy-mountain': 'on a snowy mountain road' }[testEnvFor(trip, weather)]} first:`,
+      ask: null, trip, weather, picks, chips: ['Start over'],
+    };
+  }
+}

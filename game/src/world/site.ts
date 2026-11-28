@@ -5,17 +5,21 @@ import type { InstanceCuller } from './instanceCuller';
 import { buildCity } from './city';
 import { roadCoord, ROAD_W, LANE_OFFSET } from './layout';
 import { LOT_SITE } from './lot';
+import { MOUNTAIN_SITE } from './mountain';
 
 /** What a site may do to the game while running one of its actions. */
 export interface SiteControls {
   /** put the player on foot at `position`, turned to `yaw`, with the camera looking the same way turned by
-   *  `lookOffset` rad (negative: to the right, so what the player faces shows left of the middle) */
-  movePlayer(position: THREE.Vector3, yaw: number, lookOffset?: number): void;
+   *  `lookOffset` rad (negative: to the right, so what the player faces shows left of the middle). With `seconds`,
+   *  player and camera glide there, eased, instead of cutting. */
+  movePlayer(position: THREE.Vector3, yaw: number, lookOffset?: number, seconds?: number): void;
+  /** hide the player's figure (it keeps its place), e.g. while a menu shows a car */
+  setPlayerHidden(hidden: boolean): void;
 }
 
 /** What a place to drive gives the game. main.ts only talks to the world through this. */
 export interface Site {
-  id: 'city' | 'lot';
+  id: 'city' | 'lot' | 'mountain';
   /** static ground, buildings, markings + colliders */
   build(scene: THREE.Scene, world: RAPIER.World, assets: Assets): { culler: InstanceCuller; addFurniture: (f: Furniture) => void };
   /** drivable cars (ground position, heading). The first is the test-drive car. */
@@ -31,6 +35,12 @@ export interface Site {
   nearby?(position: THREE.Vector3): { label: string; run(game: SiteControls): void } | null;
   /** a menu of the site is open: the game ignores movement and E meanwhile */
   busy?(): boolean;
+  /** road surface grip relative to dry asphalt (e.g. 0.55 on packed snow); scales the driven car's tyre grip */
+  grip?: number;
+  /** called once, when the game runs: the site may keep the controls for its own UI (e.g. the advisor chat) */
+  start?(game: SiteControls): void;
+  /** per frame, after the camera moved (e.g. falling snow around the camera) */
+  update?(dt: number, camera: THREE.Camera): void;
 }
 
 const laneZ = roadCoord(2) + LANE_OFFSET;
@@ -50,7 +60,10 @@ export const CITY_SITE: Site = {
   streetLife: true,
 };
 
-/** `?scene=lot` opens the Sixt lot; anything else (or nothing) the city. */
+/** `?scene=lot` opens the Sixt lot, `?env=mountain` the snowy mountain road; anything else (or nothing) the city. */
 export function activeSite(): Site {
-  return new URLSearchParams(location.search).get('scene') === 'lot' ? LOT_SITE : CITY_SITE;
+  const q = new URLSearchParams(location.search);
+  if (q.get('scene') === 'lot') return LOT_SITE;
+  if (q.get('env') === 'mountain') return MOUNTAIN_SITE;
+  return CITY_SITE;
 }

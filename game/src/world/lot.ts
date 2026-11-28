@@ -8,7 +8,11 @@ import { makeInstanced, trs, type InstanceSpec } from './instancing';
 import { worldUVMaterial } from './materials';
 import { streetLightPole, streetLightHead } from './city';
 import { buildShowroom, SHOWROOM_BAYS, type Showroom, type ShowroomRow } from '../product/showroom';
-import { CarCard, testDrive } from '../product/carCard';
+import { CarCard, testDriveIn } from '../product/carCard';
+import { LINEUP } from '../product/fleet';
+import { fetchCarFile } from '../car/carFile';
+import { MockAdvisor, type TestEnv } from '../advisor/advisor';
+import { AdvisorChat } from '../advisor/chat';
 import type { DisplayCar } from '../product/showroom';
 import type { SiteControls } from './site';
 import { isTouch } from '../core/config';
@@ -95,6 +99,21 @@ function buildLot(scene: THREE.Scene, world: RAPIER.World, assets: Assets) {
 
 let showroom: Showroom | null = null;
 let card: CarCard | null = null;
+let chat: AdvisorChat | null = null;
+
+/** The advisor chat (src/advisor/): recommends cars of the lineup; "Show me" walks to the car on the lot. */
+function startAdvisor(game: SiteControls): void {
+  const cars = () => (showroom ? Promise.resolve(showroom.cars.map((c) => c.file)) : Promise.all(LINEUP.map((l) => fetchCarFile(l.car))));
+  chat = new AdvisorChat(new MockAdvisor(cars), {
+    show: (carId, env) => {
+      const i = showroom?.cars.findIndex((c) => c.file.id === carId) ?? -1;
+      if (i < 0) return;
+      if (isTouch) chat?.close(); // on a phone both are bottom sheets: the car card takes over
+      showCar(i, game, env); // the card then offers the test drive the advisor suggested
+    },
+    testDrive: (carId, env) => testDriveIn(carId, env),
+  });
+}
 
 /** Where to stand to look at a display car: three-quarters from the front, on its logo side (the side facing the
  *  aisle), and the heading that faces the car. */
@@ -107,17 +126,23 @@ function viewpoint(car: DisplayCar): { position: THREE.Vector3; yaw: number } {
   return { position, yaw: Math.atan2(-dir.x, -dir.z) };
 }
 
-/** Show car i of the row: walk the player there and open (or update) its card, with ← / → to the neighbours. */
-function showCar(i: number, game: SiteControls): void {
+/** Show car i of the row: walk the player there and open (or update) its card, with ← / → to the neighbours. The
+ *  card's test drive goes to `env` (the city unless the advisor suggested the mountain road). */
+function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
   if (!showroom) return;
   const cars = showroom.cars, car = cars[i];
   const v = viewpoint(car);
-  // desktop: the card covers the right of the screen, so look a little to the right and the car shows on the left
-  game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32);
-  (card ??= new CarCard()).open(car.file, testDrive, {
-    prev: i > 0 ? () => showCar(i - 1, game) : undefined,
-    next: i < cars.length - 1 ? () => showCar(i + 1, game) : undefined,
+  // desktop: the card covers the right of the screen, so look a little to the right and the car shows on the left.
+  // Glide there (eased, 0.7 s) rather than cut: a cut made the chase camera swing and felt dizzy. The figure hides
+  // while the card is open, so it neither slides across the picture nor stands in front of the car.
+  game.movePlayer(v.position, v.yaw, isTouch ? 0 : -0.32, 0.7);
+  game.setPlayerHidden(true);
+  (card ??= new CarCard()).open(car.file, (f) => testDriveIn(f.id, env), {
+    prev: i > 0 ? () => showCar(i - 1, game, env) : undefined,
+    next: i < cars.length - 1 ? () => showCar(i + 1, game, env) : undefined,
+    driveLabel: { city: 'Test drive in the city', mountain: 'Test drive on the mountain road', 'snowy-mountain': 'Test drive on the snowy mountain road' }[env],
     label: `${i + 1} / ${cars.length}`,
+    onClose: () => game.setPlayerHidden(false),
   });
 }
 
@@ -138,5 +163,6 @@ export const LOT_SITE: Site = {
       run: (game) => showCar(showroom!.cars.indexOf(car), game),
     };
   },
-  busy: () => card?.blocking ?? false,
+  busy: () => (card?.blocking ?? false) || (chat?.blocking ?? false),
+  start: (game) => startAdvisor(game),
 };

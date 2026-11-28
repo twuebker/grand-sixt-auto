@@ -1,4 +1,5 @@
 import type { CarFile } from '../car/carFile';
+import { isTyping } from '../input/input';
 
 /**
  * The car card of the Sixt lot: walk up to a car, press E (or tap E), and its data sheet slides in: name and class,
@@ -10,7 +11,9 @@ const CSS = `
 .cc-wrap { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; align-items: center; padding: 24px;
   background: linear-gradient(90deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.45)); opacity: 0; transition: opacity .2s; pointer-events: none;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-.cc-wrap.open { opacity: 1; pointer-events: auto; }
+.cc-wrap.open { opacity: 1; }
+/* only the card takes clicks: the rest of the screen stays usable (e.g. the advisor chat beside it) */
+.cc-wrap.open .cc { pointer-events: auto; }
 .cc { width: 380px; max-height: calc(100vh - 48px); overflow-y: auto; color: #f4f4f4; background: rgba(16,16,18,.94);
   border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); transform: translateX(30px);
   transition: transform .25s cubic-bezier(.2,.8,.2,1); }
@@ -60,7 +63,7 @@ const DRIVE: Record<CarFile['specs']['drivetrain'], string> = { fwd: 'Front-whee
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Browsing to the neighbouring cars from the card (absent at the ends of the row). */
-export interface CardNav { prev?: () => void; next?: () => void; label?: string }
+export interface CardNav { prev?: () => void; next?: () => void; label?: string; onClose?: () => void; driveLabel?: string }
 
 export class CarCard {
   private wrap: HTMLDivElement;
@@ -78,10 +81,9 @@ export class CarCard {
     }
     this.wrap = document.createElement('div');
     this.wrap.className = 'cc-wrap';
-    this.wrap.addEventListener('pointerdown', (e) => { if (e.target === this.wrap) this.close(); });
     document.body.appendChild(this.wrap);
     window.addEventListener('keydown', (e) => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || isTyping(e)) return;
       if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); this.close(); }
       else if (e.code === 'Enter') { e.preventDefault(); this.drive(); }
       else if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && !e.repeat) { e.preventDefault(); this.nav.prev?.(); }
@@ -131,7 +133,7 @@ export class CarCard {
         </div>
         <div class="cc-foot">
           <div class="cc-price"><b>€${p.pricePerDayEur}</b><span>per day · demo price</span></div>
-          <button class="cc-go">Test drive in the city →</button>
+          <button class="cc-go">${esc(nav.driveLabel ?? 'Test drive in the city')} →</button>
         </div>
         <div class="cc-keys">← →: other cars · Enter: test drive · Esc / E: close</div>
       </div>`;
@@ -145,7 +147,9 @@ export class CarCard {
   close(): void {
     this.wrap.classList.remove('open');
     this.file = null;
+    const onClose = this.nav.onClose;
     this.nav = {};
+    onClose?.();
     this.closedAt = performance.now();
   }
 
@@ -159,8 +163,18 @@ export class CarCard {
 
 /** Leave for the city with this car: the same page with ?car=<id> (other flags such as ?quality are kept). */
 export function testDrive(file: CarFile): void {
+  testDriveIn(file.id, 'city');
+}
+
+/** Leave for a test drive of car `carId` in the city, on the mountain road (`?env=mountain&weather=clear`) or on the
+ *  snowy mountain road (`?env=mountain`). */
+export function testDriveIn(carId: string, env: 'city' | 'mountain' | 'snowy-mountain'): void {
   const q = new URLSearchParams(location.search);
   q.delete('scene');
-  q.set('car', file.id);
+  q.set('car', carId);
+  q.delete('env');
+  q.delete('weather');
+  if (env !== 'city') q.set('env', 'mountain');
+  if (env === 'mountain') q.set('weather', 'clear');
   location.assign(`${location.pathname}?${q}`);
 }

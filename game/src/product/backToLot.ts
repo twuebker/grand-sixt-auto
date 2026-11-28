@@ -1,3 +1,5 @@
+import { isTyping } from '../input/input';
+
 /**
  * During a test drive of a car picked on the Sixt lot: a button (and the L key) to go back to the lot and pick another
  * car. Keeps the other flags (e.g. ?quality, ?touch) and drops ?car.
@@ -26,6 +28,6 @@ body.touch .btl kbd { display: none; }`;
     location.assign(`${location.pathname}?${q}`);
   };
   btn.addEventListener('click', go);
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && !btn.disabled) go(); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && !btn.disabled && !isTyping(e)) go(); });
   document.body.appendChild(btn);
 }
