@@ -230,7 +230,7 @@ export const MOUNTAIN_SITE: Site = {
   get player() { return begin().player; },
   get cameraYaw() { return begin().yaw; },
   streetLife: false,
-  grip: SNOWY ? 0.55 : undefined, // packed snow, winter tyres; dry asphalt on a clear day
+  grip: SNOWY ? 0.45 : undefined, // packed snow, winter tyres; dry asphalt on a clear day
   // now and then a car: half the coast's traffic on one long road
   ambient: ({ scene, world, trafficLo, variants, avoid }) => {
     const n = net();
