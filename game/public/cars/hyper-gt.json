@@ -6,7 +6,25 @@
   "class": "sports",
   "model": {
     "hi": "fleet/hyper_gt.glb",
-    "lo": "fleet/hyper_gt_lo.glb"
+    "lo": "fleet/hyper_gt_lo.glb",
+    "lamps": {
+      "front": [
+        {
+          "x": 0.56,
+          "y": 0.57,
+          "w": 0.3,
+          "h": 0.1
+        }
+      ],
+      "rear": [
+        {
+          "x": 0.55,
+          "y": 0.69,
+          "w": 0.36,
+          "h": 0.08
+        }
+      ]
+    }
   },
   "paints": [
     "#d0101a",
@@ -15,14 +33,14 @@
     "#1f4fd0"
   ],
   "specs": {
-    "massKg": 1380,
-    "powerKw": 575,
-    "torqueNm": 960,
-    "drivetrain": "rwd",
+    "massKg": 1200,
+    "powerKw": 735,
+    "torqueNm": 1000,
+    "drivetrain": "awd",
     "gearbox": "automatic",
     "gears": 7,
-    "topSpeedKmh": 330,
-    "zeroTo100s": 2.8,
+    "topSpeedKmh": 350,
+    "zeroTo100s": 2.4,
     "tyreWidthMm": 305,
     "lengthMm": 4480,
     "widthMm": 1990,
@@ -43,8 +61,8 @@
     "fuel": "petrol",
     "licence": "B",
     "minAge": 30,
-    "pricePerDayEur": 490,
-    "blurb": "The fastest car on the lot: 782 PS and 2.8 s to 100 km/h. Hold on to the wheel."
+    "pricePerDayEur": 1290,
+    "blurb": "The fastest, most powerful and most exclusive car SIXT has: 1000 PS, 2.4 s to 100, 350 km/h. Hold on to the wheel."
   },
   "tuning": {}
 }

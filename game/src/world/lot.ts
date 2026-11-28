@@ -376,7 +376,7 @@ function showCar(i: number, game: SiteControls, env: TestEnv = 'city'): void {
     label: `${i + 1} / ${cars.length}`,
     onClose: () => game.setPlayerHidden(false),
     paint: canPaint ? {
-      current: booking().paint?.[id] ?? paints[0],
+      current: booking().paint?.[id] ?? defaultPaint(id) ?? paints[0],
       pick: (hex) => {
         showroom?.paint(id, hex === own[0] ? null : hex);
         saveBooking({ paint: { ...booking().paint, [id]: hex } });
