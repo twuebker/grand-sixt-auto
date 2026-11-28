@@ -10,7 +10,7 @@
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, textureCompress, prune, dedup } from '@gltf-transform/functions';
-import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +25,8 @@ const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../publi
 /** `car`: the car file (public/cars/<car>.json) whose lengthMm the model is scaled to. `hiRatio`: triangles kept in
  *  the detailed model (the _lo model keeps 40 % of that). `pick`: which top-level
  *  objects of the source make this vehicle (default: all). `decimate`: source material → triangle ratio.
- *  `turn`: rotate 180° (source faces -Z). */
+ *  `turn`: rotate 180° (source faces -Z). `wheelsFrom`: put another model's wheels (a glb in public/assets/, its wheel
+ *  nodes per corner) in place of the source's own, each scaled to the size of the wheel it replaces. */
 const PACK_CARS = [['gt_white', 'premium'], ['pickup_steel', 'pickup-electric'], ['suv_blue', 'suv'], ['sports_orange', 'sports']]; // the car pack, from -X to +X
 const FLEET = [
   { id: 'box_truck', car: 'box-truck', src: 'low_poly_vehicle_mini_pack_7', pick: ['van.015'] },
@@ -42,12 +43,15 @@ const FLEET = [
       'glass_light_11', 'bump_rear_ok_12', 'door_rf_ok_13', 'door_lf_ok_14', 'bonnet_ok_15', 'windscreen_ok_16', 'steering_ok_17', 'dvorright_18',
       'movspoiler_5_500_19', 'movspoiler2_15_500_20', 'movspoiler_7_500_21', 'light_f.001_23'],
     drop: ['hub_rf.003'], // the maker's badges and lettering (bonnet, rear, wing, sides, steering wheel, calipers)
+    // its own wheels came out grey and lumpy once simplified: the game's own car's wheels instead (scaled to its size)
+    wheelsFrom: { file: 'car/car_hi.glb', nodes: { FL: 'WheelFrontL', FR: 'WheelFrontR', RL: 'WheelRearL', RR: 'WheelRearR' } },
     paintOut: { 'interior.004': [[0.74, 0.03, 0.93, 0.225, '#000000'], [0.765, 0.31, 0.838, 0.392, '#05080c'], [0.005, 0.855, 0.118, 0.912, '#000000']] } },
 ];
 const carsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/cars');
 for (const v of FLEET) v.length = JSON.parse(fs.readFileSync(path.join(carsDir, v.car + '.json'), 'utf8')).specs.lengthMm / 1000;
 
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const mul = (m, v, w) => [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w);
 const docs = new Map();
 const load = async (src) => docs.get(src) ?? docs.set(src, await io.read(path.join(srcDir, src, 'scene.gltf'))).get(src);
@@ -203,6 +207,19 @@ for (const v of FLEET) {
       }
     }
   } else body.push(...[...wheelCorners.values()].flat()); // not four clean corners: keep the wheels in the body
+  // `wheelsFrom`: the source's wheels out, another model's in, at the same centres and of the same radius
+  if (wheels && v.wheelsFrom) {
+    const donor = await io.read(path.resolve(out, '..', v.wheelsFrom.file));
+    for (const [key, w] of Object.entries(wheels)) {
+      const node = donor.getRoot().listNodes().find((n) => n.getName() === v.wheelsFrom.nodes[key]);
+      if (!node) throw new Error(`${v.id}: no wheel ${v.wheelsFrom.nodes[key]} in ${v.wheelsFrom.file}`);
+      const list = bake(node), db = bounds(list), dc = db.mn.map((x, k) => (x + db.mx[k]) / 2), k = w.radius / ((db.mx[1] - db.mn[1]) / 2);
+      for (const p of list) for (let i = 0; i < p.pos.length; i += 3) for (let a = 0; a < 3; a++) p.pos[i + a] = w.center[a] + (p.pos[i + a] - dc[a]) * k;
+      w.parts = list;
+      w.borrowed = true;
+    }
+    console.log(`${v.id}: wheels from ${v.wheelsFrom.file}`);
+  }
 
   // ---- write: <id>.glb (detailed: the car you drive, the display) and <id>_lo.glb (parked cars) ----
   const mats = new Map(); // output material names, for the log
@@ -267,7 +284,8 @@ for (const v of FLEET) {
   const scene = doc.createScene('fleet');
   scene.addChild(doc.createNode('Body').setMesh(meshOf('Body', simplified(body, ratio, error, sloppy))));
   // wheel nodes FL, FR, RL, RR (L = +X): node at the wheel's centre of rotation, geometry centred on it
-  if (wheels) for (const [key, w] of Object.entries(wheels)) scene.addChild(doc.createNode(key).setMesh(meshOf(key, simplified(w.parts, ratio, error), w.center)).setTranslation(w.center));
+  // borrowed wheels are already light: kept whole in the detailed model, reduced like the rest only in the _lo one
+  if (wheels) for (const [key, w] of Object.entries(wheels)) scene.addChild(doc.createNode(key).setMesh(meshOf(key, simplified(w.parts, w.borrowed ? ratio / (v.hiRatio ?? 1) : ratio, error), w.center)).setTranslation(w.center));
   await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [texSize, texSize], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   fs.writeFileSync(path.join(out, file), await io.writeBinary(doc));
   return doc.getRoot().listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + p.getIndices().getCount() / 3, 0), 0) * 1;
