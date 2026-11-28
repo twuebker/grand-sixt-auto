@@ -42,6 +42,9 @@ const RHO = 1.2;
 /** launch is wheelie-limited, braking stoppie-limited (ABS) */
 const MAX_ACCEL = 0.9 * G, MAX_BRAKE = 1.0 * G, REAR_BRAKE = 0.5 * G;
 const REVERSE_SPEED = 2, REVERSE_ACCEL = 1.5;
+/** down after a crash: the bike lies on its side at this angle (on the bar end and the peg, not flat), slides on
+ *  with this friction (g) and spins down */
+const DOWN_LEAN = THREE.MathUtils.degToRad(78), SLIDE = 0.55 * G;
 
 const _q = new THREE.Quaternion();
 const _x = new THREE.Vector3(1, 0, 0);
@@ -76,6 +79,10 @@ export class Bike extends Vehicle {
   /** leans about the tyres' contact line (ground level, body frame); carries the visual and the rider */
   private tilt!: THREE.Group;
   private rider: THREE.Object3D | null = null;
+  /** lying on its side after a crash: +1 on its left, −1 on its right, 0 upright (picked up when ridden again) */
+  down = 0;
+  /** the rider thrown off: flying from `from` to `to` (world) over `T` s, tumbling; its seat (tilt frame) to go back to */
+  private flight: { t: number; T: number; from: THREE.Vector3; to: THREE.Vector3; seat: THREE.Vector3; seatQ: THREE.Quaternion; spin: THREE.Quaternion; q0: THREE.Quaternion } | null = null;
 
   constructor(scene: THREE.Scene, world: World, pos: THREE.Vector3, yaw: number, visual: CarVisual, spec: CarSpec, opts: VehicleOptions = {}) {
     super(scene, world, pos, yaw, visual, spec, { ...opts, legacyTyres: false });
@@ -106,8 +113,73 @@ export class Bike extends Vehicle {
     seatRider(root, this.spec.bike!, this.tilt);
   }
 
+  /** Goes down in a crash, onto its left (`side` +1) or right (−1) side; it slides on and stops by itself. */
+  fall(side: number): void {
+    if (this.down) return;
+    this.down = side >= 0 ? 1 : -1;
+    this.yawRate += this.down * 1.2; // the slide turns it a little
+  }
+
+  /** The rider comes off: thrown from the seat to `to` (world, on the ground) in `seconds`, tumbling, then hidden
+   *  (the player stands there). */
+  throwRider(to: THREE.Vector3, seconds: number): void {
+    const r = this.rider;
+    if (!r || this.flight) return;
+    const seat = r.position.clone(), seatQ = r.quaternion.clone();
+    this.group.parent?.attach(r); // keeps where it is, now in the world
+    const from = r.position.clone();
+    // forward over the bars: a turn about the axis across the throw, and a little roll
+    const dir = to.clone().sub(from).setY(0);
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
+    const across = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+    this.flight = { t: 0, T: seconds, from, to: to.clone(), seat, seatQ, spin: new THREE.Quaternion().setFromAxisAngle(across, 1), q0: r.quaternion.clone() };
+    this.rider = r;
+  }
+
+  private flyRider(dt: number): void {
+    const f = this.flight, r = this.rider;
+    if (!f || !r) return;
+    f.t += dt;
+    const x = Math.min(f.t / f.T, 1);
+    // a throw: up and over, landing at `to` (the root a little above the ground, the figure is seated)
+    r.position.lerpVectors(f.from, f.to, x);
+    r.position.y = THREE.MathUtils.lerp(f.from.y, f.to.y + 0.3, x) + 4 * 1.1 * x * (1 - x);
+    const axis = new THREE.Vector3(f.spin.x, f.spin.y, f.spin.z).normalize();
+    r.quaternion.setFromAxisAngle(axis, x * Math.PI * 1.6).multiply(f.q0);
+    if (x < 1) return;
+    // landed: back on the seat, hidden until the bike is ridden again
+    this.tilt.add(r);
+    r.position.copy(f.seat);
+    r.quaternion.copy(f.seatQ);
+    this.flight = null;
+  }
+
+  flipUpright(): void {
+    super.flipUpright();
+    this.down = 0;
+    this.lean = 0;
+    this.yawRate = 0;
+  }
+
+  /** Down: no rider input, the bike slides on its side to a stop. */
+  private slide(dt: number): void {
+    const b = this.body, lv = b.linvel(), tel = this.telemetry;
+    const v = Math.hypot(lv.x, lv.z), k = v > 1e-3 ? Math.max(0, v - SLIDE * dt) / v : 0;
+    b.setLinvel({ x: lv.x * k, y: lv.y, z: lv.z * k }, true);
+    this.yawRate *= Math.exp(-1.5 * dt);
+    b.setAngvel({ x: 0, y: this.yawRate, z: 0 }, true);
+    this.lean += (this.down * DOWN_LEAN - this.lean) * (1 - Math.exp(-7 * dt));
+    const r = b.rotation(), yaw = 2 * Math.atan2(r.y, r.w);
+    tel.speed = (lv.x * Math.sin(yaw) + lv.z * Math.cos(yaw)) * k;
+    tel.rpm += (this.spec.tuning.idleRpm - tel.rpm) * Math.min(1, dt * 4);
+    tel.gear = 'N'; tel.throttle = 0; tel.brake = 0; tel.slip = v > 2 ? 0.5 : 0;
+  }
+
   prePhysics(dt: number, input: DriveInput | null): void {
     const c = this.controller, b = this.body, tel = this.telemetry, bk = this.spec.bike!;
+    // ridden again: picked up (the lean below eases it upright)
+    if (this.down && this.occupied) this.down = 0;
+    if (this.down) { c.updateVehicle(dt); this.slide(dt); return; }
     const inp = input ?? { throttle: 0, brake: 0, steer: 0, handbrake: true };
     c.updateVehicle(dt); // suspension only: the wheels have no friction (see Vehicle), the rest is done here
     let grounded = 0;
@@ -183,7 +255,8 @@ export class Bike extends Vehicle {
       const w = this.visual.wheels[i]?.children[0];
       if (w) w.quaternion.copy(w.userData.base as THREE.Quaternion ?? w.quaternion).multiply(_q.setFromAxisAngle(_x, this.spin));
     }
-    if (this.rider) this.rider.visible = this.occupied;
+    this.flyRider(dt);
+    if (this.rider) this.rider.visible = this.occupied || !!this.flight;
     const tel = this.telemetry;
     this.visual.setLights(this.occupied ? tel.brake : 0, this.occupied, tel.gear === 'R');
   }
@@ -223,6 +296,7 @@ export function buildBikeVisual(gltf: GLTF, spec: CarSpec): CarVisual {
   // in the model's own frame first (the file stores it compressed, its scale in the node)
   const lights = new LightSet();
   const body = model.getObjectByName('Body') as THREE.Mesh | undefined;
+  if (body?.isMesh) body.userData.dentable = true; // damage/dent.ts may dent it (it makes a plain copy first)
   if (spec.lamps && body?.isMesh) {
     model.updateMatrixWorld(true);
     const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(body.matrixWorld);

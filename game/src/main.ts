@@ -190,7 +190,7 @@ async function main() {
   // damage system, which detects the hits; off by default
   const crash = crashEnabled() ? new CrashSystem(world, () => audio.output) : null;
   // crash damage, ?damage=1 (damage/damage.ts); also on with ?crash=1
-  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), audio: () => audio.output, onHit: crash ? (h) => crash.onHit(h) : undefined }) : null;
+  const damage = damageEnabled || crash ? new DamageSystem(scene, world, { toast: (t) => hud.toast(t), sound: (k) => audio.impact(k), offer: protectionOffer(carFile), audio: () => audio.output, onHit: crash ? (h) => crash.onHit(h) : undefined, eject: (b, vel) => ejectRider(b, vel) }) : null;
   // running into a traffic car dents the player's car too (the traffic car gives way, traffic/knock.ts)
   if (damage) traffic.knock.onKnock = (_body, speed, point, other) => damage.knock(other, speed, point);
   peds.onHit = () => hud.toast(['OUCH!', 'SORRY!', 'WATCH IT!'][Math.floor(Math.random() * 3)]);
@@ -284,6 +284,36 @@ async function main() {
     setDriving(null);
   };
 
+  // a motorbike down in a crash (damage/): the rider flies off ahead and gets up there, the camera following
+  let landing = 0;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ejectRider = (bike: Bike, vel: THREE.Vector3) => {
+    if (driving !== bike) return;
+    const c = bike.position(new THREE.Vector3());
+    const speed = Math.hypot(vel.x, vel.z);
+    const fwd = speed > 1 ? new THREE.Vector3(vel.x / speed, 0, vel.z / speed) : bike.forward(new THREE.Vector3()).setY(0).normalize();
+    const want = THREE.MathUtils.clamp(speed * 0.35, 2.5, 8);
+    // ahead if there is room (what the bike hit is usually there), else off to a side
+    let to: THREE.Vector3 | null = null;
+    for (const turnBy of [0, 0.7, -0.7, 1.5, -1.5, Math.PI]) {
+      const d = fwd.clone().applyAxisAngle(UP, turnBy);
+      const hit = castStatic(world, c.x, c.y + 0.3, c.z, d.x, 0, d.z, want + 0.6);
+      const dist = hit === null ? want : hit - 0.6;
+      if (dist >= 1.8) { to = c.clone().addScaledVector(d, dist); break; }
+    }
+    to ??= bike.exitPoint(new THREE.Vector3());
+    to.y = Math.max(c.y - 0.5, 0.2);
+    const T = 0.8, yaw = Math.atan2(to.x - c.x, to.z - c.z);
+    bike.throwRider(to, T);
+    bike.occupied = false;
+    setDriving(null);
+    // the player, hidden, glides along under the thrown rider (so the camera follows) and shows on landing
+    player.setActive(true, c.clone().lerp(to, 0.25).setY(to.y), yaw);
+    player.setHidden(true);
+    siteControls.movePlayer(to, yaw, 0, T);
+    landing = T;
+  };
+
   // ---------- loop ----------
   const drive: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const obstacles: Obstacle[] = [];
@@ -336,6 +366,7 @@ async function main() {
     const busy = (site.busy?.() ?? false) || !!damage?.busy || visitBusy(); // a dialog, or the crash close-up
     const s = busy ? idle : input.state;
     glideStep(dt);
+    if (landing > 0 && (landing -= dt) <= 0) player.setHidden(false);
 
     if (s.enter) {
       if (driving) exitVehicle(driving);
