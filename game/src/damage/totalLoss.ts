@@ -16,9 +16,10 @@ import { RAPIER } from '../core/physics';
 /** a single hit this fast (km/h), any side this damaged (0..1), or all sides together this much, is a total loss */
 export const TOTAL_KMH = 70, TOTAL_ZONE = 0.9, TOTAL_SUM = 2.0;
 
-export function isTotalLoss(kmh: number, zones: Record<Zone, number>): boolean {
+/** `singleKmh`: a single hit this fast is a total loss (TOTAL_KMH for a car; a motorbike takes more, see damage.ts) */
+export function isTotalLoss(kmh: number, zones: Record<Zone, number>, singleKmh = TOTAL_KMH): boolean {
   const v = Object.values(zones);
-  return kmh >= TOTAL_KMH || Math.max(...v) >= TOTAL_ZONE || v.reduce((a, b) => a + b, 0) >= TOTAL_SUM;
+  return kmh >= singleKmh || Math.max(...v) >= TOTAL_ZONE || v.reduce((a, b) => a + b, 0) >= TOTAL_SUM;
 }
 
 /** puffs alive at once, seconds each, metres per second up */
