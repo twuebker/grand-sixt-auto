@@ -24,6 +24,8 @@ export function setupPhoneScreen(): void {
   events.forEach((e) => window.addEventListener(e, fallback, true));
   const stop = () => events.forEach((e) => window.removeEventListener(e, fallback, true));
 
+  showHomeScreenHint(start);
+
   let pending = false;
   function requestFullscreen(): void {
     const el = document.documentElement;
@@ -63,4 +65,19 @@ function blockPageZoom(): void {
     meta.content = content + ', minimum-scale=1.0';
     requestAnimationFrame(() => { meta.content = content; });
   });
+}
+
+/**
+ * The bars at the bottom of iPhone Safari (address and tab bar) can't be hidden by a web page, because iPhone
+ * Safari has no fullscreen API. Only the home screen app runs without them (meta tags and manifest in
+ * index.html), so the start screen tells iPhone players how to get it. The hint isn't shown in the home screen
+ * app or on Android, where the tap goes fullscreen.
+ */
+function showHomeScreenHint(start: HTMLElement): void {
+  const ios = /iPhone|iPod/.test(navigator.userAgent);
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (!ios || standalone) return;
+  const sub = start.querySelector('.start-sub');
+  if (sub) sub.innerHTML = 'Sound on · for fullscreen: <b>Share</b> → <b>Add to Home Screen</b>';
 }
