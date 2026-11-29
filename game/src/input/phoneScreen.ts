@@ -8,6 +8,7 @@
  *   index.html). The game plays in any orientation.
  */
 export function setupPhoneScreen(): void {
+  blockPageZoom();
   const start = document.createElement('div');
   start.className = 'start-screen';
   start.innerHTML = `<div class="start-box">
@@ -23,7 +24,6 @@ export function setupPhoneScreen(): void {
   events.forEach((e) => window.addEventListener(e, fallback, true));
   const stop = () => events.forEach((e) => window.removeEventListener(e, fallback, true));
 
-  blockSafariZoom();
   showHomeScreenHint(start);
 
   let pending = false;
@@ -41,34 +41,30 @@ export function setupPhoneScreen(): void {
 }
 
 /**
- * iPhone Safari ignores user-scalable=no and sometimes touch-action too, so a quick second tap zooms the page.
- * - Double tap: a second finished tap within 350 ms has its default (the zoom) cancelled, and gets its click
- *   dispatched by hand so a quick second tap on a menu button still counts. Pedal and joystick buttons work on
- *   pointerdown, so nothing changes for them.
- * - Pinch: Safari's own gesture events are cancelled, but only while the page is not zoomed. If it is zoomed in
- *   anyway, the player can still pinch back out.
+ * iPhone Safari ignores `user-scalable=no`: two fingers on screen (stick + gas) or a quick double tap zoomed the whole
+ * page in, which left the game unplayable until a reload. Pinch gestures and multi-finger page moves are cancelled
+ * (the controls read pointer events, which this doesn't touch), double-tap zoom is off, and if the page still ends up
+ * zoomed it is snapped back.
  */
-function blockSafariZoom(): void {
-  let lastTap = 0;
-  let startX = 0, startY = 0;
-  document.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
-  document.addEventListener('touchend', (e) => {
-    if (e.touches.length > 0 || e.changedTouches.length !== 1) { lastTap = 0; return; }
-    // a swipe (scrolling a menu) is not a tap: it neither counts nor gets a click
-    const end = e.changedTouches[0];
-    if (Math.hypot(end.clientX - startX, end.clientY - startY) > 10) { lastTap = 0; return; }
-    const now = performance.now();
-    const quick = now - lastTap < 350;
-    lastTap = now;
-    const t = e.target as HTMLElement | null;
-    if (!quick || !t || t.closest('input, textarea, select, [contenteditable]')) return;
-    e.preventDefault();
-    t.click();
+function blockPageZoom(): void {
+  const stop = (e: Event) => e.preventDefault();
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1 || ((e as TouchEvent & { scale?: number }).scale ?? 1) !== 1) e.preventDefault();
   }, { passive: false });
+  document.documentElement.style.touchAction = 'manipulation';
+  document.body.style.touchAction = 'manipulation';
 
-  const notZoomed = () => (window.visualViewport?.scale ?? 1) <= 1.01;
-  const onGesture = (e: Event) => { if (notZoomed()) e.preventDefault(); };
-  for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, onGesture, { passive: false });
+  // the way back: rewriting the viewport tag makes Safari reset the zoom to 1
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const vv = window.visualViewport;
+  if (!meta || !vv) return;
+  const content = meta.content;
+  vv.addEventListener('resize', () => {
+    if (vv.scale <= 1.01) return;
+    meta.content = content + ', minimum-scale=1.0';
+    requestAnimationFrame(() => { meta.content = content; });
+  });
 }
 
 /**

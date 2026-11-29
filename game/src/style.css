@@ -1,7 +1,5 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2230; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff; }
-/* iPhone Safari ignores user-scalable=no. pan-x pan-y (touch-action applies down the tree) turns off double-tap and
-   pinch zoom on every overlay, menu and button while panels can still scroll. */
-html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; }
 /* iPhone Safari zooms in when a text field under 16px gets focus, and doesn't zoom back out (advisor chat, dates) */
 body.touch :is(input, textarea, select) { font-size: 16px; }
 #app { position: fixed; inset: 0; touch-action: none; }
