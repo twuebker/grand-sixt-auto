@@ -8,7 +8,8 @@ import { TIME_MODES, saveMode, savedMode, type TimeMode } from './timeOfDay';
  */
 const CSS = `
 .tdp { position: fixed; right: 20px; bottom: 136px; z-index: 46; width: 260px; padding: 8px; border-radius: 16px; background: rgba(16,16,18,.95);
-  box-shadow: 0 18px 50px rgba(0,0,0,.5); font-family: system-ui, sans-serif; color: #f2f2f2; display: none; }
+  box-shadow: 0 18px 50px rgba(0,0,0,.5); font-family: system-ui, sans-serif; color: #f2f2f2; display: none;
+  max-height: calc(100dvh - 156px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
 .tdp.open { display: block; }
 .tdp h4 { margin: 6px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #999; }
 .tdp button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 11px; background: none;

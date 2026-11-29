@@ -50,8 +50,13 @@ export function setupPhoneScreen(): void {
  */
 function blockSafariZoom(): void {
   let lastTap = 0;
+  let startX = 0, startY = 0;
+  document.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
   document.addEventListener('touchend', (e) => {
     if (e.touches.length > 0 || e.changedTouches.length !== 1) { lastTap = 0; return; }
+    // a swipe (scrolling a menu) is not a tap: it neither counts nor gets a click
+    const end = e.changedTouches[0];
+    if (Math.hypot(end.clientX - startX, end.clientY - startY) > 10) { lastTap = 0; return; }
     const now = performance.now();
     const quick = now - lastTap < 350;
     lastTap = now;

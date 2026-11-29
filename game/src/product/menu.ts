@@ -18,7 +18,8 @@ const CSS = `
 .mn-btn kbd { font: 700 11px system-ui, sans-serif; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.15); }
 .mn { position: fixed; right: 20px; bottom: 136px; z-index: 46; width: 260px; padding: 8px; border-radius: 16px; background: rgba(16,16,18,.95);
   box-shadow: 0 18px 50px rgba(0,0,0,.5); opacity: 0; transform: translateY(10px) scale(.97); transform-origin: bottom right; pointer-events: none;
-  transition: opacity .18s, transform .2s cubic-bezier(.2,1.3,.4,1); font-family: system-ui, sans-serif; }
+  transition: opacity .18s, transform .2s cubic-bezier(.2,1.3,.4,1); font-family: system-ui, sans-serif;
+  max-height: calc(100dvh - 156px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
 .mn.open { opacity: 1; transform: none; pointer-events: auto; }
 .mn button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 11px; background: none;
   color: #f2f2f2; text-align: left; cursor: pointer; }
@@ -31,7 +32,8 @@ const CSS = `
 .mn h4 { margin: 6px 12px 4px; color: #888; font: 700 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 body.touch .mn-btn { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: 52px; padding: 8px 12px; }
 body.touch .mn-btn kbd { display: none; }
-body.touch .mn { right: auto; left: 50%; bottom: auto; top: 98px; transform: translate(-50%, -8px) scale(.97); transform-origin: top center; }
+body.touch .mn { right: auto; left: 50%; bottom: auto; top: 98px; transform: translate(-50%, -8px) scale(.97); transform-origin: top center;
+  max-height: calc(100dvh - 98px - 12px - env(safe-area-inset-bottom, 0px)); }
 body.touch .mn.open { transform: translate(-50%, 0); }
 /* phones: the advisor is in the menu, so the lot's own launcher (same spot) steps aside */
 body.touch .adv-launch { display: none; }`;

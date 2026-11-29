@@ -23,7 +23,7 @@ const css = `
   background: linear-gradient(90deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.4)); opacity: 0; transition: opacity .25s;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .po-wrap.open { opacity: 1; }
-.po { width: 400px; max-width: 100%; max-height: calc(100vh - 48px); overflow-y: auto; color: #f4f4f4; background: rgba(16,16,18,.95);
+.po { width: 400px; max-width: 100%; max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; color: #f4f4f4; background: rgba(16,16,18,.95);
   border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.55); padding: 20px 20px 16px; position: relative;
   transform: translateX(24px) rotate(1.5deg); transition: transform .35s cubic-bezier(.2,1.4,.4,1); }
 .po-wrap.open .po { transform: none; }
@@ -64,7 +64,8 @@ const css = `
 .po-note button { border: 0; border-radius: 8px; padding: 7px 10px; font-weight: 800; background: #ff5f00; color: #111; cursor: pointer; }
 @media (max-width: 700px) {
   .po-wrap { align-items: flex-end; justify-content: center; padding: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.45)); }
-  .po { width: 100%; border-radius: 18px 18px 0 0; max-height: 80vh; transform: translateY(40px); }
+  .po { width: 100%; border-radius: 18px 18px 0 0; max-height: 85dvh; transform: translateY(40px);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 }`;
 
 type Prices = ReturnType<typeof prices>;
