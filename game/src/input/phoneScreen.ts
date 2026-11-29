@@ -8,6 +8,7 @@
  *   index.html). The game plays in any orientation.
  */
 export function setupPhoneScreen(): void {
+  blockPageZoom();
   const start = document.createElement('div');
   start.className = 'start-screen';
   start.innerHTML = `<div class="start-box">
@@ -35,4 +36,31 @@ export function setupPhoneScreen(): void {
       .catch(() => { /* refused (desktop emulation, user setting): the fallback tries on the next tap */ })
       .finally(() => { pending = false; });
   }
+}
+
+/**
+ * iPhone Safari ignores `user-scalable=no`: two fingers on screen (stick + gas) or a quick double tap zoomed the whole
+ * page in, which left the game unplayable until a reload. Pinch gestures and multi-finger page moves are cancelled
+ * (the controls read pointer events, which this doesn't touch), double-tap zoom is off, and if the page still ends up
+ * zoomed it is snapped back.
+ */
+function blockPageZoom(): void {
+  const stop = (e: Event) => e.preventDefault();
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1 || ((e as TouchEvent & { scale?: number }).scale ?? 1) !== 1) e.preventDefault();
+  }, { passive: false });
+  document.documentElement.style.touchAction = 'manipulation';
+  document.body.style.touchAction = 'manipulation';
+
+  // the way back: rewriting the viewport tag makes Safari reset the zoom to 1
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const vv = window.visualViewport;
+  if (!meta || !vv) return;
+  const content = meta.content;
+  vv.addEventListener('resize', () => {
+    if (vv.scale <= 1.01) return;
+    meta.content = content + ', minimum-scale=1.0';
+    requestAnimationFrame(() => { meta.content = content; });
+  });
 }

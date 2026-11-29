@@ -33,6 +33,15 @@ body.touch .mn-btn { right: auto; left: 50%; transform: translateX(-50%); bottom
 body.touch .mn-btn kbd { display: none; }
 body.touch .mn { right: auto; left: 50%; bottom: auto; top: 98px; transform: translate(-50%, -8px) scale(.97); transform-origin: top center; }
 body.touch .mn.open { transform: translate(-50%, 0); }
+/* never taller than the screen: scroll inside it (a phone held sideways has little height) */
+.mn { box-sizing: border-box; max-height: calc(100vh - 148px); max-height: calc(100dvh - 148px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+body.touch .mn { max-height: calc(100vh - 106px); max-height: calc(100dvh - 106px - env(safe-area-inset-bottom)); }
+/* short screens (phone sideways): two columns, tighter rows, so the whole list fits */
+@media (max-height: 520px) {
+  body.touch .mn { width: min(540px, calc(100vw - 32px)); display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  body.touch .mn button { padding: 7px 10px; }
+  body.touch .mn button.back, body.touch .mn h4 { grid-column: 1 / -1; }
+}
 /* phones: the advisor is in the menu, so the lot's own launcher (same spot) steps aside */
 body.touch .adv-launch { display: none; }`;
 
