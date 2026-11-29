@@ -71,6 +71,24 @@ function stretched(id: string, dims: CarSpec['dims'], sx: number, sy: number, sz
   return { id, dims, body, shadow: body, wheelScale: new THREE.Vector3(tyreMm / SEDAN_TYRE_MM, ws, ws), box: { halfY: 0.5 * sy, y: 0 }, shape: null };
 }
 
+/**
+ * The far-away stand-in for the stretched sedan (LOD, traffic.ts): the sedan built in code (shapes.ts, a few hundred
+ * triangles instead of a few thousand) in the sedan's ground frame, and a plain 8-sided wheel in the frame of its
+ * wheel geometry. `farMatrix()` stretches it like a variant's sedan body.
+ */
+export function sedanStandIn(): { body: { paint: THREE.BufferGeometry; dark: THREE.BufferGeometry }; wheel: THREE.BufferGeometry } {
+  const zc = S.centerZ, L = S.halfLength * 2;
+  const g = buildShape('sedan', { L, W: SEDAN_WIDTH, H: S.height, r: S.wheelRadius, zF: S.wheelZFront - zc, zR: S.wheelZRear - zc });
+  g.paint.translate(0, 0, zc); g.dark.translate(0, 0, zc);
+  const wheel = new THREE.CylinderGeometry(S.wheelRadius, S.wheelRadius, SEDAN_TYRE_MM / 1000 * 1.1, 8, 1).rotateZ(Math.PI / 2);
+  return { body: g, wheel };
+}
+
+/** Ground frame → the sedan stand-in, stretched to this variant's size (as the sedan body is). */
+export function farMatrix(v: TrafficVariant): THREE.Matrix4 {
+  return new THREE.Matrix4().makeScale(v.dims.halfWidth / S.halfWidth, v.dims.height / S.height, v.dims.halfLength / S.halfLength);
+}
+
 /** The default sedan, exactly as before (also the fallback when a car file can't be read). */
 export const SEDAN_VARIANT: TrafficVariant = stretched('sedan', S, 1, 1, 1, SEDAN_TYRE_MM);
 

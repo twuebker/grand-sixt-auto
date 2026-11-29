@@ -162,6 +162,7 @@ async function main() {
   const cam = new FollowCamera(world, window.innerWidth / window.innerHeight, quality.cameraFar);
   cam.setYaw(site.cameraYaw);
   traffic.view = cam.camera;
+  peds.view = cam.camera;
   const post = new PostFX(renderer, scene, cam.camera);
 
   // streamed after the first frame; shaders are compiled before the models appear, so there is no hitch. The loading
