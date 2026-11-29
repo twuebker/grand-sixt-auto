@@ -41,17 +41,17 @@ export interface QualitySettings {
 const TIERS: Record<Tier, Omit<QualitySettings, 'tier' | 'pixelRatio'> & { maxPixelRatio: number }> = {
   low: {
     maxPixelRatio: 1.25, shadowMapSize: 1024, shadowRange: 38, softShadows: false, postfx: 'none', ao: false, bloom: false,
-    textureRes: '1k', normalMaps: false, fogNear: 45, fogFar: 190, trafficCount: 9, trafficShapes: 3, pedCount: 18, animatedPeds: 4, treeDetail: 0,
+    textureRes: '1k', normalMaps: false, fogNear: 45, fogFar: 190, trafficCount: 30, trafficShapes: 3, pedCount: 80, animatedPeds: 4, treeDetail: 0,
     envIntensity: 0.9, cameraFar: 420,
   },
   medium: {
     maxPixelRatio: 1.5, shadowMapSize: 1024, shadowRange: 42, softShadows: true, postfx: 'fxaa', ao: false, bloom: false,
-    textureRes: '1k', normalMaps: true, fogNear: 60, fogFar: 260, trafficCount: 12, trafficShapes: 3, pedCount: 24, animatedPeds: 6, treeDetail: 0,
+    textureRes: '1k', normalMaps: true, fogNear: 60, fogFar: 260, trafficCount: 40, trafficShapes: 3, pedCount: 120, animatedPeds: 6, treeDetail: 0,
     envIntensity: 1.0, cameraFar: 600,
   },
   high: {
     maxPixelRatio: 2, shadowMapSize: 2048, shadowRange: 70, softShadows: true, postfx: 'full', ao: false, bloom: true,
-    textureRes: '2k', normalMaps: true, fogNear: 90, fogFar: 380, trafficCount: 14, trafficShapes: 3, pedCount: 30, animatedPeds: 10, treeDetail: 1,
+    textureRes: '2k', normalMaps: true, fogNear: 90, fogFar: 380, trafficCount: 70, trafficShapes: 3, pedCount: 200, animatedPeds: 10, treeDetail: 1,
     envIntensity: 1.0, cameraFar: 900,
   },
 };
@@ -74,5 +74,13 @@ export function settingsFor(tier: Tier): QualitySettings {
 export const quality: QualitySettings = settingsFor(detectTier());
 // N8AO blanks the whole frame on ANGLE/GL (seen headless, also at 70eb09c); off until fixed, ?ao=1 to test
 if (new URLSearchParams(location.search).get('ao') === '1') quality.ao = true;
+
+// ?traffic=N / ?peds=N: how many traffic cars and pedestrians the city has (to test density; the tier sets the default).
+// Only the cars and people near the camera are fully simulated and only the visible ones are drawn (traffic.ts,
+// pedestrians.ts), so the count costs little CPU and GPU time beyond what is on screen.
+for (const [flag, key] of [['traffic', 'trafficCount'], ['peds', 'pedCount']] as const) {
+  const n = Number(new URLSearchParams(location.search).get(flag));
+  if (n >= 0 && Number.isFinite(n) && new URLSearchParams(location.search).has(flag)) quality[key] = Math.min(Math.round(n), 400);
+}
 
 export const qualityLocked = new URLSearchParams(location.search).has('quality');

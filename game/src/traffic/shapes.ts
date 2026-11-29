@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
- * Simple procedural traffic bodies (SUV, van, pickup) in the plain low-poly style of the basic traffic sedan.
+ * Simple procedural traffic bodies (SUV, van, pickup) in the plain low-poly style of the basic traffic sedan, and a
+ * sedan in the same style: the far-away stand-in (LOD) for the detailed sedan model (traffic.ts).
  * Each body is a few side profiles extruded across the car (bevelled edges, wheel arches cut out), in two parts:
  *  - `paint`: the panels, drawn with the traffic paint material (one colour per car);
  *  - `dark`: glass, grille, bumpers, lamps and the bed cover, with their colour in the vertex colours.
  * The wheels are not part of it: traffic draws them with the sedan's instanced tyres and rims.
  * Ground frame: y = 0 on the road, +Z forward, +X left, centred on the body's length; metres.
  */
-export type ShapeKind = 'suv' | 'van' | 'pickup';
+export type ShapeKind = 'suv' | 'van' | 'pickup' | 'sedan';
 
 /** Outer size and wheel positions (wheel centres at y = r). */
 export interface ShapeSize { L: number; W: number; H: number; r: number; zF: number; zR: number }
@@ -19,7 +20,7 @@ type P = [number, number]; // (z, y) in the side profile
 const GLASS = 0x0a0e13, TRIM = 0x141518, HEAD = 0xe4e2da, TAIL = 0x9c1010;
 
 /** Share of the overhang (length − wheelbase) in front of the front axle. */
-export const FRONT_OVERHANG: Record<ShapeKind, number> = { suv: 0.48, van: 0.46, pickup: 0.49 };
+export const FRONT_OVERHANG: Record<ShapeKind, number> = { suv: 0.48, van: 0.46, pickup: 0.49, sedan: 0.45 };
 
 /** A side profile extruded across the car, `w` wide; the bevel stays inside the outline. */
 function extrude(pts: P[], w: number, bevel: number): THREE.BufferGeometry {
@@ -114,6 +115,18 @@ export function buildShape(kind: ShapeKind, s: ShapeSize): ShapeGeometry {
       colored(box(0, 0.56, -h, W - 0.06, 0.12, 0.04), TRIM),
       ...pair(W / 2, 0.95, -0.05, 0.03, 0.1, s.L - 1.2, TRIM), // rub strips along the sides
       ...pair(W / 2 - 0.25, 0.88, h, 0.36, 0.12, 0.03, HEAD), ...pair(W / 2 - 0.06, 1.0, -h, 0.12, 0.5, 0.03, TAIL));
+  } else if (kind === 'sedan') {
+    // a three-box saloon: bonnet, cabin with a sloped windscreen and rear window, boot
+    const yb = 0.86, cw = 0.88 * W;
+    paint.push(extrude([...sill(s, 0.28), [-h + 0.05, 0.38], [-h, 0.5], [-h, yb - 0.05], [-h + 0.06, yb], [h - 0.95, yb - 0.02],
+      [h - 0.12, 0.76], [h, 0.68], [h, 0.46], [h - 0.1, 0.34]], W, 0.05));
+    const cabin: P[] = [[-h + 0.8, yb - 0.04], [-h + 1.3, H - 0.02], [-h + 1.5, H], [h - 2.0, H], [h - 1.3, yb - 0.04]];
+    paint.push(extrude(cabin, cw, 0.06));
+    glass(glassOf(cabin, -h, h, yb + 0.03, H - 0.09), cw + 0.03);
+    pillar((-h + 1.5 + h - 2.0) / 2, cw, yb, H - 0.06);
+    dark.push(colored(box(0, 0.6, h, W * 0.45, 0.14, 0.03), TRIM), colored(box(0, 0.45, h, W - 0.1, 0.1, 0.04), TRIM),
+      colored(box(0, 0.45, -h, W - 0.1, 0.1, 0.04), TRIM),
+      ...pair(W / 2 - 0.22, 0.68, h, 0.34, 0.08, 0.03, HEAD), ...pair(W / 2 - 0.14, 0.76, -h, 0.26, 0.1, 0.03, TAIL));
   } else {
     // an everyday double-cab pickup: bonnet, a cab with rounded edges, an open load bed with walls and a tailgate
     const yb = 1.1, yFloor = 0.86, cw = 0.94 * W, back = h - 3.0, wall = 0.06;

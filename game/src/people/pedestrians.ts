@@ -24,6 +24,7 @@ interface Ped {
   vel: THREE.Vector3;
   tilt: number;
   spin: number;
+  shirt: THREE.Color; pants: THREE.Color; skin: THREE.Color; // written with the instance (only visible ones get a slot)
 }
 
 /** A vehicle the pedestrians can be hit by. */
@@ -36,6 +37,11 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 const _d = new THREE.Vector3();
+const _fr = new THREE.Frustum();
+const _vp = new THREE.Matrix4();
+const _sph = new THREE.Sphere(new THREE.Vector3(), 1.2);
+const DRAW_FAR = 140;   // m: beyond this a figure is a few pixels (and in the fog on phones): not drawn
+const SHADOW_NEAR = 15; // m: drawn even out of view (the sun shadow can fall into it)
 
 const LOOP = (BLOCK - SIDEWALK) * 4;          // loop length around a block
 const SIDE = BLOCK - SIDEWALK;
@@ -52,6 +58,8 @@ export class Pedestrians {
   /** pedestrians currently drawn by the animated pool (hidden here) */
   hidden: Set<number> = new Set();
   private views: PedView[] = [];
+  /** the camera: only pedestrians in view and in range are drawn */
+  view: THREE.Camera | null = null;
 
   constructor(scene: THREE.Scene) {
     const COUNT = quality.pedCount;
@@ -73,19 +81,17 @@ export class Pedestrians {
         block, s: this.rnd() * LOOP, dir: this.rnd() < 0.5 ? 1 : -1, lane: (this.rnd() - 0.5) * 1.6,
         speed: 1.1 + this.rnd() * 0.5, pause: 0, phase: this.rnd() * 10, pos: new THREE.Vector3(), yaw: 0, model: i,
         down: 0, vel: new THREE.Vector3(), tilt: 0, spin: 0,
+        // same random draws, in the same order, as before: the crowd looks as it did
+        shirt: new THREE.Color(SHIRTS[Math.floor(this.rnd() * SHIRTS.length)]),
+        pants: new THREE.Color(PANTS[Math.floor(this.rnd() * PANTS.length)]),
+        skin: new THREE.Color(),
       };
+      ped.skin.set(SKIN[Math.floor(this.rnd() * SKIN.length)]);
       this.peds.push(ped);
-      const shirt = SHIRTS[Math.floor(this.rnd() * SHIRTS.length)];
-      const pants = PANTS[Math.floor(this.rnd() * PANTS.length)];
-      this.torso.setColorAt(i, c.set(shirt));
-      this.arms.setColorAt(i * 2, c.set(shirt));
-      this.arms.setColorAt(i * 2 + 1, c.set(shirt));
-      this.head.setColorAt(i, c.set(SKIN[Math.floor(this.rnd() * SKIN.length)]));
-      this.legs.setColorAt(i * 2, c.set(pants));
-      this.legs.setColorAt(i * 2 + 1, c.set(pants));
       this.placeOnPath(ped);
     }
-    for (const m of [this.torso, this.head, this.legs, this.arms]) if (m.instanceColor) m.instanceColor.needsUpdate = true; // none without pedestrians
+    // the colour buffers exist from the start (setColorAt creates them)
+    if (COUNT) for (const m of [this.torso, this.head, this.legs, this.arms]) m.setColorAt(0, c);
   }
 
   /** Position on the loop; corners are just sharp turns. */
@@ -169,30 +175,43 @@ export class Pedestrians {
     return this.views;
   }
 
+  /** Write the instanced figures: only those in view (or close, for their shadows) and in range get a slot. */
   sync(): void {
+    const cam = this.view;
+    if (cam) { _vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_vp); }
+    let n = 0;
     this.peds.forEach((p, i) => {
-      if (this.hidden.has(i)) {
-        _part.makeScale(0, 0, 0);
-        this.torso.setMatrixAt(i, _part); this.head.setMatrixAt(i, _part);
-        for (const k of [0, 1]) { this.legs.setMatrixAt(i * 2 + k, _part); this.arms.setMatrixAt(i * 2 + k, _part); }
-        return;
+      if (this.hidden.has(i)) return; // drawn by the animated pool
+      if (cam) {
+        const d2 = p.pos.distanceToSquared(cam.position);
+        if (d2 > DRAW_FAR * DRAW_FAR) return;
+        _sph.center.set(p.pos.x, p.pos.y + 0.9, p.pos.z);
+        if (d2 > SHADOW_NEAR * SHADOW_NEAR && !_fr.intersectsSphere(_sph)) return;
       }
+      const j = n++;
       _q.setFromEuler(_e.set(-p.tilt, p.yaw, 0, 'YXZ'));
       _root.compose(p.pos, _q, _s);
       const walking = p.down <= 0 && p.pause <= 0;
       const swing = walking ? Math.sin(p.phase) * 0.6 : 0;
-      const set = (mesh: THREE.InstancedMesh, idx: number, x: number, y: number, z: number, rx: number) => {
+      const set = (mesh: THREE.InstancedMesh, idx: number, x: number, y: number, z: number, rx: number, color: THREE.Color) => {
         _q.setFromEuler(_e.set(rx, 0, 0));
         _part.compose(_p.set(x, y, z), _q, _s).premultiply(_root);
         mesh.setMatrixAt(idx, _part);
+        mesh.setColorAt(idx, color);
       };
-      set(this.torso, i, 0, 1.2, 0, 0);
-      set(this.head, i, 0, 1.65, 0, 0);
-      set(this.legs, i * 2, 0.12, 0.9, 0, swing);
-      set(this.legs, i * 2 + 1, -0.12, 0.9, 0, -swing);
-      set(this.arms, i * 2, 0.3, 1.48, 0, -swing * 0.8);
-      set(this.arms, i * 2 + 1, -0.3, 1.48, 0, swing * 0.8);
+      set(this.torso, j, 0, 1.2, 0, 0, p.shirt);
+      set(this.head, j, 0, 1.65, 0, 0, p.skin);
+      set(this.legs, j * 2, 0.12, 0.9, 0, swing, p.pants);
+      set(this.legs, j * 2 + 1, -0.12, 0.9, 0, -swing, p.pants);
+      set(this.arms, j * 2, 0.3, 1.48, 0, -swing * 0.8, p.shirt);
+      set(this.arms, j * 2 + 1, -0.3, 1.48, 0, swing * 0.8, p.shirt);
     });
-    for (const m of [this.torso, this.head, this.legs, this.arms]) m.instanceMatrix.needsUpdate = true;
+    this.torso.count = this.head.count = n;
+    this.legs.count = this.arms.count = n * 2;
+    for (const m of [this.torso, this.head, this.legs, this.arms]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.visible = n > 0;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 }

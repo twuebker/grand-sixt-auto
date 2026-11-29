@@ -7,7 +7,11 @@ import { loadCharacter, loadManifest, type CharacterInstance, type CharacterTemp
  *  older Quaternius models (fallback, e.g. to compare). */
 export const rocketboxEnabled = new URLSearchParams(location.search).get('chars') !== 'classic';
 
-interface Slot { ch: CharacterInstance; ped: number; model: number; tilt: number }
+interface Slot { ch: CharacterInstance; ped: number; model: number; tilt: number; meshes: THREE.Mesh[]; shadow: boolean }
+
+/** Phones (Low / Medium): only the characters this close to the camera cast a sun shadow. Each character is a few
+ *  meshes, each drawn again in the shadow pass; a dense crowd would otherwise eat the draw-call budget. */
+const SHADOW_NEAR = quality.tier === 'high' ? Infinity : 22;
 
 /**
  * Same job as AnimatedPedPool, with Rocketbox avatars: the nearest pedestrians get an animated
@@ -64,6 +68,8 @@ export class RocketboxCrowd {
       } else if (p.speed > 0.2) {
         ch.play('walk', 0.3).timeScale = p.speed / this.manifest.clips[`${sex}_walk`].speed;
       } else ch.play('idle', 0.4);
+      const shadow = p.pos.distanceToSquared(camPos) < SHADOW_NEAR * SHADOW_NEAR;
+      if (shadow !== s.shadow) { s.shadow = shadow; for (const m of s.meshes) m.castShadow = shadow; }
       this.sphere.center.set(p.pos.x, p.pos.y + 0.9, p.pos.z);
       if (this.frustum.intersectsSphere(this.sphere)) ch.update(dt);
     }
@@ -74,7 +80,9 @@ export class RocketboxCrowd {
     ch.play('idle', 0);
     ch.mixer.setTime(Math.random() * 5); // don't breathe in sync
     this.scene.add(ch.root);
-    const s: Slot = { ch, ped: -1, model, tilt: 0 };
+    const meshes: THREE.Mesh[] = [];
+    ch.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    const s: Slot = { ch, ped: -1, model, tilt: 0, meshes, shadow: true };
     this.slots.push(s);
     return s;
   }
